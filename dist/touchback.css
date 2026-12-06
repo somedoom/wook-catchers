@@ -1,0 +1,61 @@
+.touchback {
+ width: min(90%, 68rem);
+ padding: clamp(1.5rem, 5vw, 4rem) 0 4rem;
+ line-height: 1.6;
+}
+.touchback h1 { margin: 0 0 .65rem; }
+.touchback h2 { margin-bottom: .65rem; font-size: 1.6rem; line-height: 1.2; }
+.touchback h3 { margin: 1.25rem 0 .35rem; font-size: 1.1rem; }
+.touchback p { max-width: 74ch; margin-bottom: .75rem; color: var(--muted); }
+.touchback strong { color: var(--ink); }
+.touchback nav {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .4rem 1.25rem;
+ margin: 1.3rem 0 0;
+}
+.touchback nav a {
+ padding: .25rem 0;
+ color: #ddc3ea;
+ text-decoration: underline;
+ text-underline-offset: .2em;
+ font-size: .95rem;
+}
+.touchback section {
+ margin-top: 2rem;
+ padding-top: 1.6rem;
+ border-top: 1px solid var(--line);
+ scroll-margin-top: .75rem;
+}
+.touchback ol { max-width: 76ch; padding-inline-start: 1.5rem; color: var(--muted); }
+.touchback li + li { margin-top: .35rem; }
+.touchback dl, .touchback dd { margin: 0; }
+.touchback dt { color: var(--ink); font-weight: 650; }
+.touchback dd { color: var(--muted); }
+.touch-cards {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: .8rem;
+ margin: 1.15rem 0;
+}
+.touch-cards article {
+ padding: 1rem 1.15rem;
+ border: 1px solid var(--line);
+ border-radius: .7rem;
+ background: #221f28;
+}
+.touch-cards h3 { margin: 0 0 .55rem; color: #ead7f3; }
+.touch-cards p { margin: 0; }
+.touch-cards dl div + div { margin-top: .6rem; }
+.touch-cards dt { font-size: .9rem; }
+.touch-list > div {
+ display: grid;
+ grid-template-columns: minmax(9rem, 13rem) 1fr;
+ gap: .3rem 1rem;
+ padding: .55rem 0;
+ border-bottom: 1px solid var(--line);
+}
+@media (max-width: 38rem) {
+ .touch-cards, .touch-list > div { grid-template-columns: 1fr; }
+ .touch-list > div { gap: .1rem; }
+}

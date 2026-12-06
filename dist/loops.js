@@ -1,0 +1,141 @@
+import {neutralColour,packColour,naturalColour} from './colour.js';
+export const FPS=12;
+export const blends=[
+ ['Crossfade','Feather one clip into the next.','crossfade'],
+ ['Vortex wipe','Twist through the next scene.','vortex'],
+ ['Echo trails','Layer fading motion echoes.','echo']
+];
+export function captureFrame(canvas){
+ return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),'image/webp',.94));
+}
+export function makeTimeline(clips){
+ const valid=clips.filter(c=>c.length);
+ const overlap=valid.map((c,i)=>Math.min(6,Math.floor(c.length/3),Math.floor(valid[(i+1)%valid.length].length/3)));
+ const list=[];
+ valid.forEach((clip,i)=>{
+  const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
+  for(let n=incoming;n<clip.length;n++){
+   const k=n-(clip.length-out);
+   list.push({a:clip[n],b:k>=0?next[k]:null,t:k>=0?(k+1)/(out+1):0,clip:i});
+  }
+ });
+ return list;
+}
+const decoded=new Map();
+async function decode(blob){
+ if(decoded.has(blob))return decoded.get(blob);
+ const pending=createImageBitmap(blob);decoded.set(blob,pending);
+ if(decoded.size>36){const key=decoded.keys().next().value;decoded.delete(key);}
+ return pending;
+}
+// A feathered angular threshold, with a radial phase offset for the vortex.
+// Cache the geometry so decoding another frame only updates the reveal amount.
+let wipe=null;
+function wipeFrame(image,size,t){
+ if(!wipe||wipe.size!==size){
+  const layer=document.createElement('canvas'),mask=document.createElement('canvas');
+  layer.width=layer.height=mask.width=mask.height=size;
+  const mc=mask.getContext('2d'),pixels=mc.createImageData(size,size),angles=new Float32Array(size*size);
+  for(let i=0;i<angles.length;i++){
+   const x=(i%size+.5)/size-.5,y=((i/size|0)+.5)/size-.5;
+   const r=Math.min(1,2*Math.hypot(x,y));
+   angles[i]=(1.25+Math.atan2(y,x)/(2*Math.PI)+.28*(1-r)**2)%1;
+  }
+  wipe={size,layer,mask,mc,pixels,angles,lc:layer.getContext('2d')};
+ }
+ const {lc,mc,pixels,angles,mask,layer}=wipe;
+ for(let i=0;i<angles.length;i++){
+  const u=Math.max(0,Math.min(1,(1.09*t-angles[i])/.09));
+  pixels.data[i*4+3]=255*u*u*(3-2*u);
+ }
+ mc.putImageData(pixels,0,0);
+ lc.globalCompositeOperation='copy';lc.drawImage(image,0,0,size,size);
+ lc.globalCompositeOperation='destination-in';lc.drawImage(mask,0,0);
+ return layer;
+}
+export async function showFrame(ctx,frame,style){
+ const [a,b]=await Promise.all([decode(frame.a),frame.b?decode(frame.b):null]);
+ const size=ctx.canvas.width,t=frame.t;
+ ctx.save();ctx.clearRect(0,0,size,size);ctx.drawImage(a,0,0,size,size);
+ if(b){
+  if(style===0){ctx.globalAlpha=t;ctx.drawImage(b,0,0,size,size);}
+  if(style===1)ctx.drawImage(wipeFrame(b,size,t),0,0);
+  if(style===2){
+   ctx.globalAlpha=t;ctx.drawImage(b,0,0,size,size);ctx.globalCompositeOperation='screen';
+   for(let j=1;j<=3;j++){
+    ctx.globalAlpha=Math.sin(Math.PI*t)*(.20/j);const pad=size*j*.032;
+    ctx.drawImage(a,-pad,-pad,size+pad*2,size+pad*2);
+   }
+  }
+ }
+ ctx.restore();
+}
+// Version 1 commands occupy four bytes, including their opcode.
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18 };
+
+export function makeLoopRecording(initial) {
+ const clips = [];
+ let pending = [], previous = null;
+ let brushSize = initial.materialSize ?? 100;
+ function add(type, a = 0, b = 0, c = 0) {
+  pending.push(command[type], a, b, c);
+ }
+ function position(point) {
+  return [point.x, point.y].map(value => Math.max(0, Math.min(239, Math.round(value))));
+ }
+ function brush(point, pressure, from, rim, size=brushSize) {
+  if(size!==brushSize){add('size',size);brushSize=size;}
+  const [x, y] = position(point);
+  if (from) {
+   const [fromX, fromY] = position(from);
+   if (previous?.[0] !== fromX || previous?.[1] !== fromY) add('origin', fromX, fromY);
+  }
+  if (rim) add('rim');
+  add(from ? 'line' : 'stamp', x, y, Math.round(255 * Math.max(0, Math.min(1, pressure))));
+  previous = [x, y];
+ }
+ function capture(newClip) {
+  if (newClip || !clips.length) clips.push({ ticks: 0, nextTick: 0, bytes: [] });
+  const clip = clips.at(-1);
+  if (pending.length) {
+   const delay = clip.ticks - clip.nextTick;
+   if (delay > 0xffffff) throw new RangeError('Loop clip is too long.');
+   if (delay) clip.bytes.push(command.wait, delay & 255, (delay >>> 8) & 255, delay >>> 16);
+   for (const byte of pending) clip.bytes.push(byte);
+   clip.nextTick = clip.ticks;
+   pending = [];
+  }
+  clip.ticks++;
+ }
+ return { initial, clips, add, brush, capture };
+}
+
+export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {
+ const initialSize=initial.materialSize??100;
+ const hasEye=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&(v===command.gaze||v===command.blink||v===command.eyePose)));
+ const cycling=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.palette));
+ const ferrofluid=initial.material===8||clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.material&&clip.bytes[i+1]===8));
+ const versionSix=cycling||ferrofluid;
+ const hasTint=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&(v===command.tint||v===command.naturalTint)));
+ const hasSize=versionSix||hasTint||hasEye||initialSize!==100||clips.some(clip=>clip.bytes.some((value,i)=>i%4===0&&value===command.size));
+ const hasColour=hasSize||!neutralColour(initial.colour)||!neutralColour(finish)||clips.some(clip=>clip.bytes.some((value,i)=>i%4===0&&value===command.colour));
+ const headerSize = 28;
+ const size = headerSize + (hasColour?6:0) + clips.reduce((total, clip) => total + 8 + clip.bytes.length, 0);
+ const data = new Uint8Array(size);
+ const view = new DataView(data.buffer);
+ data.set([87, 79, 79, 75, versionSix?6:hasTint?5:hasEye?4:hasSize?3:hasColour?2:1, FPS, style, initial.mode, initial.material, initial.fold]);
+ if(hasSize)data[10]=initialSize;
+ view.setUint32(12, initial.seed, true);
+ view.setFloat32(16, initial.phase, true);
+ view.setFloat32(20, initial.flowTime, true);
+ view.setUint32(24, clips.length, true);
+ let offset = headerSize;
+ for (const { ticks, bytes } of clips) {
+  view.setUint32(offset, ticks, true);
+  view.setUint32(offset + 4, bytes.length / 4, true);
+  data.set(bytes, offset + 8);
+  offset += 8 + bytes.length;
+ }
+ if(hasColour)data.set([...packColour(initial.colour||naturalColour()),...packColour(finish)],offset);
+ return data;
+}

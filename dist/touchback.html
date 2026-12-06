@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#19171e">
+ <title>Touchback guide · Wook Studio</title>
+ <link rel="stylesheet" href="studio.css">
+ <link rel="stylesheet" href="touchback.css">
+</head>
+<body>
+ <header><div class="head-inner"><a class="brand" href="./"><span class="brandmark" aria-hidden="true">✳</span> Wook Studio</a></div></header>
+ <main class="touchback">
+  <h1>Touchback guide</h1>
+  <p>When the simulator is live or capturing, your touch paints and drives the selected interaction mode. When a loop plays, <strong>Playback touch</strong> determines how it reacts.</p>
+  <nav aria-label="On this page">
+   <a href="#playback">Playback touch</a>
+   <a href="#live">Live simulator</a>
+   <a href="#tuning">Touch tuning</a>
+   <a href="#materials">Materials</a>
+   <a href="#keyboard">Keyboard</a>
+  </nav>
+
+  <section id="playback" aria-labelledby="playback-title">
+   <h2 id="playback-title">Playback touch</h2>
+   <ol>
+    <li>In <strong>Loop mixer</strong>, click <strong>Play &amp; capture</strong> and create a take on the round display. Click <strong>Stop</strong> to start playback. Use <strong>Replay</strong> to bring back a captured take.</li>
+    <li>Pick a <strong>Playback touch</strong> mode, then touch the round display. The loop keeps its timing and your gestures affect the playing preview.</li>
+   </ol>
+   <div id="playbackModes" class="touch-cards"></div>
+   <p>Until you pick a mode yourself, Studio pairs a living-eye take with its matching playback effect. It checks the ending mode if it is a living eye, then checks the starting mode. Other takes start with <strong>Ripple</strong>.</p>
+   <p>A playback touch mode change clears the current response. Touch effects can carry across clip boundaries and loop wraps. <strong>Stop loop</strong> returns you to painting. <strong>Export</strong> saves the take as a <code>.bin</code> file. Playback gestures affect the browser preview and stay out of the export.</p>
+  </section>
+
+  <section id="live" aria-labelledby="live-title">
+   <h2 id="live-title">Live simulator</h2>
+   <p>Choose a material and tap, drag, or hold on the round display to reveal the scene. You can also drag a material from the shelf onto the display. Switching interaction modes applies the new look to material already on the screen.</p>
+   <p>The living eyes wince on a quick tap and follow your touch as you drag. After release, they look around and blink on their own. Capture keeps that performance.</p>
+   <div id="liveModes"></div>
+  </section>
+
+  <section id="tuning" aria-labelledby="tuning-title">
+   <h2 id="tuning-title">Touch tuning</h2>
+   <p>Open <strong>Touch tuning</strong> in the Loop mixer to adjust Ripple strength or Iris scatter.</p>
+   <dl id="tuningControls" class="touch-list"></dl>
+   <h3>Canvas and loop controls</h3>
+   <dl class="touch-list">
+    <dt>Material size</dt><dd>Change the size and spacing of your next strokes and drops.</dd>
+    <dt>Stabilization</dt><dd>Move the slider up to smooth the brush path more as you drag.</dd>
+    <dt>Colour</dt><dd>Adjust hue, saturation, and brightness. Use Canvas for live work or Loop to grade the playing preview. Color flow is a separate touch effect.</dd>
+    <dt>Reset</dt><dd>Clear the canvas and return to Free play.</dd>
+   </dl>
+  </section>
+
+  <section id="materials" aria-labelledby="materials-title">
+   <h2 id="materials-title">Material gestures</h2>
+   <dl id="materialGestures" class="touch-list"></dl>
+  </section>
+
+  <section id="keyboard" aria-labelledby="keyboard-title">
+   <h2 id="keyboard-title">Keyboard</h2>
+   <p>Tab to the round display. In the live simulator, use the arrow keys to move and paint. Press Enter or Space to stamp. During playback, the arrow keys move the touch point and Enter or Space sends a tap at that point. Use a finger, mouse, or pen for holds and drags.</p>
+  </section>
+  <noscript>Enable JavaScript to load the current mode and material entries from Wook Studio.</noscript>
+ </main>
+ <script type="module" src="touchback.js"></script>
+</body>
+</html>

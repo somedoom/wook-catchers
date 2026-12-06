@@ -1,0 +1,70 @@
+import {drawScene} from './scenes.js';
+export const materials = [
+  ['Slime bucket','slime','#e9f2d9','#91e52c'],['Honey spoon','honey','#fbedd8','#ffb025'],['Soap bubbles','bubbles','#e6eef9','#9ee8ff'],
+  ['Liquid chrome','chrome','#e9eaee','#b9bfd5'],['Glitter','glitter','#f6e5f2','#ff85df'],['Ink drop','ink','#eee6fa','#9c56f5'],
+  ['Lava','lava','#ffe7dc','#ff5b33'],['Ice shards','ice','#e2f1fc','#8ee5fc'],['Ferrofluid','ferrofluid','#c6caff','#778fff'],
+  ['Stardust','sand','#fff2cd','#ffd779'],['Moss gel','moss','#dbf2e7','#41cca0'],['Candle wax','wax','#ffe2e2','#f26968'],
+  ['Pearls','pearls','#ece8fb','#cec1fa'],['Plasma','plasma','#deecff','#24c4ff'],['Pollen','pollen','#fff1d6','#ffc569'],
+  ['Velvet','velvet','#e2e4fc','#7e7af4'],['Confetti','confetti','#ffe5f1','#ff68b3'],['Sea foam','foam','#e3f5ef','#98ebe4']
+];
+export const materialNotes=[
+ 'Pull a strand of slime. Let it sag and gather.','Hold to pour honey. Drag to stretch the thread.',
+ 'Blow a cluster. Sweep through it to push the bubbles.','Pour a mirror pool. Flick to split it, or bring another colour close to reflect it.',
+ 'Scatter foil and catch its flashes as it tumbles.','Drop ink into water. Drag across the sinking plume to curl its wisps.',
+ 'Drop hot lava and watch the lobes rise and cool.','Flick shards against the rim to spin and ricochet.',
+ 'Drag a magnetic field through the fluid. Chrome and plasma draw out long spikes.','Scatter a constellation and sweep its grains into orbit.',
+ 'Press a mound of moss gel and watch it spring back.','Let warm wax run and set. Rub it to soften it again.',
+ 'Roll pearls down the glass and knock them together.','Move charged points to stretch and reconnect their arcs.',
+ 'Blow a cloud of pollen and disturb its drifting grains.','Brush across the pile to turn the nap and catch the light.',
+ 'Toss scraps and watch them flutter edge-on.','Build a raft of foam. Pull it apart as its films drain.'
+];
+export const brushSpacing=[5.5,4.8,14,8,10,8,9,13,6,10,9,7,15,12,9,5.5,11,10];
+const {sin,cos,abs,hypot,floor,atan2,PI,min,max}=Math, TAU=PI*2;
+const stops=['110e36','482588','e83e92','ff7641','ffe291','78f6d1','159cb9','293d91','160e34'];
+const palette=Array.from({length:256},(_,i)=>{
+ const s=i/255*(stops.length-1),k=floor(s),t=s-k;
+ return [0,2,4].map(j=>Math.round(parseInt(stops[k].slice(j,j+2),16)*(1-t)+parseInt(stops[min(k+1,stops.length-1)].slice(j,j+2),16)*t));
+});
+function kaleidoscope(r,a,t,fold){
+ const theta=fold*a+.66*sin(r*6-t*.44)+t*.15,k=cos(theta),w=Math.acos(k)/fold;
+ const u=r*cos(w),v=r*sin(w);
+ return sin(16*r-2.2*k+1.45*sin(8*r+2.8*k-t*.5)+.76*cos(22*u-29*v+t*.41)+t*.43);
+}
+export function makeRenderer(canvas){
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),size=canvas.width,h=canvas.height,bits=ctx.createImageData(size,h),pixels=bits.data;
+ const coord=[];
+ for(let i=0;i<size*h;i++){let x=(i%size+.5-size/2)/(h/2),y=(floor(i/size)+.5-h/2)/(h/2);coord.push([x,y,hypot(x,y),atan2(y,x)]);}
+ return function render(mode,t,phase=0,fold=10,disc=true,gesture){
+  if(drawScene(ctx,mode,t+phase,gesture))return;
+  t+=phase;
+  for(let i=0;i<coord.length;i++){
+   const [x,y,r,a]=coord[i],j=i*4;
+   if(disc&&r>1){pixels[j]=pixels[j+1]=pixels[j+2]=0;pixels[j+3]=255;continue;}
+   let f=kaleidoscope(r,a,t,fold),w=(f+1)*.5;
+   let color=palette[min(255,max(0,floor(w*255)))];
+   // Fine contour bands outline the folded glass and catch light at the crests.
+   const edge=abs(sin(w*PI*4+.5)),light=(1-min(1,edge*13))*.29;
+   const shadow=.71+.29*min(1,edge*6),fade=disc?1-.13*r*r:1;
+   for(let c=0;c<3;c++)pixels[j+c]=min(255,color[c]*shadow*fade+light*[255,222,173][c]);
+   pixels[j+3]=255;
+  }
+  ctx.putImageData(bits,0,0);
+  ctx.save();ctx.translate(size/2,h/2);ctx.scale(h/240,h/240);
+  // Mirrored cabochons sit at two focal depths inside the rotating optical field.
+  for(let ring=0;ring<2;ring++){
+   const reach=(ring?89:51)+3*sin(t*.5+ring),len=ring?16:12;
+   for(let j=0;j<fold;j++){
+    ctx.save();ctx.rotate(j*TAU/fold+ring*PI/fold-.075*sin(reach*.05-t*.42));ctx.translate(0,-reach);
+    const grad=ctx.createLinearGradient(-7,-len,8,len);
+    const colors=ring?['#17324b','#427b88','#9adbd2','#32566a']:['#48294f','#9e4c7b','#f6a982','#6b3d77'];
+    colors.forEach((c,i)=>grad.addColorStop(i/3,c));
+    ctx.globalAlpha=.85;ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(0,-len);
+    ctx.bezierCurveTo(11,-3,8,7,0,len);ctx.bezierCurveTo(-9,7,-10,-3,0,-len);ctx.fill();
+    ctx.strokeStyle='#f5cb9d';ctx.lineWidth=.8;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-len+2);ctx.quadraticCurveTo(-5,-2,0,len-2);ctx.strokeStyle='#ffe5c0a8';ctx.stroke();
+    ctx.restore();
+   }
+  }
+  ctx.restore();
+ }
+}

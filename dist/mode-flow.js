@@ -1,0 +1,90 @@
+// Local velocities in display pixels per second. The solver applies them before
+// contact resolution, so a rigid bead collides while dye curls around a current.
+const {sin,cos,hypot,atan2,abs,exp,round,min,max}=Math;
+export function makeModeFlow(){
+  const velocity={x:0,y:0};
+  let mode,time,fold,gesture;
+  function set(id,t,count,input){
+    mode=id;time=t;fold=count;gesture=input;
+    return api;
+  }
+  function sample(x,y){
+    const u=x-120,v=y-120,t=time;
+    let vx=0,vy=0;
+    switch(mode){
+      case 0:{ // Alternating rings roll past one another.
+        const r=hypot(u,v),w=.92*cos(r*.065-t*.8);
+        const swell=.32*sin(atan2(v,u)*fold+t*1.4);
+        vx=u*swell-v*w;vy=v*swell+u*w;break;
+      }
+      case 1:{ // The brush carries wet material along its path.
+        const d=((x-gesture.x)**2+(y-gesture.y)**2)/1050;
+        const grip=gesture.held?10/(1+d*d):0;
+        vx=grip*gesture.dx;vy=grip*gesture.dy;break;
+      }
+      case 4:{
+        const a=atan2(v,u),petal=cos(5*a-t*.29);
+        const lift=(48+24*petal-hypot(u,v))*.92+20*sin(t*2);
+        const curl=-25*sin(5*a-t*.29);
+        vx=lift*cos(a)-curl*sin(a);vy=lift*sin(a)+curl*cos(a);break;
+      }
+      case 5:{ // Short radial contractions follow the pupil.
+        const pulse=.27*sin(3*t+hypot(u,v)*.05)-1.7*gesture.eye.blink;
+        vx=u*pulse;vy=v*pulse;break;
+      }
+      case 6:{ // Two convection cells meet in a rising central column.
+        const a=u*.029+.35*sin(t),b=v*.019;
+        vx=39*sin(a)*sin(b);vy=-63*cos(a)*cos(b);break;
+      }
+      case 7: // The reflected panes share a rocking gravity vector.
+        vx=51*cos(t*1.6);vy=39*sin(t*1.6);break;
+      case 8: // Opposing lanes run along the warp and weft.
+        vx=56*sin(y*Math.PI/20);vy=56*cos(x*Math.PI/20);break;
+      case 9:{
+        const column=round(x/10);
+        vx=(10*column-x)*8;
+        vy=9+88*max(0,sin(column*2.18+t*3))**3;break;
+      }
+      case 10:
+        vx=49*cos(y*.038-t*1.7);vy=-34-23*sin(x*.073+t);break;
+      case 11:{
+        const r=hypot(u,v),w=95/(35+r);
+        vx=v*w-u*.37;vy=-u*w-v*.37;break;
+      }
+      case 12:
+        vx=56*cos(y*.095+t*3.1);vy=42*sin(x*.095-t*3.1);break;
+      case 13:{ // Capture particles on a staggered crystal lattice.
+        const row=round(y/17),shift=(row%2)*9;
+        vx=(round((x-shift)/18)*18+shift-x)*7;vy=(row*17-y)*7;break;
+      }
+      case 14:{
+        const r=hypot(u,v),ray=cos(9*atan2(v,u)+t*.4);
+        const jet=(110*max(0,ray)**3+24)*max(0,sin(t*3.2-r*.026))-19;
+        vx=jet*u/max(8,r);vy=jet*v/max(8,r);break;
+      }
+      case 15:
+        vx=28*sin(t*1.8+v*.025);vy=24*cos(t*1.8+u*.025);break;
+      case 16:
+        vx=(abs(u)-34)*-Math.sign(u)*1.25;vy=-.65*v+32*sin(t*2+u*.07);break;
+      case 17:
+        vx=41*sin(v*.065+t);vy=-41*sin(u*.065-t);break;
+      case 18:{
+        const w=100/(35+hypot(u,v));vx=-v*w;vy=u*w;break;
+      }
+      case 19:{
+        const w=hypot(u,v)>60?.85:-1.1;vx=-v*w;vy=u*w;break;
+      }
+    }
+    velocity.x=vx;velocity.y=vy;return velocity;
+  }
+  function push(b,dt,response){
+    const f=sample(b.x,b.y);
+    // Partial coupling preserves gravity, buoyancy, and stored elastic energy.
+    const gain=1-exp(-dt*response*(mode===1?1.25:.66));
+    if(mode===1&&!gesture.held)return;
+    b.vx+=(f.x-b.vx*.62)*gain;
+    b.vy+=(f.y-b.vy*.62)*gain;
+  }
+  const api={set,sample,push,get mode(){return mode;}};
+  return api;
+}

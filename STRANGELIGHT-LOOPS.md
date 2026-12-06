@@ -1,0 +1,112 @@
+# Wook Studio loops on Strangelight
+
+Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
+
+## Cycling palettes, version 6
+
+A take with animated deposits or Ferrofluid keeps the version 5 header, clip layout and colour trailer. Read these additional four-byte commands in order.
+
+| Opcode | A, B, C | Action |
+| ---: | --- | --- |
+| 16 | Stop count, hundredths of a second per stop, 0 | Start a new palette for subsequent deposits. Expect 2–8 swatches. |
+| 17 | Red, green, blue | Append one sRGB swatch to the current palette. |
+| 18 | Phase, little-endian unsigned 24-bit | Divide by 65,536 for the starting phase in swatch intervals of the next stamp or line. |
+
+Each deposit keeps its palette and advances one interval every 1.25 seconds. Interpolate adjacent stops in OKLCH along the shorter hue arc, including the final interval back to the first swatch. Along a line, advance the initial phase by one stop per 80 display pixels. Opcode 15 returns subsequent deposits to natural colour. Previous deposits keep cycling. Browser playback uses the captured frames. Firmware needs the version 6 commands and the matching mixed-material solver.
+
+## Deposited material colours, version 5
+
+A take that deposits a palette colour uses the version 4 layout and adds two four-byte commands. Opcode 14 sets the red, green and blue bytes for the next brush commands. Opcode 15 restores the material’s natural colour. The recorder writes the interpolated RGB before the affected brush command, so playback does not need the original palette or a running palette clock. Apply the colour at emission, including to ink transported with the water. The final loop colour grade is independent.
+
+In eye modes the material dish is projected into the visible iris annulus. The pupil and closed lids occlude it. Particle Iris and Stardust Eye use a second, iris-bound population of the same material solvers. See `dist/iris.js` and `dist/iris-particles.js` for the brush mapping, seeding and composition.
+
+Ripple Pool and Vortex advance their water field on the same 60 Hz clock as the material simulation. Opcode 1 introduces a tap or a held deposit and opcode 2 moves the brush. The implementation in `dist/water.js` gives the circular wall reflection, alternating splash impulses, circulation and moving vortex core. Browser replay uses the original captured frames.
+
+## Recorded eye performance, version 4
+
+Takes containing eye cues extend version 3. The same header, size byte, clip timing and colour trailer apply. Read cues in file order before each 12 Hz frame. The site bakes the spontaneous choices into the command stream as it records. A device should use those cues as its gaze and lid controller throughout the take.
+
+| Opcode | A, B, C | Action |
+| ---: | --- | --- |
+| 11 | Target X, target Y, response | Move the pupil toward the target using exponential smoothing with time constant C × 4 ms. |
+| 12 | Strength, duration, phase | Play a blink with strength A / 255, duration B / 100 seconds and initial elapsed fraction C / 255. |
+| 13 | Pupil X, pupil Y, 0 | Wake an eye already visible at capture start and set its current pupil position directly. |
+
+Use the blink envelope and material impulses in `dist/eye-motion.js`. Eye clips continue advancing during autonomous motion. Browser replay retains the rendered frames. Hardware playback requires the version 4 reader and matching eye renderer.
+
+## Material size extension, version 3
+
+Takes using a material size other than 100% use version 3. Header byte 10 holds the initial size percentage (25–250). Byte 11 stays zero. Opcode 10 sets the size for following brush commands using its first argument, with the other two arguments zero. Multiply each new deposit’s radius, local offsets, brush spacing, smear radius, and emitted drop size by that percentage divided by 100. Existing deposits keep their size. Version 3 includes the same six colour bytes as version 2, including for neutral grades. Default-size takes retain the version 1 or 2 encoding.
+
+## Colour extension, version 2
+
+Neutral takes use version 1. A take with live colour edits, a starting grade, or a playback grade uses version 2. The clip layout is identical. Opcode 9 sets the live hue, saturation, and brightness for subsequent frames. Read six additional bytes immediately after the last clip. The first three set the initial live grade and the last three set the playback grade. Each triple stores hue in turns × 256 modulo 256, saturation as a percentage (0–200), and brightness as a percentage (35–180). The neutral triple is 0, 100, 100.
+
+Apply live colour after compositing the scene and material, before blending to the next mode. Apply the playback grade once after the loop blend and touch effects. The colour matrix is in `dist/colour.js`. A version 2 decoder must accept exactly the six trailer bytes. The version 1 size formula below gains six bytes for version 2.
+
+## Binary format, version 1
+
+All multibyte values are little-endian. The fixed header is 28 bytes.
+
+| Offset | Type | Value |
+| ---: | --- | --- |
+| 0 | 4 bytes | ASCII `WOOK` |
+| 4 | u8 | Version, 1 |
+| 5 | u8 | Capture ticks per second, 12 |
+| 6 | u8 | Transition preference, 0 crossfade, 1 vortex wipe, 2 echo trails |
+| 7 | u8 | Initial mode ID |
+| 8 | u8 | Initial material ID |
+| 9 | u8 | Initial fold count |
+| 10 | 2 bytes | Reserved, zero |
+| 12 | u32 | Initial brush seed |
+| 16 | float32 | Initial phase |
+| 20 | float32 | Initial animation time in seconds |
+| 24 | u32 | Clip count |
+
+Each clip starts with a **u32 tick count** and a **u32 command count**, then that many four-byte commands `[opcode, A, B, C]`. At clip start the command clock is zero. Execute commands with the same timestamp in file order, before rendering that tick. The clip ends after its declared tick count. Retain visual state across clips. At loop wrap, restore the header settings, clear recorded paint and particles, and clear the recorded brush origin.
+
+| Opcode | A, B, C | Action |
+| ---: | --- | --- |
+| 0 | Tick delta, little-endian u24 | Advance the command clock for the following command |
+| 1 | X, Y, pressure | Stamp and set the brush origin to X, Y |
+| 2 | X, Y, pressure | Paint from the brush origin to X, Y, then update the origin |
+| 3 | X, Y, 0 | Set the brush origin without painting |
+| 4 | Material ID, 0, 0 | Change material |
+| 5 | Mode ID, 0, 0 | Change mode |
+| 6 | 0, 0, 0 | Clear recorded paint and particles. Set mode 0, fold 10, phase 0.65, time 0 and seed 10. Retain material and brush origin. |
+| 7 | 0, 0, 0 | For the immediately following line, add 0.8 times the change in polar angle around (120, 120) to phase |
+| 8 | Fold count, 0, 0 | Set the fold count |
+
+X and Y range from 0 to 239. Pressure is C / 255. Recorded coordinates already include brush stabilization. Carry the brush spacing remainder between line commands and use the selected material’s spacing from `dist/visuals.js`. Each stamp increments the seed. Each placement advances phase by 0.006 plus 0.0016 times stroke distance in pixels. Begin with opaque black and reveal the procedural scene through deposited material and its soft surrounding mask. Mask output to the round screen.
+
+Mode IDs 0–20, in order. Kaleidoscope, Oil paint, Ripple pool, Vortex, Prism bloom, Particle iris, Lava lamp, Mirror tiles, Neon weave, Pixel melt, Aurora, Spiral shell, Moire silk, Crystal cave, Solar flare, Glass eye, Feline gaze, Compound eye, Stardust eye, Oracle eye, Free play.
+
+Material IDs 0–17, in order for version 6. In versions 1–5, ID 8 denotes the earlier Bubblegum material. Slime, Honey, Soap bubbles, Liquid chrome, Glitter, Ink drop, Lava, Ice shards, Ferrofluid, Stardust, Moss gel, Candle wax, Pearls, Plasma, Pollen, Velvet, Confetti, Sea foam.
+
+The file size is **28 + 8 × clips + 4 × commands** bytes. Waits, setting changes and origin overrides count as commands. A single clip with 600 brush commands and 120 waits is 2,916 bytes.
+
+## Touch modes during .bin playback
+
+Choose a touch mode from the pendant's playback menu. Each mode uses one finger. The recording keeps its rhythm while touch reshapes the moving image. **Ripple** is the proposed default.
+
+| Touch mode | Tap or double-tap | Drag or hold | On release |
+| --- | --- | --- | --- |
+| **Ripple** | A quick lift launches a narrow, fast ring. Double-tap produces a stronger splash with a trailing ring. | Drag to leave a directional wake. A stationary press grows a local swell and emits slower drips. | After a hold of 300 ms or longer, release a broad wave whose strength increases with hold duration. |
+| **Kaleidoscope** | Pulse the whole rosette outward. Double-tap gives it a wider bloom. | Drag outward through the middle to open the petals, or inward to gather them. Circle the rim to rotate the pattern with your thumb and flip the mirror orientation at each sector boundary. Hold still to sustain the bloom. | Petal size and rotation ease back to the recorded motion. |
+| **Color Flow** | Send a band of shifted color out from the touch. Double-tap makes the band wider. | Drag across the center to steer the hue and leave a flowing color wake. Hold still to let the color spread from that point. | The wake fades into the recorded palette. |
+| **Ambient** | Keep playing the recorded image. | Keep playing the recorded image. | Playback continues. |
+
+The particle-eye demo shows local rings around thumb contact (around 22 s and 36–39 s). The lavender rosette changes from tight rings to larger petals as the thumb moves (around 2–11 s). The cauldron suggests a color response that keeps the artwork's silhouette legible. The three-mandala lineup and winged spiral show the value of a loop that reads on its own. These clips guide the visual response. The Wisp care card supplies the gesture vocabulary, and the exact mappings above are proposed for Wook loops.
+
+Follow the existing gesture recognizer for taps, double-taps, center drags, rim circles and stationary holds. Start a small response on the first tap and add the larger one when the second tap is recognized. For a drag, classify center or rim from the starting region and keep that classification for the contact. Measure rim rotation with signed angular deltas across the angle seam. Track hold effects from a monotonic clock. After release, let color and symmetry offsets ease toward neutral over roughly half a second as a starting value for tuning.
+
+Menu and power controls take priority. Cancellation ends contact, a mode change clears live effects, and a clip transition or loop wrap carries active effects forward. The player stores the touch mode and live offsets separately from the file's captured mode, paint and brush origin.
+
+## Strangelight integration
+
+1. Add a loop to the existing pattern menu and load the file from the firmware's asset storage. Validate the magic, version, settings, counts and file bounds before playback. Reject zero-length clips, unknown opcodes, invalid brush state, timestamps outside the clip, and trailing bytes. Check counts against bytes remaining before multiplying or allocating. Use a bounded file size and command workload based on available memory and frame timing.
+2. Give each supported mode and material a mapping into Strangelight's renderer. A native mapping gets playback working with the existing effects. Closer visual matching requires porting the matching field, brush and particle rules from `dist/scenes.js`, `dist/visuals.js`, `dist/pigment.js`, `dist/material-physics.js`, `dist/material-bodies.js`, `dist/ink.js`, `dist/liquid-optics.js`, `dist/material-effects.js` and `dist/studio.js`. The file contains no frame images.
+3. Advance the recording from a monotonic clock at 12 ticks/sec, as part of the normal update loop. Start with consecutive clips. To implement the selected mixer transition, use an overlap of `min(6, floor(outgoingTicks / 3), floor(incomingTicks / 3))` ticks, including at wrap. Composite the outgoing tail and incoming head using the chosen style, then continue the incoming clip after the already displayed head. The browser reference is `makeTimeline` and `showFrame` in `dist/loops.js`.
+4. Keep the CST816S input and gesture recognizer running every update. Render recorded commands on their own clock, blend the clips, then apply the live response to the blended image. Ripple uses a local displacement, Color Flow offsets hue, and Kaleidoscope samples the image in mirrored polar sectors with live rotation and radial scale. When live effects settle, composite the recorded image directly. Reuse the LCD buffers and keep file reads and allocation outside the render loop.
+
+On the pendant, check continuous playback through the wrap while tapping, holding, center dragging and sweeping the rim. Measure against 30 displayed fps and under 50 ms touch-to-visible response during the busiest supported loop. Verify storage and heap headroom against the actual firmware partition table and build. The Strangelight 1.1 source and a connected pendant were unavailable when writing this handoff.

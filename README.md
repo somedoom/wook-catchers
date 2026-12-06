@@ -1,0 +1,35 @@
+# Wook Studio handoff
+
+Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 21 modes, 18 materials, loop capture and replay, and a separate audio visualizer panel. This handoff covers the December 6, 2026 simulator state.
+
+## Run on another computer
+
+Clone or download the repository and open a terminal in its root. Run the following command with Python 3 installed.
+
+```sh
+python3 -m http.server 8000 --directory dist
+```
+
+Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://localhost:8000/touchback.html). `dist/` contains the editable HTML, CSS, JavaScript modules, and assets. It runs directly from a static HTTP server without a build step.
+
+## Try the current build
+
+1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
+2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. **Export** downloads `wook_loop.bin`.
+3. In **Audio visualizers**, play the sample or choose a local track. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
+
+## Where to pick up
+
+| Area | Entry point |
+| --- | --- |
+| Studio controls, canvas, and recording | [`dist/studio.js`](dist/studio.js) |
+| Material motion, scene rendering, and Pixel Melt | [`dist/material-physics.js`](dist/material-physics.js), [`dist/scenes.js`](dist/scenes.js), [`dist/pixel-melt.js`](dist/pixel-melt.js) |
+| Loop timeline, binary export, and live touch during playback | [`dist/loops.js`](dist/loops.js), [`dist/playback-touch.js`](dist/playback-touch.js), [`dist/touch-controls.js`](dist/touch-controls.js) |
+| Audio analysis and rendering | [`dist/audio-features.js`](dist/audio-features.js), [`dist/audio-visuals.js`](dist/audio-visuals.js) |
+| Regression checks and technical notes | [Request backlog](BACKLOG.md), [simulation references](SIMULATION-REFERENCES.md), [Strangelight loop format](STRANGELIGHT-LOOPS.md) |
+
+## Verification and pendant integration
+
+The simulator work checked the black starting canvas in all 21 modes and initial deposits with all 18 materials in Pixel Melt. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
+
+Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–6, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.

@@ -1,0 +1,144 @@
+import {tintNow,blendTint} from './material-colour.js';
+// Draw one continuous amber surface from particle density, then lens it through the films.
+const S = 240, TAU = Math.PI * 2, {min, max, sin, cos, sqrt, abs, floor} = Math;
+const unit = v => min(1, max(0, v));
+const wavelengths=[630,532,465];
+const clampThickness=v=>max(45,min(650,v));
+const pixel = (x, y) => 4 * (min(239, max(0, y | 0)) * S + min(239, max(0, x | 0)));
+
+export function makeLiquidOptics() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  const field = new Float32Array(S * S);
+  const under = new Uint8ClampedArray(S * S * 4);
+  const dye=Array.from({length:4},()=>new Float32Array(S*S));
+  function kernel(x, y, r, strength,tint) {
+    const rr = r * r;
+    for (let iy = max(0, floor(y - r)); iy <= min(239, y + r); iy++) {
+      const yy = (iy + .5 - y) ** 2;
+      for (let ix = max(0, floor(x - r)); ix <= min(239, x + r); ix++) {
+        const k = 1 - ((ix + .5 - x) ** 2 + yy) / rr;
+        if(k<=0)continue;
+        const i=iy*S+ix,w=strength*k*k;field[i]+=w;
+        if(tint){
+          dye[0][i]+=w;dye[1][i]+=w*(tint>>16&255);
+          dye[2][i]+=w*(tint>>8&255);dye[3][i]+=w*(tint&255);
+        }
+      }
+    }
+  }
+  function drawHoney(sim, out, env) {
+    field.fill(0);const coloured=sim.honey.some(b=>b.tint);
+    if(coloured)for(const c of dye)c.fill(0);
+    for (const b of sim.honey){
+      b.colour=tintNow(b.tint);kernel(b.x,b.y,b.r*1.48,1,b.colour);
+    }
+    for (const {a, b, rest} of sim.threads) {
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+      const neck = max(1.25, min(a.r, b.r) * min(1, rest / max(1, length)) * 1.25);
+      const samples = Math.ceil(length / neck);
+      for (let j = 1; j < samples; j++) kernel(a.x + dx * j / samples, a.y + dy * j / samples, neck * 1.35, .72,blendTint(a.colour,b.colour,j/samples));
+    }
+    for (let i = S; i < field.length - S; i++) {
+      const density = field[i];
+      if (density < .145) continue;
+      const slope = 4.5 / (1 + .72 * density * density);
+      const dx = (field[i - 1] - field[i + 1]) * slope, dy = (field[i - S] - field[i + S]) * slope;
+      const nz = 1 / sqrt(1 + dx * dx + dy * dy), nx = dx * nz, ny = dy * nz;
+      const light = unit(.58 * nz - .52 * nx - .63 * ny);
+      const window = max(0, .83 * nz - .41 * nx - .38 * ny) ** 26;
+      const glint = max(0, .53 * nz + .52 * nx + .67 * ny) ** 31;
+      const deep = 1 - Math.exp(-density * .86);
+      const ref = pixel(i % S - nx * 8, floor(i / S) - ny * 8);
+      // Let caught particles show through the syrup at their actual position.
+      const alpha=unit((density-.145)*11)*(1-.44*under[i*4+3]/255);
+      const idx = i * 4;
+      const gold = .22 + .66 * light + .19 * (1 - nz);
+      const back = under[ref + 3] / 255, dest = under[idx + 3] / 255;
+      const total = alpha + dest * (1 - alpha);
+      const caustic = max(0, nx * .63 + ny * .70 + nz * .3) ** 4;
+      const red = (217 + 23 * deep) * gold + env[ref] * .17 + window * 163 + glint * 141 + caustic * 47 + under[ref] * back * .44;
+      const green = (142 - 74 * deep) * gold + env[ref + 1] * .11 + window * 149 + glint * 115 + caustic * 36 + under[ref + 1] * back * .23;
+      const blue = (30 - 19 * deep) * gold + env[ref + 2] * .07 + window * 105 + glint * 68 + under[ref + 2] * back * .11;
+      const below = dest * (1 - alpha);
+      out[idx] = (red * alpha + under[idx] * below) / total;
+      out[idx + 1] = (green * alpha + under[idx + 1] * below) / total;
+      out[idx + 2] = (blue * alpha + under[idx + 2] * below) / total;
+      if(coloured&&dye[0][i]){
+        const weight=dye[0][i]/density;
+        for(let k=0;k<3;k++){
+          const tinted=dye[k+1][i]/dye[0][i]*gold+window*149+glint*108+env[ref+k]*.095;
+          out[idx+k]=out[idx+k]*(1-weight)+weight*(tinted*alpha+under[idx+k]*below)/total;
+        }
+      }
+      out[idx + 3] = total * 255;
+    }
+  }
+  function drawFilm(b, out, env) {
+    const tint=tintNow(b.tint);
+    const stretch = b.squash + .012 * sin(b.phase + b.age * 2.7);
+    const rx = b.r * (1 - stretch), ry = b.r / (1 - stretch);
+    const c = cos(b.axis), s = sin(b.axis), reach = max(rx, ry) + 1;
+    const phase = b.phase + b.age * (.42 + b.rate * .24);
+    for (let y = max(0, floor(b.y - reach)); y <= min(239, b.y + reach); y++) {
+      for (let x = max(0, floor(b.x - reach)); x <= min(239, b.x + reach); x++) {
+        const ox = x + .5 - b.x, oy = y + .5 - b.y;
+        const u = (ox * c + oy * s) / rx, v = (oy * c - ox * s) / ry;
+        const rad = sqrt(u * u + v * v);
+        const edge = unit((1 - rad) * b.r + .5);
+        if (!edge) continue;
+        const nx = u * c - v * s, ny = u * s + v * c, nz = sqrt(max(0, 1 - rad * rad));
+        const fresnel = (1 - nz) ** 1.5;
+        // Two-interface thin film, sampled at three wavelengths. Gravity
+        // drains the top first; refraction changes path length at grazing angles.
+        const thickness=clampThickness(365+128*ny+59*sin(3*nx-2*ny+phase*.6)
+          +25*cos(6*ny+phase)-Math.min(99,b.age*4.7));
+        const cosFilm=sqrt(1-(1-nz*nz)/(1.33*1.33));
+        const path=2*1.33*thickness*cosFilm;
+        const film = .2 + .64 * fresnel + .19 * (1 - nz) + .12 * sin(phase+ny*2) ** 2;
+        // A long softbox and its smaller reflection describe the curved membrane.
+        const streak = (ny + .62 + .40 * nx * nx - .18 * nx) / .071;
+        const gloss = Math.exp(-streak * streak - ((nx + .27) / .43) ** 4);
+        const dot = Math.exp(-(((nx + .53) / .13) ** 2 + ((ny + .48) / .12) ** 2));
+        const idx = (y * S + x) * 4, ref = pixel(x - nx * b.r * .34, y - ny * b.r * .34);
+        const back = under[ref + 3] / 255, rim = unit((rad - .88) * 9);
+        const alpha = unit(edge * (.24 + film * .64 + rim * .23 + gloss * .70 + dot * .8 + back * .62));
+        const dest = out[idx + 3] / 255, total = alpha + dest * (1 - alpha);
+        if (!total) continue;
+        for (let k = 0; k < 3; k++) {
+          const spectrum = .5 - .5 * cos(TAU*path/wavelengths[k]);
+          const light = 18 + (47 + 112 * spectrum) * film + (37 + 78 * spectrum) * rim
+            + env[ref + k] * (.07 + .17 * fresnel) + gloss * 186 + dot * 174;
+          const coating=tint ? light*.32+(tint>>(16-k*8)&255)*(.30+.62*film)+gloss*105+dot*90 : light;
+          const colour = coating + under[ref + k] * back * .72;
+          out[idx + k] = (colour * alpha + out[idx + k] * dest * (1 - alpha)) / total;
+        }
+        out[idx + 3] = total * 255;
+      }
+    }
+  }
+  return (layer, sim, environment) => {
+    if (!sim.honey.length && !sim.bubbles.length && !sim.bursts.length) return layer;
+    ctx.clearRect(0, 0, S, S);
+    ctx.drawImage(layer, 0, 0);
+    const image = ctx.getImageData(0, 0, S, S), out = image.data;
+    if (sim.honey.length) { under.set(out); drawHoney(sim, out, environment.data); }
+    if (sim.bubbles.length) {
+      under.set(out);
+      for (const bubble of sim.bubbles) drawFilm(bubble, out, environment.data);
+    }
+    ctx.putImageData(image, 0, 0);
+    for (const p of sim.bursts) {
+      const t = p.age / .27;
+      const tint=tintNow(p.tint)||0x1b2e6f7;
+      ctx.fillStyle='rgba('+(tint>>16&255)+','+(tint>>8&255)+','+(tint&255)+','+.84*(1-t)+')';
+      for (let i = 0; i < 8; i++) {
+        const angle = p.phase + i * TAU / 8 + .2 * sin(i * p.phase);
+        const r = p.r * (1 + t * (.32 + .35 * abs(sin(i + p.phase))));
+        ctx.beginPath(); ctx.arc(p.x + cos(angle) * r, p.y + sin(angle) * r + t * t, max(.35, p.r * .075 * (1 - t)), 0, TAU); ctx.fill();
+      }
+    }
+    return canvas;
+  };
+}

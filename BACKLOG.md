@@ -1,5 +1,9 @@
 # Wook Studio request backlog
 
+## Shared release checks
+
+Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices. All 19 material IDs retain their original positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
+
 ## Studio design rule
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
@@ -8,6 +12,7 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 
 | Request | Status | Acceptance check |
 | --- | --- | --- |
+| Material movement during loop playback | Browser tested | One adaptive touchback follows the recorded mode in all 21 modes. Each has its own tap, hold and drag response. Preserve differences in weight, lift and drift across mixed materials. |
 | Particle Iris material playback | Browser tested | Bubble rims and glitter flakes stay together on tap, follow a hold and return to the moving iris on release. |
 | Feline Gaze | Browser tested | Material colours drive the iris. Preserve the slit, fine radial texture, reflected light and dilation. |
 | Prism Bloom | Browser tested | Layered refracting petals respond to touch and settle on release. |
@@ -15,7 +20,9 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 | Aurora | Browser tested | Flowing curtains of light follow a touch and relax after release. |
 | Crystal Cave | Browser tested | Faceted crystals respond to moving light and fold count. |
 | Pixel Melt | Browser tested | Show the deposited material first, then melt its own pixels down to the rim. |
-| Black canvas and material-driven modes | Browser tested | Empty displays stay black. Scene detail follows the material footprint. |
+| Black canvas and material-driven modes | Browser tested | Empty displays stay black. Live shapes sample deposited colour, texture and coverage. Scene illustrations are confined to the mode picker. |
+
+The device has two buttons. Playback automatically uses the gestures for the dominant recorded frame, including across clip blends and loop wraps. A held finger carries through mode changes.
 
 ## Verification notes
 
@@ -27,4 +34,4 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 
 ## Earlier simulator work
 
-Implemented in the browser — loop capture and export, playback blends, Ripple tap and hold responses, Kaleidoscope, Color Flow, Ambient, individual eye touch modes, material placement inside moving irises and the Touchback guide. Physical pendant playback needs verification against firmware and hardware.
+Implemented in the browser — loop capture and export, playback blends, Ripple tap and hold responses, Kaleidoscope, adaptive gestures for each recorded mode, material placement inside moving irises and the Touchback guide. Physical pendant playback needs verification against firmware and hardware.

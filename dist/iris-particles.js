@@ -1,4 +1,3 @@
-import {tintNow} from './material-colour.js';
 import {makeMaterialPhysics} from './material-physics.js';
 
 // The first deposit supplies the whole iris. Subsequent deposits replace local
@@ -8,7 +7,7 @@ export function makeIrisParticles(){
     const a=i*2.3999632297, r=110*Math.sqrt((i+.5)/51);
     return {x:120+r*Math.cos(a),y:120+r*Math.sin(a),index:i,deposit:null,last:-1};
   });
-  let sim=null,clock=0,cursor=0;
+  let sim=null,clock=0,refreshTime=0,cursor=0;
   function spawn(site){
     const {mat,seed,scale,tint}=site.deposit;
     site.last=clock;
@@ -46,9 +45,9 @@ export function makeIrisParticles(){
   }
   function advance(dt,flow){
     if(!live())return;
-    sim.advance(dt,flow);clock+=dt;
-    if(clock>.12){
-      clock-=.12;cursor=(cursor+19)%sites.length;
+    sim.advance(dt,flow);clock+=dt;refreshTime+=dt;
+    if(refreshTime>.12){
+      refreshTime-=.12;cursor=(cursor+19)%sites.length;
       const site=sites[cursor];
       // A new film or wisp replaces evaporated material in the same sector.
       if(clock-site.last>1&&[1,2,5,17].includes(site.deposit.mat))spawn(site);
@@ -70,11 +69,5 @@ export function makeIrisParticles(){
     }
     return shapes.length?{eye,shapes:new Float32Array(shapes)}:null;
   }
-  function palette(materials){
-    return sites.filter(site=>site.deposit).map(({deposit})=>{
-      const tint=tintNow(deposit.tint);
-      return tint?'#'+(tint&0xffffff).toString(16).padStart(6,'0'):materials[deposit.mat][3];
-    });
-  }
-  return {add,live,advance,snapshot,palette,clear(){sim=null;clock=cursor=0;for(const s of sites)s.deposit=null;}};
+  return {add,live,advance,snapshot,clear(){sim=null;clock=refreshTime=cursor=0;for(const s of sites)s.deposit=null;}};
 }

@@ -3,6 +3,7 @@
 import {tintNow} from './material-colour.js';
 import {mixContact} from './contact.js';
 import {makeCurrent} from './current.js';
+import {JELLY,hatch,swim,trail} from './moon-jelly.js';
 import {makeInk} from './ink.js';
 const {sin, cos, min, max, hypot, abs, atan2, exp, sqrt} = Math, TAU = 2 * Math.PI;
 const SLIME=0, CHROME=3, GLITTER=4, INK=5, LAVA=6, ICE=7, FERRO=8, DUST=9,
@@ -11,7 +12,7 @@ const clamp = (v, a, b) => max(a, min(b, v));
 const specs = [];
 // Inverse response times to a moving medium, in material shelf order.
 // Honey, bubble films and ink have dedicated integrators.
-const coupling=[3.4,0,0,2.6,7.6,0,4.5,1.3,5,6,3.8,2.4,1.65,9,11,0,6.8,5.6];
+const coupling=[3.4,0,0,2.6,7.6,0,4.5,1.3,5,6,3.8,2.4,1.65,9,11,0,6.8,5.6,3.65];
 function species(id, count, radius, scatter, gravity, drag, bounce, shape, depth) {
   specs[id] = {count, radius, scatter, gravity, drag, bounce, shape, depth};
 }
@@ -30,13 +31,14 @@ species(POLLEN,6,2.2,16,-19,1.4,.1,'dome',3);
 species(VELVET,8,1.2,7,0,0,0,'haze',4);
 species(CONFETTI,3,4.2,12,58,1.05,.3,'flake',3);
 species(FOAM,3,6.4,8,-17,2.1,.1,'film',5);
+species(JELLY,1,18,0,0,1.12,.12,'bell',0);
 const soft = m => m===SLIME||m===LAVA||m===WAX||m===FOAM;
 const solid = m => m===ICE||m===PEARL;
 
 export function makeMaterialBodies() {
   const bodies=[], ink=makeInk(), grid=new Map();
   let tip=null, clock=0;
-  const current=makeCurrent(), counts=new Uint16Array(18);
+  const current=makeCurrent(), counts=new Uint16Array(specs.length);
   function retire(){
     // Spend the fixed budget on whole deposits. Prefer the oldest member
     // of an overrepresented brush before removing a sparse earlier line.
@@ -50,6 +52,11 @@ export function makeMaterialBodies() {
   function emit(mat,x,y,pressure,rand,{dx,dy,scale,speed=0,tint=0,site}) {
     if(mat===INK){ink.emit(x,y,pressure,scale,rand,tint);return;}
     const s=specs[mat];
+    if(mat===JELLY&&!site){
+      if(tip?.mat===JELLY&&tip.alive&&tip.age<.54&&hypot(tip.x-x,tip.y-y)<scale*32)return;
+      const school=bodies.filter(b=>b.mat===JELLY);
+      if(school.length>=16)school[0].alive=false;
+    }
     for(let i=0;i<s.count;i++){
       const phi=rand()*TAU, dist=scale*s.scatter*sqrt(rand());
       const r=max(.75,s.radius*scale*(.62+.70*rand())*(.84+.32*pressure));
@@ -58,6 +65,7 @@ export function makeMaterialBodies() {
       const b={site,mat,tint,x:px,y:py,ax:px,ay:py,r,vx:dx*1.1+cos(phi)*launch,vy:dy*1.1+sin(phi)*launch,
         angle:mat===VELVET?-.9+(rand()-.5)*.65:phi, spin, phase:rand()*TAU, age:0,
         warmth:.79+rand()*.21, rest:0, link:null, alive:true, aspect:.83+.38*rand()};
+      if(mat===JELLY){hatch(b,scale,pressure,rand);tip=b;}
       if(mat===VELVET){b.rest=b.angle;b.vx=b.vy=0;}
       if(mat===SLIME){
         if(tip?.alive&&tip.mat===mat){
@@ -79,6 +87,12 @@ export function makeMaterialBodies() {
     current.feed(x,y,clamp(dx*18,-160,160),clamp(dy*18,-160,160),18*size,5);
     for(const b of bodies){
       const w=max(0,1-hypot(b.x-x,b.y-y)/(b.r+25*size));
+      if(b.mat===JELLY){
+        for(const {nodes} of b.arms)for(const n of nodes){
+          const pull=max(0,1-hypot(n.x-x,n.y-y)/(22*size))*.17;
+          n.px-=clamp(dx,-12,12)*pull;n.py-=clamp(dy,-12,12)*pull;
+        }
+      }
       if(!w)continue;
       if(b.mat===VELVET){
         const heading=atan2(dy,dx), turn=atan2(sin(heading-b.rest),cos(heading-b.rest));
@@ -117,6 +131,7 @@ export function makeMaterialBodies() {
       }
     }
     switch(m){
+      case JELLY:swim(b,dt,clock,ink,current);break;
       case SLIME: // Creep towards the floor while the stretched network relaxes.
         // Thick lobes sag faster and pull a neck behind them.
         fy*=.35+.09*b.r;drag+=.55*b.r/10;break;
@@ -285,6 +300,7 @@ export function makeMaterialBodies() {
       if(!grid.has(key))grid.set(key,[]);
       grid.get(key).push(b);
     }
+    let flakes;
     for(let i=bodies.length-1;i>=0;i--){
       const b=bodies[i];
       if(!b.alive){bodies.splice(i,1);continue;}
@@ -293,6 +309,10 @@ export function makeMaterialBodies() {
         const nx=dx/d,ny=dy/d,normal=max(0,b.vx*nx+b.vy*ny)*(1+specs[b.mat].bounce);
         b.x-=overlap*nx;b.y-=overlap*ny;b.vx-=normal*nx;b.vy-=normal*ny;
         if(b.mat===ICE)b.spin+=normal*nx*.07;
+      }
+      if(b.mat===JELLY){
+        flakes??=bodies.filter(g=>g.mat===GLITTER);
+        trail(b,dt,clock,flow,mixed?current:null,flakes);
       }
     }
   }
@@ -304,6 +324,7 @@ export function makeMaterialBodies() {
     }
     const charges=[];
     for(const b of bodies){
+      if(b.mat===JELLY)continue;
       const m=b.mat,s=specs[m];
       let r=b.r,aspect=b.aspect,depth=s.depth;
       b.colour=tintNow(b.tint);

@@ -1,6 +1,8 @@
 # Wook Studio handoff
 
-Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 21 modes, 18 materials, loop capture and replay, and a separate audio visualizer panel. This handoff covers the December 6, 2026 simulator state.
+Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 21 modes, 12 shelf materials and 19 compatible material IDs, loop capture and replay, and a separate audio visualizer panel. This handoff covers the December 6, 2026 simulator state.
+
+Read [the release rules](AGENTS.md) before editing or publishing.
 
 ## Run on another computer
 
@@ -30,6 +32,6 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 ## Verification and pendant integration
 
-The simulator work checked the black starting canvas in all 21 modes and initial deposits with all 18 materials in Pixel Melt. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
+The simulator work checked the black starting canvas in all 21 modes and initial deposits with all 12 shelf materials and 19 compatible material IDs in Pixel Melt. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
 
-Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–6, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.
+Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–8, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.

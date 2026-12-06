@@ -75,8 +75,8 @@ export function makeMaterialPhysics({iris=false}={}) {
         const a = rand() * TAU;
         const bubble = {site:motion.site,mat:2,tint:motion.tint??0,x: x + Math.cos(a) * r * .55, y: y + Math.sin(a) * r * .55, r,
           vx: (rand() - .5) * 21 + dx * 1.4, vy: -9 - rand() * 11 + dy,
-          age: 0, phase: rand() * TAU, rate: .55 + rand() * .85, life: 7 + rand() * 12,
-          rimTime: 0, rimLife: 1 + rand() * 4, squash: 0, axis: a};
+          age: 0, phase: rand() * TAU, rate: .55 + rand() * .85, life: 2.6 + rand() * 4.2,
+          rimTime: 0, rimLife: .38 + rand() * 1.25, squash: 0, axis: a};
         contain(bubble, .2);
         if (bubbles.length >= 56) burst(bubbles.shift());
         bubbles.push(bubble);
@@ -104,7 +104,22 @@ export function makeMaterialPhysics({iris=false}={}) {
 
   function burst(b) {
     if (bursts.length >= 24) bursts.shift();
-    bursts.push({tint:b.tint,x: b.x, y: b.y, r: b.r, phase: b.phase, age: 0});
+    bursts.push({tint:b.tint,x: b.x, y: b.y, r: b.r, phase: b.phase, age: 0,
+      vx:b.vx*.36,vy:b.vy*.36,duration:.39+Math.min(.14,b.r*.006)});
+    // The retracting film kicks the nearest films and floating material.
+    for(const group of [bubbles,honey,matter.bodies])for(const a of group){
+      if(a===b||a.mat===15||a.mat===11&&a.warmth<.02)continue;
+      const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);
+      if(!d||d>b.r*2.4+a.r+10)continue;
+      const kick=52*Math.min(1,b.r/9)*Math.min(1,7/a.r)*(1-d/(b.r*2.4+a.r+10))/d;
+      a.vx+=dx*kick;a.vy+=dy*kick;
+      if(a.mat===2){a.squash=Math.max(a.squash,.14);a.axis=Math.atan2(dy,dx);}
+    }
+  }
+  function pop(b){
+    const index=bubbles.indexOf(b);
+    if(index<0)return false;
+    bubbles.splice(index,1);burst(b);return true;
   }
 
   function stir(x, y, dx, dy, size) {
@@ -163,7 +178,7 @@ export function makeMaterialPhysics({iris=false}={}) {
     }
     matter.advance(STEP,flow,honey,bubbles);
     for (let i = bursts.length - 1; i >= 0; i--) {
-      if ((bursts[i].age += STEP) > .27) bursts.splice(i, 1);
+      if ((bursts[i].age += STEP) > bursts[i].duration) bursts.splice(i, 1);
     }
     for (let i = threads.length - 1; i >= 0; i--) {
       const {a, b, rest} = threads[i], dx = b.x - a.x, dy = b.y - a.y;
@@ -194,11 +209,11 @@ export function makeMaterialPhysics({iris=false}={}) {
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
       if (contain(b, .32) && b.y < CENTER) b.rimTime += STEP;
-      if (b.popped || b.age > b.life || b.rimTime > b.rimLife) { burst(b); bubbles.splice(i, 1); }
+      if (b.popped || b.age > b.life || b.rimTime > b.rimLife) pop(b);
     }
   }
 
-  return {bubbles, honey, threads, bursts, bodies:matter.bodies, emit, stir, paint:matter.paint,
+  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,
     replaceSite(site) {
       // Iris deposits are independent. A site owns one batch of grains,
       // a single unlinked honey bead, or a film. Ink diffuses freely.

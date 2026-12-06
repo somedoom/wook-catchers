@@ -1,0 +1,131 @@
+// Travel, buoyancy and sideways drift in material shelf order. The response
+// travels with a captured frame even if the selected brush changes later.
+const traits=[
+ [ .82, 0,.13], // slime
+ [ .44,-.42,.04], // honey
+ [1.12,.95,.18], // soap
+ [ .69,-.14,.32], // chrome
+ [1.34,.13,.82], // glitter
+ [1.16,-.16,.64], // ink
+ [ .63,.57,.21], // lava
+ [ .74,-.08,.12], // ice
+ [1.04,0,.06], // ferrofluid
+ [1.42,.41,.73], // stardust
+ [ .71,.08,.23], // moss
+ [ .35,-.33,.03], // wax
+ [ .58,-.52,.1], // pearls
+ [1.28,.22,.52], // plasma
+ [1.38,.69,.55], // pollen
+ [ .38,0,.17], // velvet
+ [1.21,-.38,.94], // confetti
+ [ .91,.77,.28], // foam
+ [ .78,.62,.45] // Moon jellies
+];
+export const response=id=>traits[id]??[1,0,0];
+const size=240,step=6,n=size/step;
+function surface(){
+ const c=document.createElement('canvas');c.width=c.height=size;
+ return c.getContext('2d',{willReadFrequently:true});
+}
+// Project a second, invisible layer through the same geometry. Each six-pixel
+// neighbourhood stores three mechanical properties, independent of paint tint.
+export function makeResponseRecorder(){
+ const raw=surface(),projected=surface(),image=raw.createImageData(size,size);
+ return function capture({ids,rgba},project,force=false){
+  let first=-1,mixed=false;
+  for(let i=0;i<ids.length;i++){
+   if(!rgba[4*i+3])continue;
+   if(first<0)first=ids[i];
+   if(first!==ids[i]){mixed=true;break;}
+  }
+  if(!mixed&&!force)return response(first);
+  const d=image.data;
+  for(let i=0;i<ids.length;i++){
+   const j=i*4,v=traits[ids[i]];
+   d[j]=v[0]*150;d[j+1]=120+v[1]*120;d[j+2]=v[2]*240;d[j+3]=rgba[j+3];
+  }
+  raw.putImageData(image,0,0);projected.clearRect(0,0,size,size);
+  project(projected,raw.canvas);
+  const pixels=projected.getImageData(0,0,size,size).data;
+  const map=new Uint8Array(n*n*3);
+  for(let y=0,k=0;y<size;y+=step)for(let x=0;x<size;x+=step){
+   let mass=0,a=0,b=0,c=0;
+   for(let row=y;row<y+step;row++)for(let j=4*(row*size+x),end=j+4*step;j<end;j+=4){
+    const w=pixels[j+3];mass+=w;a+=pixels[j]*w;b+=pixels[j+1]*w;c+=pixels[j+2]*w;
+   }
+   map[k++]=mass?a/mass:0;map[k++]=mass?b/mass:120;map[k++]=mass?c/mass:0;
+  }
+  return map;
+ };
+}
+// Integrate an elastic displacement field in loop coordinates. Always sample
+// the current pristine frame so a long hold never accumulates resampling blur.
+export function makeMaterialTouch(sample){
+ const ctx=surface(),image=ctx.createImageData(size,size),stride=n+1;
+ const field=new Float32Array(stride*stride*4);
+ let point,down,origin,kick,last,active;
+ function reset(){point=kick=null;active=false;field.fill(0);}
+ function start(p,t){kick=null;point=origin=last=p;down=t;active=true;}
+ function move(p){if(point)point=p;}
+ function end(t,cancel){
+  if(point&&!cancel&&t-down<280&&Math.hypot(point.x-origin.x,point.y-origin.y)<7)kick={...point,t};
+  point=null;
+ }
+ function draw(src,now,elapsed,profile,strength){
+  if(!active)return src;
+  const dt=Math.min(40,Math.max(0,elapsed))/1000;
+  if(kick&&now-kick.t>360)kick=null;
+  const p=point||kick,age=kick?(now-kick.t)/360:0;
+  const push=kick?Math.sin(Math.PI*Math.sqrt(age))*21:0;
+  const pull=point?Math.min(1,(now-down)/320):0;
+  let peak=0;
+  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+   const i=(y*stride+x)*4;
+   let a=1,b=0,c=0;
+   if(profile?.length===3)[a,b,c]=profile;
+   else if(profile){
+    // Average the cells meeting this node. Empty neighbours contribute
+    // no mass, so the edge of a bubble rises with the rest of its film.
+    let mass=0,travel=0,lift=0,swirl=0;
+    for(let row=Math.max(0,y-1);row<=Math.min(n-1,y);row++)
+     for(let col=Math.max(0,x-1);col<=Math.min(n-1,x);col++){
+      const k=3*(row*n+col);
+      if(!profile[k])continue;
+      travel+=profile[k];lift+=profile[k+1];swirl+=profile[k+2];mass++;
+     }
+    if(mass){a=travel/(150*mass);b=lift/(120*mass)-1;c=swirl/(240*mass);}
+   }
+   let tx=0,ty=0;
+   if(p){
+    const u=x*step-p.x,v=y*step-p.y,r=Math.sqrt(u*u+v*v+120);
+    const near=Math.exp(-r*r/3700)*strength;
+    const radial=push/r-pull*.36,swirl=c*(pull*.32+push*.015);
+    const carry=point?Math.min(3,40/Math.max(12,elapsed)):0;
+    tx=near*(a*(u*radial-v*swirl)+carry*(p.x-last.x));
+    ty=near*(a*(v*radial+u*swirl)+carry*(p.y-last.y)-b*(pull*13+push*.6));
+   }
+   const speed=9+8*a,decay=Math.exp(-speed*dt);
+   for(let j=i;j<i+2;j++){
+    const target=j===i?tx:ty,error=field[j]-target;
+    const impulse=(field[j+2]+speed*error)*dt;
+    field[j]=target+(error+impulse)*decay;
+    field[j+2]=(field[j+2]-speed*impulse)*decay;
+    peak=Math.max(peak,Math.abs(field[j]),Math.abs(field[j+2])*.04);
+   }
+  }
+  if(point)last=point;
+  if(!p&&peak<.02){reset();return src;}
+  if(peak<.01)return src;
+  const pixels=src.getImageData(0,0,size,size).data,d=image.data;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const i=(Math.floor(y/step)*stride+Math.floor(x/step))*4,j=i+stride*4;
+   const u=x%step/step,v=y%step/step;
+   const l=(1-u)*(1-v),r=u*(1-v),s=(1-u)*v,t=u*v;
+   const dx=l*field[i]+r*field[i+4]+s*field[j]+t*field[j+4];
+   const dy=l*field[i+1]+r*field[i+5]+s*field[j+1]+t*field[j+5];
+   sample(pixels,d,4*(y*size+x),x-dx,y-dy,1);
+  }
+  ctx.putImageData(image,0,0);return ctx;
+ }
+ return {start,move,end,draw,reset};
+}

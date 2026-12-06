@@ -27,17 +27,17 @@ export function createSpecialEyeTouch(output,sample){
    const u=x-120,v=y-120,r=Math.sqrt(u*u+v*v);
    let sx=x,sy=y,shine=0;
    if(mode==='compound'){
-    const row=Math.round(y/25.98),shift=Math.abs(row%2)*15;
-    const lx=x-(Math.round((x-shift)/30)*30+shift),ly=y-row*25.98;
-    const lens=Math.max(0,1-(lx*lx+ly*ly)/180);
+    const row=Math.round(y/39.836),shift=Math.abs(row%2)*23;
+    const lx=x-(Math.round((x-shift)/46)*46+shift),ly=y-row*39.836;
+    const lens=Math.max(0,1-(lx*lx+ly*ly)/440);
     const d=Math.hypot(x-aim.x,y-aim.y);
     const wave=tap*Math.exp(-((d-age*215)**2)/280);
-    sx-=lens*(dragX*7+hold*lx*.56);sy-=lens*(dragY*7+hold*ly*.56);
+    sx-=lens*(dragX*7+(hold*.56+wave*.72)*lx);sy-=lens*(dragY*7+(hold*.56+wave*.72)*ly);
     shine=85*wave*lens;
    }else if(mode==='oracle'){
     const ring=Math.min(1,Math.max(0,(r-34)/19));
     const direction=Math.cos(r*.17);
-    const spin=ring*(tap*.45+hold*Math.sin(now*.0018)*.50+dragX*1.3+dragY*.45)*direction;
+    const spin=(.3+.7*ring)*(tap*.45+hold*Math.sin(now*.0018)*.50+dragX*1.3+dragY*.45)*direction;
     sx=120+u*Math.cos(spin)-v*Math.sin(spin);sy=120+u*Math.sin(spin)+v*Math.cos(spin);
     shine=38*tap*Math.exp(-((r-age*165)**2)/110);
    }else{
@@ -47,13 +47,15 @@ export function createSpecialEyeTouch(output,sample){
     const spin=hold*near*(.8+.3*Math.sin(now*.003));
     sx=aim.x+dx*Math.cos(spin)-dy*Math.sin(spin)-dragX*near*23;
     sy=aim.y+dx*Math.sin(spin)+dy*Math.cos(spin)-dragY*near*23;
-    shine=145*tap*Math.exp(-((d-age*155)**2)/175);
+    const burst=tap*Math.exp(-((d-age*155)**2)/390);
+    sx-=dx*burst*.58;sy-=dy*burst*.58;
+    shine=95*burst;
    }
    const i=(y*size+x)*4;
    sample(data,dest,i,sx,sy,1);
    if(shine){
     const grain=mode==='stardust'?Math.min(1,dest[i+2]/140):1;
-    for(let c=0;c<3;c++)dest[i+c]+=shine*grain;
+    for(let c=0;c<3;c++)dest[i+c]*=1+shine*grain/200;
    }
   }
   output.putImageData(result,0,0);

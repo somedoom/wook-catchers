@@ -29,12 +29,12 @@ def smoke(url):
         q = page.locator
         q(".material").first.wait_for()
         assert q("#touchMode").count() == 0
-        assert q("#materialCount").inner_text() == "11"
+        assert q("#materialCount").inner_text() == "12"
         shelf = q(".material").all_inner_texts()
         q("#matNext").click()
         shelf += q(".material").all_inner_texts()
         assert shelf == ["Slime bucket","Honey spoon","Soap bubbles","Liquid chrome","Glitter",
-                         "Ink drop","Lava","Ferrofluid","Moss gel","Plasma","Sea foam"], shelf
+                         "Ink drop","Lava","Ferrofluid","Moss gel","Plasma","Sea foam","Moon jellies"], shelf
         q("#matPrev").click()
         q("#materialColour").select_option("custom")
         q(".save-palette input").fill("Release test")
@@ -77,6 +77,21 @@ def smoke(url):
             q("#export").click()
         data = Path(download.value.path()).read_bytes()
         assert data[:5] == b"WOOK\x07" and 19 in data[36::4], data[:12]
+        q("#stop").click()
+        q("#reset").click()
+        q("#matNext").click()
+        q(".material").last.click()
+        q("#play").click()
+        screen.click()
+        q("#jellyBpm").fill("128")
+        q("#jellyBpm").press("Tab")
+        page.wait_for_timeout(250)
+        q("#stop").click()
+        with page.expect_download() as download:
+            q("#export").click()
+        data = Path(download.value.path()).read_bytes()
+        assert data[:5] == b"WOOK\x08" and data[8] == 18
+        assert bytes([20,128]) in data[36:]
         q("#stop").click()
         assert q("#audioModes button").count() == 6
         for button in q("#audioModes button").all():

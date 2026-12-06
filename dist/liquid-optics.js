@@ -1,3 +1,4 @@
+import {drawJelly,JELLY} from './moon-jelly.js';
 import {tintNow,blendTint} from './material-colour.js';
 // Draw one continuous amber surface from particle density, then lens it through the films.
 const S = 240, TAU = Math.PI * 2, {min, max, sin, cos, sqrt, abs, floor} = Math;
@@ -28,7 +29,7 @@ export function makeLiquidOptics() {
       }
     }
   }
-  function drawHoney(sim, out, env) {
+  function drawHoney(sim, out, env, properties) {
     field.fill(0);const coloured=sim.honey.some(b=>b.tint);
     if(coloured)for(const c of dye)c.fill(0);
     for (const b of sim.honey){
@@ -73,9 +74,13 @@ export function makeLiquidOptics() {
         }
       }
       out[idx + 3] = total * 255;
+      if(properties){
+        if(alpha>below)properties.ids[i]=1;
+        properties.rgba[idx+3]=out[idx+3];
+      }
     }
   }
-  function drawFilm(b, out, env) {
+  function drawFilm(b, out, env, properties) {
     const tint=tintNow(b.tint);
     const stretch = b.squash + .012 * sin(b.phase + b.age * 2.7);
     const rx = b.r * (1 - stretch), ry = b.r / (1 - stretch);
@@ -115,18 +120,33 @@ export function makeLiquidOptics() {
           out[idx + k] = (colour * alpha + out[idx + k] * dest * (1 - alpha)) / total;
         }
         out[idx + 3] = total * 255;
+        if(properties){
+          if(alpha>dest*(1-alpha))properties.ids[idx/4]=2;
+          properties.rgba[idx+3]=out[idx+3];
+        }
       }
     }
   }
-  return (layer, sim, environment) => {
+  return (layer, sim, environment,beat=0,properties=null) => {
+    // Shade into the live material layer before honey and soap refract it.
+    for(const body of sim.bodies)if(body.mat===JELLY)drawJelly(layer.getContext('2d'),body,beat);
+    // Track visible bell and tentacle pixels before the optical layers overlap.
+    if(properties && sim.bodies.some(body=>body.mat===JELLY)){
+      const pixels=layer.getContext('2d').getImageData(0,0,S,S).data;
+      for(let i=3;i<pixels.length;i+=4){
+        if(pixels[i]<=properties.rgba[i])continue;
+        properties.ids[i>>2]=JELLY;
+        properties.rgba[i]=pixels[i];
+      }
+    }
     if (!sim.honey.length && !sim.bubbles.length && !sim.bursts.length) return layer;
     ctx.clearRect(0, 0, S, S);
     ctx.drawImage(layer, 0, 0);
     const image = ctx.getImageData(0, 0, S, S), out = image.data;
-    if (sim.honey.length) { under.set(out); drawHoney(sim, out, environment.data); }
+    if (sim.honey.length) { under.set(out); drawHoney(sim, out, environment.data, properties); }
     if (sim.bubbles.length) {
       under.set(out);
-      for (const bubble of sim.bubbles) drawFilm(bubble, out, environment.data);
+      for (const bubble of sim.bubbles) drawFilm(bubble, out, environment.data, properties);
     }
     ctx.putImageData(image, 0, 0);
     for (const p of sim.bursts) {

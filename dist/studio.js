@@ -25,6 +25,28 @@ const paths={studio:'M3 5h18v14H3z M8 5v14',loops:'M3 8h13l-2-2m2 2-2 2 M21 16H8
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(n)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 let mat=0,mode=FREE_PLAY,matPage=0,modePage=0,blend=0,phase=.65,fold=defaultFolds,seed=crypto.getRandomValues(new Uint32Array(1))[0];
+const glowPhase=new WeakMap();
+let bpm=96,beatOrigin=performance.now(),beatOffset=0,taps=[];
+const beatAt=now=>beatOffset+(now-beatOrigin)*bpm/60000;
+function setTempo(value,sync=false){
+ const now=performance.now();
+ beatOffset=sync?0:beatAt(now)%1;beatOrigin=now;
+ bpm=Math.max(40,Math.min(220,Math.round(value)));
+ $('jellyBpm').value=$('jellyRate').value=bpm;
+ if(state==='recording'){
+  recording.add('tempo',bpm,Math.round(beatOffset*255));
+  activity();settleUntil=Math.max(settleUntil,now+240000/bpm);
+ }
+}
+$('jellyBpm').onchange=e=>setTempo(e.target.valueAsNumber||bpm);
+$('jellyRate').oninput=e=>setTempo(e.target.valueAsNumber);
+$('jellyTap').onclick=()=>{
+ const now=performance.now();
+ if(now-taps.at(-1)>1600)taps=[];
+ if(now-taps.at(-1)<240)return;
+ taps.push(now);if(taps.length>6)taps.shift();
+ setTempo(taps.length<2?bpm:60000*(taps.length-1)/(now-taps[0]),true);
+};
 let activePointer=null,point=null,keyboard={x:120,y:120},flowTime=0,strokeTick=0,lastActivity=-Infinity;
 let recording, recordedLoop;
 const felinePoses=new WeakMap(),irisFrames=new WeakMap();
@@ -465,6 +487,7 @@ function controls(){
  $('playhead').hidden=!playing;
  $('touchHint').hidden=!playing;
  if(!playing)$('touchHint').removeAttribute('title');
+ $('jellyTempo').hidden=playing||mat!==18;
  $('play').disabled=recording||state==='processing';$('stop').disabled=!recording&&!playing;
  $('export').disabled=$('replay').disabled=!timeline.length||recording||state==='processing';
  $('replay').innerHTML=icon(playing?'stop':'play')+'<span>'+(playing?'Stop loop':'Replay')+'</span>';
@@ -500,6 +523,7 @@ function chooseMaterial(i){
  mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
 }
 function materialShelf(){
+ $('jellyTempo').hidden=state==='playback'||mat!==18;
  const host=$('materials');host.replaceChildren();$('materialNote').textContent=materialNotes[mat];
  const start=matPage*pageSize;
  shelfIds.slice(start,start+pageSize).forEach(i=>{
@@ -667,7 +691,7 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  }
  const motion={dx,dy,scale,tint,speed:distance*1000/Math.max(6,now-lastBrushTime),held:!previous||distance<.15};
  if(previous)(isEye(mode)?eyeStir:physics.stir)(p.x,p.y,dx,dy,mode===1?scale*1.5:scale);
- settleUntil=now+Math.max(colours.cycleMs,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400);
+ settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
  if(!previous){
   brushDistance=0;addMaterial(p.x,p.y,pressure,motion);
  }else if(distance>0){
@@ -785,7 +809,9 @@ function drawLive(){
  gesture.now=performance.now();
  gesture.scatter=Number($('irisScatter').value)/100;
  const source=isParticleEye(mode)?irisParticles.live()??physics:physics;
- const raw=liquidOptics(pigment.shade(studioLight,flowTime+phase,source,fold),source,studioLight);
+ const layer=pigment.shade(studioLight,flowTime+phase,source,fold);
+ const properties=state==='recording'||mode===9 ? pigment : null;
+ const raw=liquidOptics(layer,source,studioLight,beatAt(gesture.now),properties);
  if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
  else if(mode===9){
   pixelMelt.draw(ctx,raw,gesture.now);
@@ -827,7 +853,7 @@ async function stop(){
  state='processing';controls();
  try{
   if(!frameTotal){state='live';if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
-  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready);recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
+  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready,glowPhase);recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
  }catch{state='live';status('Capture failed. Try another take.');controls();}
 }
@@ -835,8 +861,11 @@ $('stop').onclick=stop;
 $('replay').onclick=()=>state==='playback'?live():startPlayback();
 function record(now){
  nextSample=now-nextSample>1000/FPS?now+1000/FPS:nextSample+1000/FPS;
+ if(forceClip)recording.add('tempo',bpm,Math.round(beatAt(now)%1*255));
  recording.capture(forceClip);
  if(forceClip||!clips.length){clips.push([]);forceClip=false;}
+ const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
+ const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
  const pose=mode===4||mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose};
@@ -848,6 +877,7 @@ function record(now){
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
  const pupil=mode===16?{x:eye.pose.x,y:eye.pose.y}:null;
  clips.at(-1).push(frame.then(blob=>{
+  if(glowing)glowPhase.set(blob,phaseNow);
   frameModes.set(blob,recordedMode);
   if(response)responses.set(blob,response);
   if(pupil)felinePoses.set(blob,pupil);
@@ -923,6 +953,7 @@ function tick(now){
  const dt=Math.min(.16,(now-lastDraw)/1000);lastDraw=now;
  if(state==='processing')return;
  if(audioMode){drawAudioPreview(now,dt);return;}
+ if(!$('jellyTempo').hidden)$('jellyLamp').style.opacity=.17+.83*(.5+.5*Math.cos(2*Math.PI*beatAt(now)))**1.75;
  colours.advance(dt);
  if(pendingPop&&now-pendingPop.start>280)resumeBrush();
  if(point&&targetPoint)traceTip(strokeFilter.sample(targetPoint,now,Number($('stability').value)));
@@ -949,7 +980,7 @@ new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixe
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sim.expanded'))expand();});
 function modal(title,html){$('dialogBody').innerHTML='<h2>'+title+'</h2>'+html;$('dialog').showModal();}
 $('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close();};
-$('guide').onclick=()=>modal('Quick guide','<ol><li>The display starts black. Drag a material onto it, or select one and draw to shape the material. Rainbow and Custom colours keep cycling after you lift the brush. Edit the swatches for your next strokes. Earlier strokes keep their palette. Material size controls the width of your next strokes and drops. Brush stabilization is always on. Adjust it from 35% to 100%. In Free play, soap bubbles rise and push against one another. Tap a soap bubble to pop it. Hold the honey spoon to pour a thread into the lower rim. Sweep the rim in Kaleidoscope to twist its folds.</li><li>Browse the shelves with the chevrons. Switch modes to refold, refract, or stretch every material already on the display. In Particle Iris and Stardust Eye, your materials form the iris grains. Tap a living eye to make it wince. Drag to guide its gaze. Release to let it look around and blink on its own. Capture keeps that performance, including its timing. Folds sets the repeat count in Kaleidoscope and Crystal Cave. During Kaleidoscope playback, changing Folds refolds the preview as it plays.</li><li>Choose Play &amp; capture, then create. Stop turns your active moments into a repeating loop. Capture keeps the settling motion and up to one full palette cycle after a stroke, then trims idle time.</li><li>Choose a blend to replay it. Colour adjusts the canvas while you create or the finished loop during playback. Tap, hold or drag during playback. Touchback follows the recorded mode automatically. Stop playback to edit again. Export loop downloads a compact .bin recording of your gestures and mode changes. Artwork already on the canvas before capture is omitted.</li></ol><p>Keyboard: focus the display, use arrow keys to paint, and Enter to stamp.</p><p><a href="touchback.html" target="_blank" rel="noopener">Touchback guide</a></p>');
+$('guide').onclick=()=>modal('Quick guide','<ol><li>The display starts black. Drag a material onto it, or select one and draw to shape the material. Rainbow and Custom colours keep cycling after you lift the brush. Edit the swatches for your next strokes. Earlier strokes keep their palette. Material size controls the width of your next strokes and drops. Brush stabilization is always on. Adjust it from 35% to 100%. In Free play, soap bubbles rise and push against one another. Use Glow BPM or Tap tempo to set the Moon jellies pulse. Tap a soap bubble to pop it. Hold the honey spoon to pour a thread into the lower rim. Sweep the rim in Kaleidoscope to twist its folds.</li><li>Browse the shelves with the chevrons. Switch modes to refold, refract, or stretch every material already on the display. In Particle Iris and Stardust Eye, your materials form the iris grains. Tap a living eye to make it wince. Drag to guide its gaze. Release to let it look around and blink on its own. Capture keeps that performance, including its timing. Folds sets the repeat count in Kaleidoscope and Crystal Cave. During Kaleidoscope playback, changing Folds refolds the preview as it plays.</li><li>Choose Play &amp; capture, then create. Stop turns your active moments into a repeating loop. Capture keeps the settling motion and up to one full palette cycle after a stroke, then trims idle time.</li><li>Choose a blend to replay it. Colour adjusts the canvas while you create or the finished loop during playback. Tap, hold or drag during playback. Touchback follows the recorded mode automatically. Stop playback to edit again. Export loop downloads a compact .bin recording of your gestures and mode changes. Artwork already on the canvas before capture is omitted.</li></ol><p>Keyboard: focus the display, use arrow keys to paint, and Enter to stamp.</p><p><a href="touchback.html" target="_blank" rel="noopener">Touchback guide</a></p>');
 $('deviceInfo').onclick=()=>modal('Device info','<img src="assets/back.webp" alt="Rear of the assembled shell with both button plungers"><div class="statrow"><span>Board</span><b>Waveshare ESP32-S3 rev3</b></div><div class="statrow"><span>Display</span><b>1.28″ · 240 × 240 px</b></div><div class="statrow"><span>Active diameter</span><b>32.4 mm</b></div><div class="statrow"><span>Outer shell</span><b>round48 v8 · 48 mm</b></div><p>Front, back, and twin plungers are rendered from the supplied STLs. Their seated positions are inferred from the geometry and reference videos.</p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28" target="_blank" rel="noopener">Waveshare display specifications</a></p>');
 $('export').onclick=()=>{
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);

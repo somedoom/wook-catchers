@@ -9,7 +9,7 @@ These rules apply to every contributor and automated editor. Use one release own
 
 ## Before merging
 
-- [ ] Keep empty frames black. Materials supply the visible texture and colour. Preserve one automatic touchback for the two-button device, 21 mode IDs, 18 material IDs, the curated shelf and existing loop formats. Document intentional contract changes and update tests with them.
+- [ ] Keep empty frames black. Materials supply the visible texture and colour. Preserve one automatic touchback for the two-button device, 21 mode IDs, 19 material IDs, the curated shelf and existing loop formats. Document intentional contract changes and update tests with them.
 - [ ] Run the shared checks with Chrome and Python 3.12. Install Playwright with `python3 -m pip install playwright` and run `python3 -B tests/release.py` from the repository root. The runner serves the candidate on an isolated local port.
 - [ ] Exercise the changed behaviour through Studio and inspect the affected controls at phone and desktop widths. Check tap, hold, drag, release and loop transitions for motion changes. Record what was actually tested. Update BACKLOG.md and the guide when behaviour changes.
 - [ ] Complete the pull request checklist. Require the Studio browser checks on the latest merge candidate. If main, the Sites source or the shared workspace moves, reconcile the changes and repeat verification. Never force-push shared history or publish a stale directory.

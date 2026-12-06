@@ -18,7 +18,8 @@ const traits=[
  [1.38,.69,.55], // pollen
  [ .38,0,.17], // velvet
  [1.21,-.38,.94], // confetti
- [ .91,.77,.28] // foam
+ [ .91,.77,.28], // foam
+ [ .78,.62,.45] // Moon jellies
 ];
 export const response=id=>traits[id]??[1,0,0];
 const size=240,step=6,n=size/step;

@@ -2,7 +2,7 @@
 
 ## Shared release checks
 
-Follow [the release rules](AGENTS.md) for each change. The shelf has 11 choices. All 18 material IDs retain their original positions. Bubble pops use version 7.
+Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices. All 19 material IDs retain their original positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
 ## Studio design rule
 

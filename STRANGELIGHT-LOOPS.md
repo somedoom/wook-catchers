@@ -2,6 +2,10 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Moon jellies, version 8
+
+Material ID 18 is Moon jellies. The header, four-byte commands and colour trailer follow version 7. Opcode 20 carries glow tempo in BPM (40–220), beat phase (0–255 divided by 255) and a reserved zero. Set the phase at clip starts and subsequent tempo changes. Advance it by BPM divided by 720 per 12 Hz frame. The bell peaks on each whole beat. Individual swim cycles stay independent. See `dist/moon-jelly.js` for the stroke, tentacle constraints and optical treatment. Device playback requires matching firmware support.
+
 ## Bubble taps, version 7
 
 Only takes with a manual bubble pop need version 7. The layout matches version 6. Opcode 19 carries the rounded centre X, centre Y and radius in simulation pixels. Remove the nearest matching film in the active dish, apply its recoil and render the spray. Mirrored copies share one film. Timed and contact bursts belong to the solver.

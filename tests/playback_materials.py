@@ -70,9 +70,9 @@ with sync_playwright() as w:
   }
   return [left,right];
  };
- const samples=Array.from({length:18},(_,id)=>signature(response(id)));
+ const samples=Array.from({length:19},(_,id)=>signature(response(id)));
  const count=new Set(samples.map(String)).size;
- if(count!==18)throw Error('Indistinguishable material responses '+count);
+ if(count!==19)throw Error('Indistinguishable material responses '+count);
  const pair=signature(mixed);
  if(pair[0]!==samples[1][0]||pair[1]!==samples[2][1]){
   // The mixed map quantizes each physical property to a byte.

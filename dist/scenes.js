@@ -17,10 +17,10 @@ function almond(c,width,height){
 function glassEye(c,t,g,cat){
  const blink=g.eye?.blink??0;
  const openness=lidOpening(g.eye,.055),h=(cat?93:66)*openness;
- fill(c,cat?'#15130d':'#151524');c.save();c.translate(120,120);
+ fill(c,cat?'#100f14':'#151524');c.save();c.translate(120,120);
  // Upper and lower lids keep the eyeball inside a recognizable almond silhouette.
- almond(c,130,h+7);c.fillStyle=cat?'#29232a':'#ad8b8e';c.fill();
- almond(c,126,h);c.clip();c.fillStyle=cat?'#151219':gradient(c,4,9,131,[[0,'#fff8df'],[.67,'#d5d9cd'],[1,'#907e83']]);c.fillRect(-130,-110,260,220);
+ almond(c,130,h+7);c.fillStyle=cat?'#302c37':'#ad8b8e';c.fill();
+ almond(c,126,h);c.clip();c.fillStyle=cat?'#15141a':gradient(c,4,9,131,[[0,'#fff8df'],[.67,'#d5d9cd'],[1,'#907e83']]);c.fillRect(-130,-110,260,220);
  if(!cat){
   for(let i=0;i<24;i++){
    const [a,b,k]=centers[i],sign=i%2?1:-1;c.strokeStyle='rgba(173,85,100,.25)';c.lineWidth=.5;

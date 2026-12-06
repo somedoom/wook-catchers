@@ -51,9 +51,9 @@ export function createIrisTouch(output) {
    }
   }
  }
- function draw(source,now,frame){
+ function draw(source,now,frame,profile){
   const age=finger?now-finger.since:0;
-  const pull=Math.min(1,Math.max(0,(age-irisHoldDelay)/320));
+  const pull=Math.min(1,Math.max(0,(age-irisHoldDelay)/320,finger?finger.travel/55:0));
   if(!active&&!pull){output.drawImage(source.canvas,0,0);last=now;return;}
   const dt=Math.min(.04,Math.max(0,(now-last)/1000));last=now;
   const damping=Math.exp(-dt*13);
@@ -95,9 +95,12 @@ export function createIrisTouch(output) {
    const neighbor=(Math.min(y+3,size-1)*size+Math.min(x+2,size-1))*4;
    const base=(data[neighbor]+data[neighbor+1]+data[neighbor+2])/3;
    const brightness=(data[j]+data[j+1]+data[j+2])/3;
-   const weight=owner>=0?1:Math.min(1,Math.max(0,(brightness-Math.max(12,base*.65))/65));
+   const weight=owner>=0||profile?1:Math.min(1,Math.max(0,(brightness-Math.max(12,base*.65))/65));
    if(!weight)continue;
-   let px=x+dx[cell],py=y+dy[cell];
+   const k=3*(Math.floor(y/6)*40+Math.floor(x/6));
+   const travelScale=owner>=0?(frame.shapes[owner+4]===2?.9:1.22):profile?.length===3?profile[0]:profile?.[k]?profile[k]/150:1;
+   const lift=owner>=0?0:profile?.length===3?profile[1]:profile?.[k]?profile[k+1]/120-1:0;
+   let px=x+dx[cell]*travelScale,py=y+dy[cell]*travelScale-lift*Math.min(8,Math.abs(dx[cell])+Math.abs(dy[cell]));
    if(owner>=0){
     const travel=Math.min(1,Math.hypot(dx[cell],dy[cell])/18);
     if(frame.shapes[owner+4]===2)py-=travel*6;
@@ -111,7 +114,7 @@ export function createIrisTouch(output) {
    const ix=Math.floor(px),iy=Math.floor(py);
    const fx=px-ix,fy=py-iy;
    for(let ch=0;ch<3;ch++){
-    const flux=Math.max(0,data[j+ch]-10)*weight;
+    const flux=data[j+ch]*weight;
     light[pixel*3+ch]-=flux;
     if(ix<0||iy<0||ix>=size-1||iy>=size-1)continue;
     const k=(iy*size+ix)*3+ch;

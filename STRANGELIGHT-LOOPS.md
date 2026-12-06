@@ -2,6 +2,10 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Bubble taps, version 7
+
+Only takes with a manual bubble pop need version 7. The layout matches version 6. Opcode 19 carries the rounded centre X, centre Y and radius in simulation pixels. Remove the nearest matching film in the active dish, apply its recoil and render the spray. Mirrored copies share one film. Timed and contact bursts belong to the solver.
+
 ## Cycling palettes, version 6
 
 A take with animated deposits or Ferrofluid keeps the version 5 header, clip layout and colour trailer. Read these additional four-byte commands in order.

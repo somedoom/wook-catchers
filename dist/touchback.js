@@ -1,5 +1,5 @@
 import {FREE_PLAY, foldCounts, liveBanks, liveModes, modesPerBank, playbackModes, touchTuning} from './touch-controls.js';
-import {materials, materialNotes} from './visuals.js';
+import {materials, materialNotes, shelfIds} from './visuals.js';
 
 function element(tag, text) {
  const node = document.createElement(tag);
@@ -14,7 +14,8 @@ function definition(list, term, description) {
 }
 
 const playback = document.getElementById('playbackModes');
-for (const {name, tap, drag, hold} of Object.values(playbackModes)) {
+for (const {name, playback: key} of liveModes) {
+ const {tap, drag, hold} = playbackModes[key];
  const card = element('article');
  const title = element('h3', name);
  card.append(title);
@@ -49,4 +50,4 @@ const foldedModes = liveModes.filter(mode => mode.folds).map(mode => mode.name);
 definition(tuning, 'Folds', `Set symmetry to ${foldCounts.join(', ')} repeats. Available in live ${foldedModes.join(' and ')} and in Kaleidoscope playback.`);
 
 const materialGestures = document.getElementById('materialGestures');
-materials.forEach(([name], index) => definition(materialGestures, name, materialNotes[index]));
+shelfIds.forEach(id => definition(materialGestures, materials[id][0], materialNotes[id]));

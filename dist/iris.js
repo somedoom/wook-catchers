@@ -2,7 +2,7 @@
 // annulus of a moving eye, leaving both the pupil and the lids untouched.
 const TAU=Math.PI*2, SIZE=240, MID=120;
 const {min,max,abs,sin,cos,hypot,sqrt,atan2}=Math;
-export const isParticleEye=mode=>mode===5||mode===18;
+export const isParticleEye=mode=>mode===5||mode===16||mode===18;
 
 export function pupilWidth(cat,time,held,blink){
   const squeeze=(held ? .55 : 0)+blink*.65;
@@ -41,7 +41,7 @@ function sourceRadius(q,inner,glass){
   const u=max(0,min(1,(q-inner)/(1-inner)));
   return glass?u*(.82+.18*u*u):u;
 }
-export function irisInput(x,y,eye,mode){
+export function irisInput(x,y,eye,mode,pick=false){
   let cx=eye.x,cy=eye.y,rotation=0;
   if(mode===17){
     let best=Infinity,lens;
@@ -49,16 +49,18 @@ export function irisInput(x,y,eye,mode){
     for(let row=near-1;row<=near+1;row++){
       const shift=abs(row%2)*23,fx=Math.round((x-shift)/46)*46+shift,fy=row*39.836;
       const d=(fx-x)**2+(fy-y)**2;
-      if(d<best){best=d;lens=facet(fx,fy,{...eye,open:1});rotation=atan2(fy-120,fx-120)+.025*(eye.x-120);}
+      if(d<best){best=d;lens=facet(fx,fy,pick?eye:{...eye,open:1});rotation=atan2(fy-120,fx-120)+.025*(eye.x-120);}
     }
     // A blink closes the lid over the touch surface. Keep input in the
     // open lens plane so neighbouring taps meet even at full closure.
     cx=lens.x;cy=lens.y;
   }
-  const dx=x-cx,dy=y-cy,r=hypot(dx,dy);
+  const dx=x-cx,dy=(y-cy)/(pick&&mode===17?eye.open:1),r=hypot(dx,dy);
+  if(pick&&(r>eye.r||mode!==17&&abs(y-120)>eye.height*(1-((x-120)/eye.width)**2)))return null;
   const c=r?dx/r:1,s=r?dy/r:0;
   const inner=innerRadius(eye,c,s);
-  const d=120*min(.91,max(mode===17?.025:.16,sourceRadius(r/eye.r,inner,mode===15)));
+  if(pick&&r<inner*eye.r)return null;
+  const d=pick?119*sourceRadius(r/eye.r,inner,mode===15):120*min(.91,max(mode===17?.025:.16,sourceRadius(r/eye.r,inner,mode===15)));
   return {x:120+(c*cos(rotation)+s*sin(rotation))*d,y:120+(s*cos(rotation)-c*sin(rotation))*d};
 }
 
@@ -88,14 +90,13 @@ export function makeIrisView(){
   // Distribute sparse strokes around its circumference before projection.
   const surround=document.createElement('canvas');surround.width=surround.height=SIZE;
   const ring=surround.getContext('2d',{willReadFrequently:true});
-  function project(layer,eye,mode){
-    const count=mode===17?3:mode===19?4:mode===15?3:mode===16?2:1;
+  function project(layer,eye,mode,properties){
+    const count=mode===17?3:mode===19?4:mode===15?3:1;
     if(count>1){
       ring.clearRect(0,0,SIZE,SIZE);ring.save();ring.translate(MID,MID);
       for(let j=0;j<count;j++){
         ring.save();
-        if(mode===16&&j)ring.scale(-1,1);
-        else ring.rotate(TAU*j/count);
+        ring.rotate(TAU*j/count);
         ring.drawImage(layer,-MID,-MID);ring.restore();
       }
       ring.restore();layer=surround;
@@ -108,12 +109,18 @@ export function makeIrisView(){
       if(q<inner-.03){out[k+3]=0;continue;}
       const d=119*sourceRadius(q,inner,mode===15);
       const j=4*((MID+s*d|0)*SIZE+(MID+c*d|0));
-      out[k]=src[j];out[k+1]=src[j+1];out[k+2]=src[j+2];out[k+3]=src[j+3];
+      let gain=1;
+      if(!properties&&(mode===16||mode===15)){
+        const a=atan2(s,c);
+        const fibers=sin(a*197+q*4)*sin(a*79-q*6);
+        gain=(1+.28*fibers)*(1-.48*q**8)*(.98-.16*s);
+      }
+      out[k]=src[j]*gain;out[k+1]=src[j+1]*gain;out[k+2]=src[j+2]*gain;out[k+3]=src[j+3];
     }
     brush.putImageData(image,0,0);
   }
-  return function draw(ctx,scene,layer,mode,eye){
-    project(layer,eye,mode);
+  return function draw(ctx,layer,mode,eye,properties=false){
+    project(layer,eye,mode,properties);
     ctx.save();
     if(mode===17){
       // Each facet is a separate eye. Its pupil tracks the gaze locally.
@@ -129,17 +136,7 @@ export function makeIrisView(){
       clipLids(ctx,eye.width,eye.height);
       ctx.translate(eye.x,eye.y);clipIris(ctx,eye);
       ctx.drawImage(canvas,-eye.r,-eye.r,eye.r*2,eye.r*2);
-      if(mode===15){
-        ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.71;ctx.strokeStyle='#d1fffc';ctx.lineWidth=1.1;
-        ctx.beginPath();ctx.arc(0,0,65,3.8,4.44);ctx.stroke();
-        ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(-15,-16,8,3.7,-.55,0,TAU);ctx.fill();
-      }
     }
-    ctx.restore();
-    ctx.save();
-    ctx.globalCompositeOperation='source-atop';
-    ctx.globalAlpha=mode===16?.34:.14;
-    ctx.drawImage(scene,0,0);
     ctx.restore();
   };
 }

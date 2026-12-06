@@ -1,4 +1,6 @@
 import {drawScene} from './scenes.js';
+// The shelf is curated. The full array order defines the binary material IDs.
+export const shelfIds=[0,1,2,3,4,5,6,8,10,13,17];
 export const materials = [
   ['Slime bucket','slime','#e9f2d9','#91e52c'],['Honey spoon','honey','#fbedd8','#ffb025'],['Soap bubbles','bubbles','#e6eef9','#9ee8ff'],
   ['Liquid chrome','chrome','#e9eaee','#b9bfd5'],['Glitter','glitter','#f6e5f2','#ff85df'],['Ink drop','ink','#eee6fa','#9c56f5'],
@@ -9,7 +11,7 @@ export const materials = [
 ];
 export const materialNotes=[
  'Pull a strand of slime. Let it sag and gather.','Hold to pour honey. Drag to stretch the thread.',
- 'Blow a cluster. Sweep through it to push the bubbles.','Pour a mirror pool. Flick to split it, or bring another colour close to reflect it.',
+ 'Tap a bubble to pop it. Drag to blow a trail or stir the cluster.','Pour a mirror pool. Flick to split it, or bring another colour close to reflect it.',
  'Scatter foil and catch its flashes as it tumbles.','Drop ink into water. Drag across the sinking plume to curl its wisps.',
  'Drop hot lava and watch the lobes rise and cool.','Flick shards against the rim to spin and ricochet.',
  'Drag a magnetic field through the fluid. Chrome and plasma draw out long spikes.','Scatter a constellation and sweep its grains into orbit.',

@@ -1,3 +1,4 @@
+import {paletteLibrary} from './palette-library.js';
 const rainbow=['#ff415f','#ff9d32','#ffe354','#57df80','#27cee9','#6178ff','#b65cff','#ff58ba'];
 const custom=['#814fff','#ff428e','#ffac42'];
 const rgb=hex=>parseInt(hex.slice(1),16);
@@ -71,6 +72,10 @@ export function setupMaterialColour(){
     return {colours:colours.map(rgb),ramp:values,get elapsed(){return (clock-coloursAtStart)/secondsPerStop;}};
   }
   add.onclick=()=>{if(custom.length<8){custom.push(rainbow[(custom.length*3)%rainbow.length]);swatchList(custom.length-1);preview();}};
+  paletteLibrary(editor,custom,colours=>{
+    custom.splice(0,custom.length,...colours);
+    select.value='custom';swatchList();preview();
+  });
   select.onchange=preview;
   swatchList();preview();
   return {

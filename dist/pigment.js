@@ -130,14 +130,14 @@ export function makePigment(){
  const c=document.createElement('canvas');c.width=c.height=S;
  const ctx=c.getContext('2d'),image=ctx.createImageData(S,S),out=image.data;
  function shade(base,t,physics,fold){
-  workHeight.fill(0);tints.fill(0);
+  workHeight.fill(0);out.fill(0);tints.fill(0);
   if(hasMetal){metal.fill(0);metalTints.fill(0);hasMetal=false;}
   if(!physics.paint(workHeight,workIds,finish,lay,tints)){ctx.clearRect(0,0,S,S);return c;}
-  out.fill(0);const bg=base.data;
+  const bg=base.data;
   if(hasMetal)environment(physics);
   for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){
    const i=y*S+x,h=workHeight[i];
-   if(hasMetal&&metal[i]>.74&&metal[i]>.5*h){chrome(i,x,y,metal[i],t,bg);continue;}
+   if(hasMetal&&metal[i]>.74&&metal[i]>.5*h){workIds[i]=3;chrome(i,x,y,metal[i],t,bg);continue;}
    if(h<.016)continue;
    const mat=workIds[i],color=rgb[mat],opts=optics[mat];
    if(mat===5){
@@ -200,5 +200,5 @@ export function makePigment(){
   }
   ctx.putImageData(image,0,0);return c;
  }
- return {shade};
+ return {shade,ids:workIds,rgba:out};
 }

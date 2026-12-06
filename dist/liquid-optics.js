@@ -130,14 +130,29 @@ export function makeLiquidOptics() {
     }
     ctx.putImageData(image, 0, 0);
     for (const p of sim.bursts) {
-      const t = p.age / .27;
-      const tint=tintNow(p.tint)||0x1b2e6f7;
-      ctx.fillStyle='rgba('+(tint>>16&255)+','+(tint>>8&255)+','+(tint&255)+','+.84*(1-t)+')';
-      for (let i = 0; i < 8; i++) {
-        const angle = p.phase + i * TAU / 8 + .2 * sin(i * p.phase);
-        const r = p.r * (1 + t * (.32 + .35 * abs(sin(i + p.phase))));
-        ctx.beginPath(); ctx.arc(p.x + cos(angle) * r, p.y + sin(angle) * r + t * t, max(.35, p.r * .075 * (1 - t)), 0, TAU); ctx.fill();
+      const t=unit(p.age/p.duration),fade=1-t,travel=1-fade**3;
+      const tint=tintNow(p.tint),count=9+min(10,floor(p.r*.55));
+      ctx.save();ctx.translate(p.x+p.vx*p.age,p.y+p.vy*p.age);
+      ctx.lineCap='round';
+      for(let i=0;i<count;i++){
+        const wobble=sin(i*37+p.phase),a=p.phase+TAU*(i+.23*wobble)/count;
+        const speed=.68+.32*sin(i*17+p.phase);
+        const r=p.r+travel*(12+p.r*.96)*speed;
+        const colour=tint?'#'+(tint&0xffffff).toString(16).padStart(6,'0'):['#91edff','#ffb8ed','#fff5c3','#b0baff'][i%4];
+        // A torn rim retracts into separate arcs, then breaks into spray.
+        if(t<.35){
+          ctx.globalAlpha=1-t/.35;ctx.strokeStyle=i%2?colour:'#ffffff';
+          ctx.lineWidth=1.2+fade;ctx.beginPath();
+          ctx.arc(0,0,p.r*(1+t*.58),a,a+TAU/count*(1-t/.35));ctx.stroke();
+        }
+        const x=cos(a)*r,y=sin(a)*r+13*t*t;
+        ctx.globalAlpha=fade**1.25;ctx.strokeStyle=colour;
+        ctx.lineWidth=max(.6,(1.8+p.r*.055)*fade*speed+.6);
+        const tail=(2+p.r*.35)*speed*fade**3;
+        ctx.beginPath();ctx.moveTo(x-cos(a)*tail,y-sin(a)*tail);ctx.lineTo(x,y);ctx.stroke();
+        ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,max(.32,fade*.93),0,TAU);ctx.fill();
       }
+      ctx.restore();
     }
     return canvas;
   };

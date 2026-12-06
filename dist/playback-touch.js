@@ -1,3 +1,5 @@
+import {makePatternTouch,isPattern} from './pattern-touch.js';
+import {makeMaterialTouch} from './material-touch.js';
 import {createSpecialEyeTouch} from './special-eye-touch.js';
 import {createIrisTouch} from './iris-touch.js';
 import {drawFolded} from './symmetry.js';
@@ -18,6 +20,8 @@ const rippleShapes = {
 };
 
 export function createPlaybackTouch(output) {
+ const pattern=makePatternTouch(output,samplePixel);
+ const motion=makeMaterialTouch(samplePixel);
  const iris=createIrisTouch(output);
  const special=createSpecialEyeTouch(output,samplePixel);
  const usesSpecial=()=>['compound','stardust','oracle'].includes(mode);
@@ -38,7 +42,7 @@ export function createPlaybackTouch(output) {
  }
 
  function reset(next = mode) {
-  special.reset();iris.reset();
+  special.reset();iris.reset();motion.reset();pattern.reset();
   mode = next;
   eyePoint=null;winceStart=gazeUntil=-Infinity;gazeX=gazeY=dilation=0;
   contact = lastTap = null;
@@ -53,6 +57,8 @@ export function createPlaybackTouch(output) {
  }
 
  function start(point, now) {
+  if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
+  if(isPattern(mode))return pattern.start(point,now);
   if(usesSpecial())return special.start(point,now);
   if(mode==='iris')return iris.start(point,now);
   if (mode === 'ambient') return;
@@ -65,6 +71,8 @@ export function createPlaybackTouch(output) {
  }
 
  function move(point, now) {
+  motion.move(point);
+  if(isPattern(mode))return pattern.move(point);
   if(usesSpecial())return special.move(point);
   if(mode==='iris')return iris.move(point);
   if (!contact || distance(point, contact.point) < 2) return;
@@ -101,6 +109,8 @@ export function createPlaybackTouch(output) {
  }
 
  function end(now, cancelled = false) {
+  motion.end(now,cancelled);
+  if(isPattern(mode))return pattern.end(now,cancelled);
   if(usesSpecial())return special.end(now,cancelled);
   if(mode==='iris')return iris.end(now,cancelled);
   if(mode==='ripple' && contact && !cancelled && !contact.moved){
@@ -127,9 +137,12 @@ export function createPlaybackTouch(output) {
   rotation = scale = morph = hue = 0;
  }
 
- function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null) {
+ function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null) {
+  const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
+  source=motion.draw(source,now,elapsed,profile,strength);
+  if(isPattern(mode))return pattern.draw(source,now,elapsed,mode,pose);
   if(usesSpecial())return special.draw(source,now,elapsed,mode);
-  if(mode==='iris')return iris.draw(source,now,particles);
+  if(mode==='iris')return iris.draw(source,now,particles,profile);
   if(usesGaze()){
    drawEye(source,now,elapsed,pupil);
    return;
@@ -213,7 +226,10 @@ export function createPlaybackTouch(output) {
        const curl=6*Math.sin(dy*.055+wave.radius*.032);
        const band=(r-wave.radius*.72+curl)/width;
        if(Math.abs(band)<2.8){
-        color+=wave.gain*Math.exp(-band*band)*(.95+colorShift*.68);
+        const flow=wave.gain*Math.exp(-band*band);
+        color+=flow*(.67+colorShift*.46);
+        sx-=flow*(.21*dx-.12*dy);
+        sy-=flow*(.21*dy+.12*dx);
        }
        continue;
       }
@@ -224,7 +240,7 @@ export function createPlaybackTouch(output) {
       if (r > 0) {
        const slope = Math.sin(offset * 4.8 / wave.width) * strength;
        crest += slope;
-       const shift = 11 * slope / r;
+       const shift = 6 * slope / r;
        sx += dx * shift;
        sy += dy * shift;
       }
@@ -236,7 +252,7 @@ export function createPlaybackTouch(output) {
      const shade = 1 + Math.max(-.45, Math.min(0,crest)*.32);
      for(let ch=0;ch<3;ch++){
       const v=dest[index+ch];
-      dest[index+ch]=v*shade+(215-v)*glint;
+      dest[index+ch]=v*(shade+glint*.72);
      }
     }
     if (Math.abs(color) > .008) {
@@ -263,12 +279,18 @@ export function createPlaybackTouch(output) {
   const requested=contact&&(pupil||mode==='glass'||mode==='feline')?clamp((now-contact.since-180)/850,0,1):0;
   dilation+=(requested-dilation)*(1-Math.exp(-elapsed/(requested>dilation?85:240)));
   const target=contact||now<gazeUntil?eyePoint:null;
-  const follow=1-Math.exp(-elapsed/(target?75:165));
-  gazeX+=((target?(target.x-center)*.28:0)-gazeX)*follow;
-  gazeY+=((target?(target.y-center)*.18:0)-gazeY)*follow;
-  const age=now-winceStart;
-  const blink=age<85?Math.sin(Math.max(0,age)/85*Math.PI/2):
-   Math.max(0,1-(age-85)/230)**2;
+  const feline = mode === 'feline';
+  const trackingTime = feline ? 44 : 75;
+  const follow = 1-Math.exp(-elapsed/(target ? trackingTime : 165));
+  const reachX = feline ? .36 : .28;
+  const reachY = feline ? .23 : .18;
+  gazeX += ((target ? (target.x-center)*reachX : 0)-gazeX)*follow;
+  gazeY += ((target ? (target.y-center)*reachY : 0)-gazeY)*follow;
+  const age = now-winceStart;
+  const closeTime = feline ? 56 : 85;
+  const openTime = feline ? 165 : 230;
+  const blink = age<closeTime ? Math.sin(Math.max(0,age)/closeTime*Math.PI/2)
+   : Math.max(0,1-(age-closeTime)/openTime)**2;
   if(blink===0&&dilation<.002&&Math.abs(gazeX)+Math.abs(gazeY)<.035){
    output.drawImage(source.canvas,0,0);return;
   }

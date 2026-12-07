@@ -58,7 +58,7 @@ export function makePatternTouch(output, sample) {
    aimX += (point.x-aimX)*ease;
    aimY += (point.y-aimY)*ease;
   }
-  const age = (now-tapped)/1000;
+  const age = max(0,(now-tapped)/1000);
   const pulse = age<.92 ? sin(min(1,age/.09)*PI/2)*(1-age/.92)**1.6 : 0;
   // Free play uses the full material response without an additional pattern.
   if (mode==='free' || hold+abs(dx)+abs(dy)+abs(turn)+pulse<.001) {
@@ -75,11 +75,14 @@ export function makePatternTouch(output, sample) {
   const side=size/(pose?.grid??2), scale=side/center;
   const tileX=mirrorAxis(aimX,side), tileY=mirrorAxis(aimY,side);
   const direction=x=>Math.floor(x/side)%2?-1:1;
-  for (let x=1; x<size; x++) {
+  // After crossing a seam, the copy under the finger still follows it.
+  const slideX=direction(aimX)*dx*min(90,26/scale);
+  const slideY=direction(aimY)*dy*min(90,26/scale);
+  for (let x=0; x<size; x++) {
    const u=x-center, w=x-aimX;
    const column=exp(-w*w/2400);
    const wave = pulse ? pulse*exp(-(((abs(w)-age*155)/24)**2))*cos(w*.09-age*14) : 0;
-   for (let y=1; y<size; y++) {
+   for (let y=0; y<size; y++) {
     const v=y-center, h=y-aimY, radius2=u*u+v*v;
     if (radius2>=center*center) continue;
     const near=exp(-(w*w+h*h)/3100);
@@ -109,8 +112,8 @@ export function makePatternTouch(output, sample) {
       const my=(mirrorAxis(y+.5,side)-tileY)*center;
       const lens=exp(-(mx*mx+my*my)/1400)*scale;
       const mag=pulse*.8+hold*.56;
-      sx-=direction(x)*lens*(mx*mag+dx*26*direction(origin.x));
-      sy-=direction(y)*lens*(my*mag+dy*26*direction(origin.y));
+      sx-=direction(x)*lens*(mx*mag+slideX);
+      sy-=direction(y)*lens*(my*mag+slideY);
       break;
      }
      case 'weave': {

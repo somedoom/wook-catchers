@@ -31,6 +31,7 @@ export function createPlaybackTouch(output) {
  const mirrorCtx=mirroredFrame.getContext('2d',{willReadFrequently:true});
  let eyePoint=null, winceStart=-Infinity, gazeUntil=-Infinity, gazeX=0, gazeY=0, dilation=0;
  let rippleStrength = 1;
+ let stroke=null, releaseAt=null;
  let mode = 'ripple', contact, lastTap;
  let pulses = [], rotation = 0, scale = 0, morph = 0, hue = 0;
  let turn = 0, zoom = 0, fold = 0, colorShift = 0;
@@ -45,6 +46,7 @@ export function createPlaybackTouch(output) {
   special.reset();iris.reset();motion.reset();pattern.reset();
   mode = next;
   eyePoint=null;winceStart=gazeUntil=-Infinity;gazeX=gazeY=dilation=0;
+  stroke = releaseAt = null;
   contact = lastTap = null;
   pulses = [];
   rotation = scale = morph = hue = 0;
@@ -56,7 +58,9 @@ export function createPlaybackTouch(output) {
   if (pulses.length > 14) pulses.shift();
  }
 
- function start(point, now) {
+ function start(point, now, continuing=false) {
+  if (releaseAt!==null) finish(now,true);
+  stroke={origin:point,dragged:false,lastMove:-Infinity};
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
   if(isPattern(mode))return pattern.start(point,now);
   if(usesSpecial())return special.start(point,now);
@@ -66,11 +70,14 @@ export function createPlaybackTouch(output) {
   lastTap = null;
   contact = {start: point, point, since: now, nextDrip: now + 350,
    wake: point, lastWake: now, rim: radius(point) >= 96, moved: false, double};
-  if(usesGaze()){eyePoint=point;winceStart=now;return;}
-  if(mode!=='ripple')pulse(point, now, double ? 1.7 : 1);
+  if(usesGaze()){eyePoint=point;if(!continuing)winceStart=now;return;}
+  if(!continuing&&mode!=='ripple')pulse(point, now, double ? 1.7 : 1);
  }
 
  function move(point, now) {
+  if(!stroke || releaseAt!==null)return;
+  if(distance(point,stroke.origin)>5)stroke.dragged=true;
+  if(stroke.dragged){stroke.lastMove=now;stroke.rendered=false;}
   motion.move(point);
   if(isPattern(mode))return pattern.move(point);
   if(usesSpecial())return special.move(point);
@@ -109,6 +116,17 @@ export function createPlaybackTouch(output) {
  }
 
  function end(now, cancelled = false) {
+  // A flick can arrive entirely between paints. Give the final position
+  // time to drive the springs before switching to their release phase.
+  if(!cancelled && stroke?.dragged && (!stroke.rendered || now-stroke.lastMove<80)){
+   releaseAt=stroke.lastMove+80;
+   return;
+  }
+  finish(now,cancelled);
+ }
+
+ function finish(now,cancelled){
+  releaseAt=stroke=null;
   motion.end(now,cancelled);
   if(isPattern(mode))return pattern.end(now,cancelled);
   if(usesSpecial())return special.end(now,cancelled);
@@ -138,8 +156,13 @@ export function createPlaybackTouch(output) {
  }
 
  function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null) {
+  if(releaseAt!==null){
+   if(!stroke.rendered)releaseAt=Math.max(releaseAt,now+48);
+   if(now>=releaseAt)finish(now,false);
+  }
+  if(stroke)stroke.rendered=true;
   const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
-  source=motion.draw(source,now,elapsed,profile,strength);
+  source=motion.draw(source,now,elapsed,profile,strength,mode==='tiles' ? pose?.grid??2 : 1);
   if(isPattern(mode))return pattern.draw(source,now,elapsed,mode,pose);
   if(usesSpecial())return special.draw(source,now,elapsed,mode);
   if(mode==='iris')return iris.draw(source,now,particles,profile);
@@ -286,7 +309,7 @@ export function createPlaybackTouch(output) {
   const reachY = feline ? .23 : .18;
   gazeX += ((target ? (target.x-center)*reachX : 0)-gazeX)*follow;
   gazeY += ((target ? (target.y-center)*reachY : 0)-gazeY)*follow;
-  const age = now-winceStart;
+  const age = Math.max(0,now-winceStart);
   const closeTime = feline ? 56 : 85;
   const openTime = feline ? 165 : 230;
   const blink = age<closeTime ? Math.sin(Math.max(0,age)/closeTime*Math.PI/2)

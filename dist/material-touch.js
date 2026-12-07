@@ -1,3 +1,5 @@
+import {mirrorAxis} from './symmetry.js';
+
 // Travel, buoyancy and sideways drift in material shelf order. The response
 // travels with a captured frame even if the selected brush changes later.
 const traits=[
@@ -71,11 +73,31 @@ export function makeMaterialTouch(sample){
   if(point&&!cancel&&t-down<280&&Math.hypot(point.x-origin.x,point.y-origin.y)<7)kick={...point,t};
   point=null;
  }
- function draw(src,now,elapsed,profile,strength){
+ // Integrate a single spring field in the original material coordinates.
+ // Each reflection reads that field with its own orientation and scale.
+ const axis=new Float32Array(size),orientation=new Float32Array(size);
+ let previousGrid=0;
+ function draw(src,now,elapsed,profile,strength,grid=1){
   if(!active)return src;
+  const side=size/grid;
+  if(grid!==previousGrid){
+   previousGrid=grid;
+   for(let i=0;i<size;i++){
+    axis[i]=grid===1?i:mirrorAxis(i+.5,side)*size;
+    orientation[i]=(Math.floor(i/side)%2?-1:1)/grid;
+   }
+  }
   const dt=Math.min(40,Math.max(0,elapsed))/1000;
   if(kick&&now-kick.t>360)kick=null;
-  const p=point||kick,age=kick?(now-kick.t)/360:0;
+  const p=point||kick,age=kick?Math.max(0,now-kick.t)/360:0;
+  const project=value=>grid===1?value:mirrorAxis(value,side)*size;
+  const px=p?project(p.x):0,py=p?project(p.y):0;
+  const carry=point?Math.min(3,40/Math.max(12,elapsed)):0;
+  const travelX=point?Math.max(-64,Math.min(64,px-project(last.x))):0;
+  const travelY=point?Math.max(-64,Math.min(64,py-project(last.y))):0;
+  // Read the mixed-material map from one central copy of the tile.
+  const cell=Math.floor((grid-1)/2);
+  const node=i=>grid===1?i:Math.round((cell*n+(cell%2?n-i:i))/grid);
   const push=kick?Math.sin(Math.PI*Math.sqrt(age))*21:0;
   const pull=point?Math.min(1,(now-down)/320):0;
   let peak=0;
@@ -87,8 +109,9 @@ export function makeMaterialTouch(sample){
     // Average the cells meeting this node. Empty neighbours contribute
     // no mass, so the edge of a bubble rises with the rest of its film.
     let mass=0,travel=0,lift=0,swirl=0;
-    for(let row=Math.max(0,y-1);row<=Math.min(n-1,y);row++)
-     for(let col=Math.max(0,x-1);col<=Math.min(n-1,x);col++){
+    const column=node(x),line=node(y);
+    for(let row=Math.max(0,line-1);row<=Math.min(n-1,line);row++)
+     for(let col=Math.max(0,column-1);col<=Math.min(n-1,column);col++){
       const k=3*(row*n+col);
       if(!profile[k])continue;
       travel+=profile[k];lift+=profile[k+1];swirl+=profile[k+2];mass++;
@@ -97,12 +120,11 @@ export function makeMaterialTouch(sample){
    }
    let tx=0,ty=0;
    if(p){
-    const u=x*step-p.x,v=y*step-p.y,r=Math.sqrt(u*u+v*v+120);
+    const u=x*step-px,v=y*step-py,r=Math.sqrt(u*u+v*v+120);
     const near=Math.exp(-r*r/3700)*strength;
     const radial=push/r-pull*.36,swirl=c*(pull*.32+push*.015);
-    const carry=point?Math.min(3,40/Math.max(12,elapsed)):0;
-    tx=near*(a*(u*radial-v*swirl)+carry*(p.x-last.x));
-    ty=near*(a*(v*radial+u*swirl)+carry*(p.y-last.y)-b*(pull*13+push*.6));
+    tx=near*(a*(u*radial-v*swirl)+carry*travelX);
+    ty=near*(a*(v*radial+u*swirl)+carry*travelY-b*(pull*13+push*.6));
    }
    const speed=9+8*a,decay=Math.exp(-speed*dt);
    for(let j=i;j<i+2;j++){
@@ -118,12 +140,13 @@ export function makeMaterialTouch(sample){
   if(peak<.01)return src;
   const pixels=src.getImageData(0,0,size,size).data,d=image.data;
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-   const i=(Math.floor(y/step)*stride+Math.floor(x/step))*4,j=i+stride*4;
-   const u=x%step/step,v=y%step/step;
+   const gx=axis[x]/step,gy=axis[y]/step;
+   const i=(Math.floor(gy)*stride+Math.floor(gx))*4,j=i+stride*4;
+   const u=gx%1,v=gy%1;
    const l=(1-u)*(1-v),r=u*(1-v),s=(1-u)*v,t=u*v;
    const dx=l*field[i]+r*field[i+4]+s*field[j]+t*field[j+4];
    const dy=l*field[i+1]+r*field[i+5]+s*field[j+1]+t*field[j+5];
-   sample(pixels,d,4*(y*size+x),x-dx,y-dy,1);
+   sample(pixels,d,4*(y*size+x),x-dx*orientation[x],y-dy*orientation[y],1);
   }
   ctx.putImageData(image,0,0);return ctx;
  }

@@ -67,16 +67,31 @@ let transitionStart=-Infinity;
 const TRANSITION_MS=680;
 const preview=document.createElement('canvas');preview.width=preview.height=240;
 const previewCtx=preview.getContext('2d',{willReadFrequently:true});
-const playbackTouch=createPlaybackTouch(ctx);
+let playbackTouch=createPlaybackTouch(ctx);
+let previousTouch=createPlaybackTouch(ctx);
+const touchLayer=document.createElement('canvas');
+touchLayer.width=touchLayer.height=240;
+const touchLayerCtx=touchLayer.getContext('2d');
+let previousFrame=null, handoffStart=0, lastRelease=-Infinity;
 const frameModes = new WeakMap();
 let activeMode = null;
 let playbackContact = null;
 let displayedFrame = null;
 
 function followFrame(key, now) {
+ const prior=displayedFrame;
+ displayedFrame=key;
  const recorded = frameModes.get(key);
  const nextMode = recorded?.mode ?? recordedLoop?.initial.mode ?? FREE_PLAY;
  if (nextMode === activeMode) return;
+ // Blend both responses on the same moving footage. Never freeze the last
+ // picture or treat a finger held across the boundary as a second tap.
+ previousFrame=null;
+ if(activeMode!==null && (playbackContact || now-lastRelease<900)){
+  [previousTouch,playbackTouch]=[playbackTouch,previousTouch];
+  previousFrame=prior;
+  handoffStart=now;
+ }
  activeMode = nextMode;
  const {name, playback} = liveModes[activeMode];
  playbackTouch.reset(playback);
@@ -87,7 +102,7 @@ function followFrame(key, now) {
  // Carry the original contact time across a cut so a hold stays a hold.
  if (playbackContact) {
   const {origin, current, since} = playbackContact;
-  playbackTouch.start(origin, since);
+  playbackTouch.start(origin, since, true);
   if (origin !== current) playbackTouch.move(current, now);
  }
 }
@@ -101,7 +116,11 @@ for(const {id,name,min,max,initial} of touchTuning){
 $('materialCount').textContent=shelfIds.length;
 $('modeCount').textContent=liveModes.length;
 let playbackFolds=null;
-$('waveStrength').oninput=()=>playbackTouch.setStrength(Number($('waveStrength').value)/100);
+$('waveStrength').oninput=()=>{
+ const value=Number($('waveStrength').value)/100;
+ playbackTouch.setStrength(value);
+ previousTouch.setStrength(value);
+};
 const warpMaterials=createMaterialEffects();
 const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
 let meltDirty=false;
@@ -542,6 +561,10 @@ const bankButtons=liveBanks.map((name,i)=>{
 });
 function syncFoldControl(){
  const playing=state==='playback';
+ const hint=playing ? (activeMode===0 ? '' : liveModes[activeMode].name)
+                    : (isEye(mode) ? eyeGesture : liveModes[mode].hint);
+ $('gesture').hidden=!hint;
+ $('gesture').textContent=hint??'';
  $('mirrorLabel').hidden=playing||mode!==7;
  $('mirrorGrid').value=String(gesture.grid);
  $('foldLabel').hidden=playing?activeMode!==0:!liveModes[mode].folds;
@@ -573,8 +596,6 @@ function modeShelf(){
  $('freeMode').setAttribute('aria-pressed',mode===FREE_PLAY);
  bankButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===modePage));
  syncFoldControl();
- const hint=isEye(mode)?eyeGesture:liveModes[mode].hint;
- $('gesture').hidden=!hint;$('gesture').textContent=hint;
 
  $('modes').replaceChildren();liveModes.slice(modePage*modesPerBank,Math.min(FREE_PLAY,(modePage+1)*modesPerBank)).forEach(({name},j)=>{
   const i=modePage*modesPerBank+j,b=document.createElement('button');b.className='mode';b.setAttribute('aria-pressed',mode===i);
@@ -722,6 +743,17 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  lastBrushTime=now;
  phase+=distance*.0016+.006;
 }
+function movePlayback(p,now){
+ if(!playbackContact)return;
+ // Continue captured drags around the rim if the finger leaves the circle.
+ const radius=Math.hypot(p.x-120,p.y-120);
+ if(radius>120)p={x:120+(p.x-120)*120/radius,y:120+(p.y-120)*120/radius};
+ const last=playbackContact.current;
+ if(p.x===last.x&&p.y===last.y)return;
+ playbackContact.current=p;
+ playbackTouch.move(p,now);
+ if(previousFrame)previousTouch.move(p,now);
+}
 screen.onpointerdown=e=>{
  const p=position(e);
  if(e.button!==0||activePointer!==null||state==='processing'||!inside(p))return;
@@ -733,6 +765,7 @@ screen.onpointerdown=e=>{
  }
  if(state==='playback'){
   const since=performance.now();
+  previousFrame=null;
   playbackContact={origin:p,current:p,since};
   playbackTouch.start(p,since);
   return;
@@ -768,8 +801,13 @@ screen.onpointermove=e=>{
   }
   return;
  }
- if(state==='playback'){if(inside(p)&&playbackContact){playbackContact.current=p;playbackTouch.move(p,performance.now());}return;}
  const samples=e.getCoalescedEvents?.();
+ if(state==='playback'){
+  const now=performance.now();
+  if(samples)for(const sample of samples)movePlayback(position(sample),now);
+  movePlayback(p,now);
+  return;
+ }
  for(const sample of samples?.length?samples:[e]){
   const target=position(sample);
   if(pendingPop){
@@ -785,7 +823,13 @@ screen.onpointermove=e=>{
 screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  if(e.pointerId!==activePointer)return;
  audioTurn=null;
- if(state==='playback')playbackTouch.end(performance.now(),e.type!=='pointerup');
+ if(state==='playback'){
+  const now=performance.now(),cancelled=e.type!=='pointerup';
+  if(!cancelled)movePlayback(position(e),now);
+  playbackTouch.end(now,cancelled);
+  if(previousFrame)previousTouch.end(now,cancelled);
+  lastRelease=cancelled?-Infinity:now;
+ }
  else if(e.type==='pointerup'&&pendingPop&&inside(position(e)))popFilm(pendingPop,position(e));
  else if(e.type==='pointerup'&&point&&inside(position(e))){
   const p=position(e);traceTip(p,true);
@@ -813,6 +857,7 @@ screen.onkeydown=e=>{
    physics.release();place(keyboard);if(!e.repeat)winceAt(keyboard);physics.release();return;}
   if(activePointer===null&&!e.repeat){
    const now=performance.now();
+   previousFrame=null;lastRelease=now;
    playbackTouch.start(keyboard,now);playbackTouch.end(now);
   }
  }
@@ -850,8 +895,8 @@ function startPlayback(){
  clearContact();playbackTouch.reset();
  state='playback';epoch++;playStart=performance.now();
  activeMode=null;
- displayedFrame=timeline[0].a;
- followFrame(displayedFrame,playStart);
+ lastRelease=-Infinity;
+ followFrame(timeline[0].a,playStart);
  status('Looping · '+blends[blend][0]);controls();
 }
 $('play').onclick=()=>{
@@ -953,14 +998,26 @@ function tick(now){
     previewCtx.globalAlpha=1;
    }
    const nearest=timeline[second.ready&&position%1>=.5?next:i];
-   displayedFrame=nearest.t>.5?nearest.b:nearest.a;
-   followFrame(displayedFrame,now);
+   followFrame(nearest.t>.5?nearest.b:nearest.a,now);
+  }
+  const mix=Math.min(1,Math.max(0,(now-handoffStart)/180));
+  if(mix>=1)previousFrame=null;
+  if(previousFrame){
+   const old=frameModes.get(previousFrame);
+   previousTouch.draw(previewCtx,now,now-lastPlaybackDraw,old.fold,false,
+    felinePoses.get(previousFrame),irisFrames.get(previousFrame),responses.get(previousFrame),old.pose);
+   touchLayerCtx.drawImage(screen,0,0);
   }
   const recorded=frameModes.get(displayedFrame);
   const pupil=activeMode===16 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
    activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
+  if(previousFrame){
+   ctx.globalAlpha=1-mix*mix*(3-2*mix);
+   ctx.drawImage(touchLayer,0,0);
+   ctx.globalAlpha=1;
+  }
   grade(ctx,loopGrade);
   lastPlaybackDraw=now;
   if(i!==lastFrame){lastFrame=i;updateTime(i/FPS);}

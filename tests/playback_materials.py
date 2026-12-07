@@ -21,7 +21,11 @@ with sync_playwright() as w:
   const names=new Set();
   const end=performance.now()+45000;
   while(performance.now()<end && names.size<21){
-   names.add(document.querySelector('#touchHint').textContent);
+   const mode=document.querySelector('#touchHint').textContent;
+   const hint=document.querySelector('#gesture');
+   if(mode!=='Kaleidoscope' && (hint.hidden || hint.textContent!==mode))
+    throw Error('Stale touchback label for '+mode);
+   names.add(mode);
    await new Promise(requestAnimationFrame);
   }
   return [...names];
@@ -38,13 +42,18 @@ with sync_playwright() as w:
  const pixels=c=>c.getImageData(0,0,240,240).data;
  for(const mode of modes){
  const stats=[];
- for(const action of ['tap','hold','drag','black']){
+ for(const action of ['tap','hold','drag','flick','black']){
  fill(action==='black');const orig=pixels(src);
  const diff=()=>{let d=pixels(out),n=0;for(let i=0;i<d.length;i+=4)if((orig[i]>15)!==(d[i]>15))n++;return n};
  tool.reset(mode);tool.start({x:143,y:126},0);
  const draw=t=>tool.draw(src,t,40,8,false,null,null,response(2));
  if(action==='tap'||action==='black')tool.end(45);
  if(action==='drag')tool.move({x:111,y:98},70);
+ // A complete swipe can fall between two paints on a busy device.
+ if(action==='flick'){
+  tool.move({x:104,y:96},9);
+  tool.end(11);
+ }
  for(let t=80;t<=200;t+=40)draw(t);
  if(action==='hold'||action==='drag'){for(let t=240;t<=720;t+=40)draw(t);tool.end(730)}
  const n=diff();stats.push(n);
@@ -53,6 +62,30 @@ with sync_playwright() as w:
  if(diff())throw Error(mode+' did not settle '+diff());
  }
  report[mode]=stats;
+ }
+ // A buoyant material must move in matching directions in reflected cells.
+ src.fillStyle='black';src.fillRect(0,0,240,240);src.fillStyle='#cd7';
+ for(let x=0;x<240;x+=8)for(let y=0;y<240;y+=8)src.fillRect(x+2,y+2,4,4);
+ const original=pixels(src);
+ for(const grid of [2,3,4,5,6]){
+  const side=240/grid,seam=side*Math.floor(grid/2);
+  const finger={x:seam-side*.3,y:seam-side*.3};
+  for(const gesture of ['tap','hold','swipe']){
+   tool.reset('tiles');tool.start(finger,0);
+   if(gesture==='tap')tool.end(12);
+   if(gesture==='swipe')tool.move({x:seam+side*.23,y:finger.y},14);
+   for(let t=16;t<=(gesture==='hold'?640:128);t+=16)
+    tool.draw(src,t,16,10,false,null,null,response(2),{grid});
+   const d=pixels(out);
+   let error=0,changed=0;
+   for(let y=seam-side*.5;y<seam;y++)for(let x=seam-side*.5;x<seam;x++){
+    const i=4*(240*y+x);
+    error+=Math.abs(d[i]-d[4*(240*y+2*seam-x-1)]);
+    error+=Math.abs(d[i]-d[4*(240*(2*seam-y-1)+x)]);
+    changed+=Math.abs(d[i]-original[i]);
+   }
+   if(error>changed*.02 || changed<100)throw Error([grid,gesture,error,changed].join(' '));
+  }
  }
  // Same recorded texture and touch, changing only the captured material.
  fill(false);

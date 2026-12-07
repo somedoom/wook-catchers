@@ -102,7 +102,7 @@ export const playbackModes = {
  tiles: {
   tap:'Bounce matching reflections across the recorded grid.',
   hold:'Magnify the matching patch in each tile.',
-  drag:'Slide the reflections in opposing directions.'
+  drag:'Move a patch under your finger. Its neighbours follow in mirrored directions, even when you cross a tile edge.'
  },
  weave: {
   tap:'Pluck the crossing threads.',

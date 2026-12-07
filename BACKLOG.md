@@ -12,6 +12,7 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 
 | Request | Status | Acceptance check |
 | --- | --- | --- |
+| Mirror tiles | Browser tested | Set a 1 × 1 through 6 × 6 grid before or during recording. Preserve the grid across mode changes and follow it during touchback. Export grid changes in version 9. |
 | Material movement during loop playback | Browser tested | One adaptive touchback follows the recorded mode in all 21 modes. Each has its own tap, hold and drag response. Preserve differences in weight, lift and drift across mixed materials. |
 | Particle Iris material playback | Browser tested | Bubble rims and glitter flakes stay together on tap, follow a hold and return to the moving iris on release. |
 | Feline Gaze | Browser tested | Material colours drive the iris. Preserve the slit, fine radial texture, reflected light and dilation. |

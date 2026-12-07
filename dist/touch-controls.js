@@ -1,6 +1,8 @@
 // Shared by Studio's controls and the Touchback guide. Keep live modes in .bin ID order.
 export const foldCounts = [4, 6, 8, 10, 12, 16];
 export const defaultFolds = 10;
+export const mirrorGrids = [1, 2, 3, 4, 5, 6];
+export const defaultGrid = 2;
 export const eyeGesture = 'Tap to wince · drag to guide gaze';
 export const FREE_PLAY = 20;
 export const modesPerBank = 5;
@@ -13,7 +15,7 @@ export const liveModes = [
  {name:'Prism bloom', playback:'bloom', hint:'Paint petals', instructions:'Each stroke folds into two rings of petals. Hold farther from the center to open the bloom wider.'},
  {name:'Particle iris', playback:'iris', instructions:'Tap to scatter nearby grains and make the eye wince. Drag to steer its gaze. Adjust Iris scatter in Touch tuning.'},
  {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Tap or brush to set the material flowing. Try Lava to add rising droplets.'},
- {name:'Mirror tiles', playback:'tiles', hint:'Mirror a stroke', instructions:'Draw in one part of the screen to see reflected copies of the stroke in the tiles.'},
+ {name:'Mirror tiles', playback:'tiles', instructions:'Choose Mirrors below the display before or during capture. Each tile reflects its neighbours. Changing the grid keeps your paint and records the new layout.'},
  {name:'Neon weave', playback:'weave', hint:'Weave threads', instructions:'Drag to weave the material into crossing threads.'},
  {name:'Pixel melt', playback:'melt', hint:'Melt pixels', instructions:'Place a material or switch here with paint on the screen. Its texture breaks into coloured blocks that drip down and pool along the rim.'},
  {name:'Aurora', playback:'aurora', hint:'Lift a ribbon', instructions:'Drag up or down to lift the curtains near your finger. Move sideways to bend their light.'},
@@ -98,8 +100,8 @@ export const playbackModes = {
   drag:'Guide the rising lobe.'
  },
  tiles: {
-  tap:'Bounce four matching reflections.',
-  hold:'Magnify all four reflected patches.',
+  tap:'Bounce matching reflections across the recorded grid.',
+  hold:'Magnify the matching patch in each tile.',
   drag:'Slide the reflections in opposing directions.'
  },
  weave: {

@@ -2,6 +2,10 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Mirror tile grids, version 9
+
+Takes with a mirror grid command use the version 8 layout and colour trailer. Opcode 21 stores the number of tiles per side (1 to 6) in A. B and C are zero. Start with 2 × 2, restore that grid on reset and retain it across mode changes. Reflect alternate rows and columns of the full material layer. Use the same grid for touch response. The grid is independent of the fold count. Unchanged 2 × 2 takes retain their previous format. Hardware playback of custom grids requires opcode 21 support.
+
 ## Moon jellies, version 8
 
 Material ID 18 is Moon jellies. The header, four-byte commands and colour trailer follow version 7. Opcode 20 carries glow tempo in BPM (40–220), beat phase (0–255 divided by 255) and a reserved zero. Set the phase at clip starts and subsequent tempo changes. Advance it by BPM divided by 720 per 12 Hz frame. The bell peaks on each whole beat. Individual swim cycles stay independent. See `dist/moon-jelly.js` for the stroke, tentacle constraints and optical treatment. Device playback requires matching firmware support.

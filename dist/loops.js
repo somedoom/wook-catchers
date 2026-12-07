@@ -84,7 +84,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21 };
 
 export function makeLoopRecording(initial) {
  const clips = [];
@@ -130,8 +130,9 @@ export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {
  const ferrofluid=initial.material===8||clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.material&&clip.bytes[i+1]===8));
  const jellies=initial.material===18||clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.material&&clip.bytes[i+1]===18));
  if(!jellies)clips=clips.map(clip=>({...clip,bytes:clip.bytes.filter((v,i)=>clip.bytes[i-i%4]!==command.tempo)}));
+ const hasGrid=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.grid));
  const hasPop=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&v===command.pop));
- const versionSix=cycling||ferrofluid||hasPop||jellies;
+ const versionSix=cycling||ferrofluid||hasPop||jellies||hasGrid;
  const hasTint=clips.some(clip=>clip.bytes.some((v,i)=>i%4===0&&(v===command.tint||v===command.naturalTint)));
  const hasSize=versionSix||hasTint||hasEye||initialSize!==100||clips.some(clip=>clip.bytes.some((value,i)=>i%4===0&&value===command.size));
  const hasColour=hasSize||!neutralColour(initial.colour)||!neutralColour(finish)||clips.some(clip=>clip.bytes.some((value,i)=>i%4===0&&value===command.colour));
@@ -139,7 +140,7 @@ export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {
  const size = headerSize + (hasColour?6:0) + clips.reduce((total, clip) => total + 8 + clip.bytes.length, 0);
  const data = new Uint8Array(size);
  const view = new DataView(data.buffer);
- data.set([87, 79, 79, 75, jellies?8:hasPop?7:versionSix?6:hasTint?5:hasEye?4:hasSize?3:hasColour?2:1, FPS, style, initial.mode, initial.material, initial.fold]);
+ data.set([87, 79, 79, 75, hasGrid?9:jellies?8:hasPop?7:versionSix?6:hasTint?5:hasEye?4:hasSize?3:hasColour?2:1, FPS, style, initial.mode, initial.material, initial.fold]);
  if(hasSize)data[10]=initialSize;
  view.setUint32(12, initial.seed, true);
  view.setFloat32(16, initial.phase, true);

@@ -1,4 +1,4 @@
-import {drawFolded} from './symmetry.js';
+import {mirrorAxis,drawFolded} from './symmetry.js';
 // Remap the colour and coverage of the material together.
 // All coordinates are display pixels, including the gesture origin and pull vector.
 const {sin,cos,abs,hypot,atan2,floor,min,max,PI}=Math;
@@ -125,6 +125,7 @@ export function createMaterialEffects(){
   const reach=hypot(steer,lift);
   const pitch=.195+.055*steer;
   const period=TAU/fold;
+  const tileSide=SIZE/(gesture.grid??2);
   // Keep the recorded axes aligned with drifting petals and facets.
   const bloomTurn=mode===4?t*.12+steer*.52+(shape.cx-CENTER)*.006:0;
   const bloomLength=mode===4?61+42*shape.reach+17*reach+6*sin(t*.8):0;
@@ -175,8 +176,10 @@ export function createMaterialEffects(){
     sx+=9*sin(y*.042+t*.56)+5*cos(x*.035+y*.02);
     sy+=13*cos(x*.048-t*.52)+6*sin(y*.06+t*.43);break;
    }
-   case 7:{ // Four reflected tiles of the entire material layer.
-    sx=SIZE-abs(x*2-SIZE);sy=SIZE-abs(y*2-SIZE);break;
+   case 7:{
+    sx=mirrorAxis(x+.5,tileSide)*SIZE-.5;
+    sy=mirrorAxis(y+.5,tileSide)*SIZE-.5;
+    break;
    }
    case 8:{
     const horizontal=((x>>3)+(y>>3))%2===0;

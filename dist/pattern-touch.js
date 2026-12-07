@@ -1,5 +1,6 @@
 // These gestures deform the current material frame after its local spring
 // response. All offsets decay to zero, so playback never accumulates blur.
+import {mirrorAxis} from './symmetry.js';
 const {sin, cos, atan2, hypot, exp, min, max, abs, PI} = Math;
 const tau = 2 * PI;
 const size = 240;
@@ -71,6 +72,9 @@ export function makePatternTouch(output, sample) {
   const at = hypot(aimX-center,aimY-center);
   const folds = pose?.fold ?? 10, phase = pose?.phase ?? 0;
   const time = now/1000;
+  const side=size/(pose?.grid??2), scale=side/center;
+  const tileX=mirrorAxis(aimX,side), tileY=mirrorAxis(aimY,side);
+  const direction=x=>Math.floor(x/side)%2?-1:1;
   for (let x=1; x<size; x++) {
    const u=x-center, w=x-aimX;
    const column=exp(-w*w/2400);
@@ -101,11 +105,12 @@ export function makePatternTouch(output, sample) {
       break;
      }
      case 'tiles': {
-      const mx=abs(u)-abs(aimX-center), my=abs(v)-abs(aimY-center);
-      const lens=exp(-(mx*mx+my*my)/1400);
+      const mx=(mirrorAxis(x+.5,side)-tileX)*center;
+      const my=(mirrorAxis(y+.5,side)-tileY)*center;
+      const lens=exp(-(mx*mx+my*my)/1400)*scale;
       const mag=pulse*.8+hold*.56;
-      sx-=Math.sign(u)*lens*(mx*mag+dx*26*Math.sign(origin.x-center || 1));
-      sy-=Math.sign(v)*lens*(my*mag+dy*26*Math.sign(origin.y-center || 1));
+      sx-=direction(x)*lens*(mx*mag+dx*26*direction(origin.x));
+      sy-=direction(y)*lens*(my*mag+dy*26*direction(origin.y));
       break;
      }
      case 'weave': {

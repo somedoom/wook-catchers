@@ -17,6 +17,66 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_mirrors(page):
+    q = page.locator
+    screen, grid = q("#screen"), q("#mirrorGrid")
+    q("#reset").click()
+    assert grid.is_hidden()
+    q(".bank").nth(1).click()
+    mirror = page.get_by_role("button", name="Mirror tiles", exact=True)
+    mirror.click()
+    assert grid.input_value() == "2" and grid.is_visible()
+    assert grid.locator("option").count() == 6
+    grid.select_option("3")
+    assert screen.evaluate("c=>!c.getContext('2d').getImageData(0,0,240,240).data.some((v,i)=>i%4!==3&&v)")
+    # An off-centre mark must land on opposite sides of adjacent cells.
+    page.evaluate("""async()=>{
+      const {createMaterialEffects}=await import('./material-effects.js');
+      const warp=createMaterialEffects(),c=document.createElement('canvas');
+      c.width=c.height=240;
+      const ctx=c.getContext('2d');ctx.fillRect(70,70,20,20);
+      for(let n=1;n<=6;n++){
+        const layer=warp(c,7,0,10,{grid:n,x:120,y:120,dx:0,dy:0});
+        const pixels=layer.getContext('2d').getImageData(0,0,240,240).data;
+        const at=k=>Math.floor((240*k+(k%2?160:80))/n);
+        for(let x=0;x<n;x++)for(let y=0;y<n;y++){
+          const u=at(x),v=at(y);
+          if(Math.hypot(u-120,v-120)<117&&!pixels[4*(240*v+u)+3])
+            throw Error('Missing reflection '+[n,x,y]);
+        }
+      }
+    }""")
+    q("#play").click()
+    screen.click()
+    page.wait_for_timeout(190)
+    grid.select_option("5")
+    assert "CAPTURING" in q("#live").inner_text()
+    page.wait_for_timeout(760)
+    q("#modes button").first.click()
+    assert grid.is_hidden()
+    mirror.click()
+    assert grid.input_value() == "5"
+    grid.select_option("2")
+    page.wait_for_timeout(210)
+    q("#stop").click()
+    page.wait_for_function("document.querySelector('#live').textContent.includes('PLAYBACK')")
+    assert grid.is_hidden()
+    with page.expect_download() as download:
+        q("#export").click()
+    data = Path(download.value.path()).read_bytes()
+    assert data[:5] == b"WOOK\x09" and data[7] == 7
+    offset, changes = 28, []
+    for _ in range(int.from_bytes(data[24:28], "little")):
+        count = int.from_bytes(data[offset+4:offset+8], "little")
+        offset += 8
+        changes += [data[i+1] for i in range(offset, offset+4*count, 4) if data[i] == 21]
+        offset += count*4
+    assert changes == [3, 5, 5, 2] and offset+6 == len(data), changes
+    q("#stop").click()
+    q("#reset").click()
+    print("PASS mirror geometry, preselection, mid-take changes and export", flush=True)
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -93,6 +153,7 @@ def smoke(url):
         assert data[:5] == b"WOOK\x08" and data[8] == 18
         assert bytes([20,128]) in data[36:]
         q("#stop").click()
+        check_mirrors(page)
         assert q("#audioModes button").count() == 6
         for button in q("#audioModes button").all():
             button.click()

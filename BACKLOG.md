@@ -12,6 +12,8 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 
 | Request | Status | Acceptance check |
 | --- | --- | --- |
+| Loop mixer Clear loop | Browser tested | Clear a stopped or playing take and reset the timeline while keeping the live paint, mode and effects available for further touches. |
+| Collapsible Audio visualizers | Browser tested | Hide and show audio controls during playback while retaining the selected visualizer, track and A/B points. |
 | Playback touch continuity | Browser tested | Preserve fast swipes between frames, track drags past the rim, mirror the material response in every tile and blend gestures across recorded modes. |
 | Mirror tiles | Browser tested | Set a 1 × 1 through 6 × 6 grid before or during recording. Preserve the grid across mode changes and follow it during touchback. Export grid changes in version 9. |
 | Material movement during loop playback | Browser tested | One adaptive touchback follows the recorded mode in all 21 modes. Each has its own tap, hold and drag response. Preserve differences in weight, lift and drift across mixed materials. |

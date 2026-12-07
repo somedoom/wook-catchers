@@ -77,6 +77,67 @@ def check_mirrors(page):
     print("PASS mirror geometry, preselection, mid-take changes and export", flush=True)
 
 
+def check_clear_loop(page):
+    q = page.locator
+    screen, clear = q("#screen"), q("#clearLoop")
+    clear.click()
+    assert clear.is_disabled()
+    q(".bank").first.click()
+    q("#modes button").first.click()
+    q("#folds").select_option("8")
+    for stop_first in (False, True):
+        q("#play").click()
+        assert clear.is_disabled()
+        screen.click()
+        page.wait_for_timeout(180)
+        q("#stop").click()
+        page.wait_for_function("document.querySelector('#live').textContent.includes('PLAYBACK')")
+        assert clear.is_enabled()
+        if stop_first:
+            q("#stop").click()
+            assert q("#export").is_enabled()
+        clear.click()
+        assert "LIVE SIMULATOR" in q("#live").inner_text()
+        assert q("#timer").inner_text() == "00:00.0"
+        assert q("#clipRail").locator("img").count() == 0
+        assert q("#playhead").is_hidden()
+        assert all(q(selector).is_disabled() for selector in ("#clearLoop", "#replay", "#export"))
+        assert q("#modes button").first.get_attribute("aria-pressed") == "true"
+        assert q("#folds").input_value() == "8"
+        page.wait_for_function("""document.querySelector('#screen').getContext('2d')
+            .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3 && v>0)""")
+        screen.click()
+    q("#reset").click()
+    print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
+
+
+def check_audio_collapse(page):
+    q = page.locator
+    audio, toggle = q("#audioTrack"), q("#audioToggle")
+    q("#audioSetA").click()
+    page.wait_for_timeout(450)
+    q("#audioSetB").click()
+    marks = q("#audioLoopStatus").inner_text()
+    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
+    for width in (1440, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        toggle.click()
+        assert toggle.get_attribute("aria-expanded") == "false"
+        assert q("#audioPlay").is_hidden() and q("#audioModes").is_hidden()
+        assert q("#audioBack").is_visible() and q("#screen").is_visible()
+        before = audio.evaluate("track=>track.currentTime")
+        page.wait_for_function("(t)=>document.querySelector('#audioTrack').currentTime!==t",
+                               arg=before)
+        assert "AUDIO PREVIEW" in q("#live").inner_text()
+        toggle.press("Enter")
+        assert toggle.get_attribute("aria-expanded") == "true"
+        assert q("#audioPlay").is_visible()
+        assert q("#audioModes [aria-pressed=true]").count() == 1
+    assert q("#audioLoopStatus").inner_text() == marks
+    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
+    print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -154,11 +215,13 @@ def smoke(url):
         assert bytes([20,128]) in data[36:]
         q("#stop").click()
         check_mirrors(page)
+        check_clear_loop(page)
         assert q("#audioModes button").count() == 6
         for button in q("#audioModes button").all():
             button.click()
         q("#audioPlay").click()
         page.wait_for_function("document.querySelector('#audioTrack').currentTime > 0")
+        check_audio_collapse(page)
         q("#audioBack").click()
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")

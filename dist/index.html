@@ -12,6 +12,7 @@
       <button id="stop" disabled><i data-icon="stop"></i>Stop</button>
       <button id="replay" disabled><i data-icon="play"></i>Replay</button>
       <button id="export" disabled><i data-icon="download"></i>Export</button>
+      <button id="clearLoop" type="button" disabled>Clear loop</button>
     </div>
   </div>
   <div class="take-strip" aria-label="Captured clip timeline"><div id="clipRail"></div><span id="playhead" hidden></span><span id="mixHint" role="status">No take recorded</span></div>
@@ -39,33 +40,38 @@
 <div class="audio-preview" aria-labelledby="audioTitle">
   <div class="audio-preview-heading">
     <div><h2 id="audioTitle">Audio visualizers</h2><p id="audioTrackName">Afterlight · 120 BPM sample loop</p></div>
-    <button id="audioBack" type="button" hidden>Return to studio</button>
-  </div>
-  <div class="audio-modes" id="audioModes" role="group" aria-label="Audio visualization mode"></div>
-  <div class="audio-timeline">
-    <span id="audioElapsed">0:00</span>
-    <div class="audio-scrubber">
-      <input id="audioScrub" type="range" min="0" max="0" value="0" step="0.01" aria-label="Track position" disabled>
-      <div id="audioLoopMarks" class="audio-loop-marks" aria-hidden="true" hidden><i></i><i></i></div>
+    <div class="audio-heading-actions">
+      <button id="audioBack" type="button" hidden>Return to studio</button>
+      <button id="audioToggle" type="button" aria-expanded="true" aria-controls="audioControls">Hide controls</button>
     </div>
-    <span id="audioDuration">–:––</span>
   </div>
-  <div class="audio-loop" role="group" aria-label="A/B loop">
-    <button id="audioSetA" type="button" disabled>Set A</button>
-    <button id="audioSetB" type="button" disabled>Set B</button>
-    <button id="audioLoopToggle" type="button" aria-pressed="false" disabled>Loop A/B</button>
-    <button id="audioLoopClear" type="button" disabled>Clear A/B</button>
-    <label class="audio-loop-cycle"><input id="audioLoopCycle" type="checkbox" autocomplete="off" disabled> Next visualizer each loop</label>
-    <span id="audioLoopStatus" role="status"></span>
-  </div>
-  <div class="audio-transport">
-    <button id="audioPlay" type="button"><i data-icon="play"></i><span>Play sample</span></button>
-    <p id="audioStatus" role="status">Choose a mode to preview it.</p>
-  </div>
-  <div class="audio-source">
-    <button id="audioDrop" type="button">Drop an audio file here or choose a track</button>
-    <button id="audioUseSample" type="button" hidden>Use sample</button>
-    <input id="audioFile" type="file" accept="audio/*,.aac,.aif,.aiff,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,.webm" aria-label="Choose an audio track" hidden>
+  <div class="audio-controls" id="audioControls">
+    <div class="audio-modes" id="audioModes" role="group" aria-label="Audio visualization mode"></div>
+    <div class="audio-timeline">
+      <span id="audioElapsed">0:00</span>
+      <div class="audio-scrubber">
+        <input id="audioScrub" type="range" min="0" max="0" value="0" step="0.01" aria-label="Track position" disabled>
+        <div id="audioLoopMarks" class="audio-loop-marks" aria-hidden="true" hidden><i></i><i></i></div>
+      </div>
+      <span id="audioDuration">–:––</span>
+    </div>
+    <div class="audio-loop" role="group" aria-label="A/B loop">
+      <button id="audioSetA" type="button" disabled>Set A</button>
+      <button id="audioSetB" type="button" disabled>Set B</button>
+      <button id="audioLoopToggle" type="button" aria-pressed="false" disabled>Loop A/B</button>
+      <button id="audioLoopClear" type="button" disabled>Clear A/B</button>
+      <label class="audio-loop-cycle"><input id="audioLoopCycle" type="checkbox" autocomplete="off" disabled> Next visualizer each loop</label>
+      <span id="audioLoopStatus" role="status"></span>
+    </div>
+    <div class="audio-transport">
+      <button id="audioPlay" type="button"><i data-icon="play"></i><span>Play sample</span></button>
+      <p id="audioStatus" role="status">Choose a mode to preview it.</p>
+    </div>
+    <div class="audio-source">
+      <button id="audioDrop" type="button">Drop an audio file here or choose a track</button>
+      <button id="audioUseSample" type="button" hidden>Use sample</button>
+      <input id="audioFile" type="file" accept="audio/*,.aac,.aif,.aiff,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,.webm" aria-label="Choose an audio track" hidden>
+    </div>
   </div>
   <audio id="audioTrack" preload="metadata" loop src="assets/afterlight.m4a"></audio>
 </div>

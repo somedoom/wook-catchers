@@ -97,6 +97,9 @@ export class Medusa {
 
     static async initStatic(physics) {
         Medusa.uniforms.matrix = uniform(new THREE.Matrix4());
+        for(const key of ["crown","rim","fold","pearl","underside"]) Medusa.uniforms[key]=uniform(new THREE.Vector3());
+        Medusa.uniforms.spinLight = uniform(0);
+        Medusa.uniforms.spinPhase = uniform(0);
         Medusa.uniforms.phase = uniform(0);
         Medusa.uniforms.charge = uniform(0);
 

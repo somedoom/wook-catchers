@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import {Fn, If, Loop, select, uint, instanceIndex, uniform, instancedArray, float, distance, max} from "three/tsl";
+import {Fn, If, Loop, select, uint, instanceIndex, uniform, instancedArray, float, distance, max, smoothstep, vec4} from "three/tsl";
 
 export class VerletPhysics {
     renderer = null;
@@ -57,6 +57,8 @@ export class VerletPhysics {
         console.log(this.springCount + " springs");
 
         this.uniforms.dampening = uniform(0.998);
+        this.uniforms.bodyCenter = uniform(new THREE.Vector3());
+        this.uniforms.bodyTurn = uniform(new THREE.Vector4(0,0,0,1));
         this.uniforms.camPos = uniform(new THREE.Vector3());
         this.uniforms.mouseRay = uniform(new THREE.Vector3());
 
@@ -150,12 +152,25 @@ export class VerletPhysics {
 
             If(position.w.greaterThan(0.5), ()=>{
                 //const force = this.forceData.buffer.element(instanceIndex);
-                this.positionData.element(instanceIndex).addAssign(force);
+                // Water near the turning bell carries the attached tissue.
+                // Long filaments farther down the wake keep more of their lag.
+                const relative = position.xyz.sub(this.uniforms.bodyCenter);
+                const q = this.uniforms.bodyTurn;
+                const cross = q.xyz.cross(relative).mul(2);
+                const rotated = cross.mul(q.w).add(q.xyz.cross(cross));
+                const carry = smoothstep(.55,4.1,relative.length()).mul(-.45).add(.90);
+                this.positionData.element(instanceIndex).addAssign(vec4(force.add(rotated.mul(carry)),0));
             });
         })().compute(this.vertexCount);
 
         this.isBaked = true;
     }
+    setBodyTurn(center, rotation) {
+        if (!this.isBaked) return;
+        this.uniforms.bodyCenter.value.copy(center);
+        this.uniforms.bodyTurn.value.set(rotation.x,rotation.y,rotation.z,rotation.w);
+    }
+
     setMouseRay(origin, direction) {
         this.uniforms.camPos.value.copy(origin);
         this.uniforms.mouseRay.value.copy(direction);

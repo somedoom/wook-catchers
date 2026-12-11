@@ -125,8 +125,10 @@ On the pendant, check continuous playback through the wrap while tapping, holdin
 
 ### Chumbii
 
-Open **Interaction modes → Chumbii** to visit the single-jellyfish tank. Tap a spot to call him, hold to bring him closer to the glass, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
+Open **Interaction modes → Chumbii** to visit the open ocean. Tap a spot to call him, hold to bring him closer, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
 
-Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. He slows as he approaches the glass. Open the touch guide inside the tank for the gestures.
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. He can swim partly out of view and arc back in. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
 
-The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the whole scene, including the glow and water. Both ends of the slider restore the original colors. The browser remembers the setting.
+The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
+
+Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. The attachment limits how far the ribbons can sweep back into the bell.

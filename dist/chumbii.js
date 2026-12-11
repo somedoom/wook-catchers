@@ -1,3 +1,4 @@
+import {pigments, rotatePigment} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
 import {bellProfile, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
@@ -6,13 +7,45 @@ const dialog = document.querySelector('#petTank');
 const glass = document.querySelector('#petGlass');
 const ctx = glass.getContext('2d');
 const layer = document.createElement('canvas');
-layer.width = layer.height = glass.width;
 const tissue = layer.getContext('2d');
-const scale = glass.width / 240;
-tissue.scale(scale, scale);
-ctx.scale(scale, scale);
+const lens = document.querySelector('#petLens');
+const view = {halfWidth:120, halfHeight:120};
+function resizeOcean() {
+  const {width,height} = lens.getBoundingClientRect();
+  if (!width || !height) return;
+  const short = Math.min(width,height);
+  const oldWidth=view.halfWidth, oldHeight=view.halfHeight;
+  view.halfWidth = 120*width/short;
+  view.halfHeight = 120*height/short;
+  const dx=(pet.x-120)*(view.halfWidth/oldWidth-1);
+  const dy=(pet.y-120)*(view.halfHeight/oldHeight-1);
+  pet.x+=dx;pet.y+=dy;
+  for (const arm of pet.arms) for (const node of arm.nodes) {
+    node.x+=dx;node.px+=dx;node.y+=dy;node.py+=dy;
+  }
+  const dpr = Math.min(devicePixelRatio, 1800/Math.max(width,height));
+  if (glass.width===Math.round(width*dpr) && glass.height===Math.round(height*dpr)) return;
+  glass.width = layer.width = Math.round(width*dpr);
+  glass.height = layer.height = Math.round(height*dpr);
+  const scale = Math.min(glass.width,glass.height)/240;
+  for (const context of [ctx,tissue])
+    context.setTransform(scale,0,0,scale,glass.width/2-120*scale,glass.height/2-120*scale);
+}
+new ResizeObserver(resizeOcean).observe(lens);
 
-const water = makeCurrent();
+const field = makeCurrent({open:true});
+const water = {
+  step:field.step,
+  feed(x,y,vx,vy,r,weight) {
+    const sx=120/view.halfWidth, sy=120/view.halfHeight;
+    field.feed(120+(x-120)*sx,120+(y-120)*sy,vx*sx,vy*sy,r*Math.sqrt(sx*sy),weight);
+  },
+  sample(x,y) {
+    const sx=120/view.halfWidth, sy=120/view.halfHeight;
+    const v=field.sample(120+(x-120)*sx,120+(y-120)*sy);
+    return {x:v.x/sx,y:v.y/sy};
+  }
+};
 
 const pet = {x: 120, y: 106, vx: 5, vy: -2, age: 0, phase: .8};
 hatch(pet, 1.47, .8, Math.random);
@@ -26,12 +59,13 @@ function setPalette(){
   const label=pet.paletteAngle ? pet.paletteAngle+'° palette shift' : 'Original Aurelia palette';
   picker.setAttribute('aria-valuetext',label);
   picker.title=label;
-  const tissues={bell:[37,75,65],rim:[28,86,59],arms:[14,68,51],fold:[4,64,67]};
-  pet.tintShade=(white,alpha,tissue='bell')=>{
-    const [h,s,l]=tissues[tissue];
-    return 'hsla('+((h+pet.paletteAngle)%360)+','+(s*(1-white))+'%,'+(l+(100-l)*white)+'%,'+alpha+')';
-  };
-  glass.style.backgroundColor='hsl('+((214+pet.paletteAngle)%360)+' 67% 17%)';
+  const channels={};
+  for(const [key,rgb] of Object.entries(pigments)){
+    channels[key]=rotatePigment(rgb,pet.paletteAngle,key).map(v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055));
+  }
+  const tissues={bell:channels.crown,rim:channels.rim,arms:channels.fold,fold:channels.pearl,underside:channels.underside};
+  pet.tintShade=(white,alpha,tissue='bell')=>'rgba('+tissues[tissue].map(v=>Math.round(v+(255-v)*white)).join(',')+','+alpha+')';
+  glass.style.backgroundColor='hsl(214 67% 17%)';
 }
 setPalette();
 picker.oninput=setPalette;
@@ -39,8 +73,15 @@ picker.onchange=()=>{setPalette();try{localStorage.setItem('chumbii-palette-angl
 
 pet.bend = .28;
 pet.roll = 0;
+let rollSpeed = 0;
+pet.spinLight = 0;
 pet.period = 2.95;
 const restRadius = pet.r;
+const central = pet.arms.filter(arm=>Math.abs(arm.side)<.39);
+const fourth = {...central[1], phase:central[1].phase+Math.PI/2,
+  nodes:central[1].nodes.map(node=>({...node}))};
+pet.arms.push(fourth);
+[...central,fourth].forEach((arm,i)=>{arm.mouthAzimuth=i*Math.PI/2;});
 for (const [i,arm] of pet.arms.entries()) {
   arm.restStep=arm.step*(Math.abs(arm.side)<.39?1:i%3===0?.70:.32);
 }
@@ -57,18 +98,9 @@ function invite(p) {
   target.until = pet.age + 4.5;
 }
 
-function keepInside(point, radius) {
-  const dx = point.x - 120, dy = point.y - 120;
-  const distance = Math.hypot(dx, dy);
-  if (distance <= radius) return;
-  const nx = dx / distance, ny = dy / distance;
-  point.x = 120 + nx * radius;
-  point.y = 120 + ny * radius;
-  if (point === pet) {
-    const outward = Math.max(0, pet.vx * nx + pet.vy * ny);
-    pet.vx -= 1.35 * outward * nx;
-    pet.vy -= 1.35 * outward * ny;
-  }
+function oceanBounds(inset=0) {
+  return {left:120-view.halfWidth+inset,right:120+view.halfWidth-inset,
+    top:120-view.halfHeight+inset,bottom:120+view.halfHeight-inset};
 }
 
 // Choose a place to explore for several strokes. Keep the course through
@@ -78,7 +110,9 @@ function propel() {
   if(pet.age>nextVisit){
     const direction=pet.angle+(Math.random()-.5)*2.5;
     destination={x:pet.x+66*Math.sin(direction),y:pet.y-66*Math.cos(direction)};
-    keepInside(destination,58);
+    const bounds = oceanBounds(-pet.r*.18);
+    destination.x = limit(destination.x,bounds.left,bounds.right);
+    destination.y = limit(destination.y,bounds.top,bounds.bottom);
     nextVisit=pet.age+5+Math.random()*5;
   }
   const previous=pet.swim;
@@ -107,8 +141,7 @@ function step() {
   pet.age += dt;
   const curiosity = pet.age - curiousSince;
   const investigating = curiosity < 4.5;
-  const radial = Math.hypot(pet.x - 120, pet.y - 120) / 120;
-  const near = contact ? .86 : investigating ? .72 : .50 + .29*Math.sin(pet.age*.26) - .23*radial;
+  const near = contact ? .86 : investigating ? .72 : .50 + .29*Math.sin(pet.age*.26);
   depth += (near - depth) * dt * 1.6;
   const zoom = .73 + .45 * depth;
   pet.r = restRadius * zoom;
@@ -118,19 +151,24 @@ function step() {
     const dx = target.x - pet.x, dy = target.y - pet.y;
     const distance = Math.hypot(dx, dy);
     const angle = Math.atan2(dx, -dy) - pet.angle;
-    if (distance > 6) pet.angle += limit(turnFrom(angle)*1.2,-.65,.65)*dt;
+    if (distance > 6) pet.angle += limit(turnFrom(angle)*2.4,-1.65,1.65)*dt;
     // Orient first, then coast to a stop just short of the knock.
     const approach = investigating ? limit((curiosity-.12)*2,0,1)*limit((distance-9)/18,0,1) : 1;
     const pull = approach * Math.min(2.5, 45 / Math.max(1, distance));
     pet.vx += dx * pull * dt;
     pet.vy += dy * pull * dt;
   }
-  const radialSpeed = ((pet.x-120)*pet.vx+(pet.y-120)*pet.vy)/Math.max(1,radial*120);
-  const margin = 117-pet.r*1.6-radial*120;
-  if(radialSpeed>0 && margin<16){
-    const cushion=radialSpeed*limit(1-margin/16,0,1)*dt*7;
-    pet.vx-=cushion*(pet.x-120)/Math.max(1,radial*120);
-    pet.vy-=cushion*(pet.y-120)/Math.max(1,radial*120);
+  // Turn back into the current after the bell crosses the viewport edge.
+  // The bell and trailing tips can pass through the frame independently.
+  const bounds = oceanBounds(pet.r*.20);
+  const returnX = limit(pet.x,bounds.left,bounds.right)-pet.x;
+  const returnY = limit(pet.y,bounds.top,bounds.bottom)-pet.y;
+  pet.vx += returnX*2.8*dt;
+  pet.vy += returnY*2.8*dt;
+  if (!contact && (Math.abs(returnX)+Math.abs(returnY)>pet.r*.30)) {
+    destination.x = limit(pet.x,bounds.left+pet.r*2,bounds.right-pet.r*2);
+    destination.y = limit(pet.y,bounds.top+pet.r*2,bounds.bottom-pet.r*2);
+    nextVisit = pet.age+4;
   }
   const drag = Math.exp(-dt * (contact ? 2.25 : 1.05));
   pet.vx *= drag;
@@ -140,7 +178,6 @@ function step() {
   pet.vx *= brake; pet.vy *= brake;
   pet.x += dt * pet.vx;
   pet.y += dt * pet.vy;
-  keepInside(pet, 117 - pet.r * 1.6);
   const stroking = contact && !twirl && performance.now()-contact.movedAt < 180 && contact.slow > .12;
   const affection = stroking ? limit(turnFrom(Math.atan2(contact.x-pet.x,pet.y-contact.y)-pet.angle),-.42,.42) : 0;
   lean += (affection-lean)*(1-Math.exp(-dt*(stroking?3.4:2.5)));
@@ -149,9 +186,16 @@ function step() {
     const f = limit((pet.age-twirl.start)/4.4,0,1);
     // A shallow rolling arc lets the tips follow without winding the chains around the bell.
     poseOffset += twirl.sign*.42*Math.sin(2*Math.PI*f)*Math.sin(Math.PI*f);
-    pet.roll = twirl.sign * (f*f*(3-2*f)) * 2*Math.PI;
-    if(f===1){twirl=null;pet.roll=0;}
+    // The gesture supplies torque for a short stroke. Water drag acts
+    // throughout, so angular velocity carries through the gesture release.
+    const stroke = limit((pet.age-twirl.start)/2.4,0,1);
+    rollSpeed += twirl.sign * (4*Math.PI/(2.4*1.55)) * Math.sin(Math.PI*stroke)**2 * dt;
+    pet.spinLight = Math.sin(Math.PI*f)**2;
+    if (f===1) {twirl=null;pet.spinLight=0;}
   }
+  const decay = Math.exp(-dt/1.55);
+  pet.roll += rollSpeed*1.55*(1-decay);
+  rollSpeed *= decay;
   pet.angle += poseOffset;
   water.step([], dt);
   // Match the fallback chain roots to the projected margin of the 3D bell.
@@ -161,12 +205,19 @@ function step() {
   pet.pitch = .32+.20*Math.sin(pet.age*.37);
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
-    for (const node of arm.nodes.slice(1)) {
-      const oldX=node.x,oldY=node.y;
-      keepInside(node,119);
-      // Remove the outward displacement from Verlet history at glass contact.
-      node.px+=node.x-oldX;
-      node.py+=node.y-oldY;
+    const centerArm=Math.abs(arm.side)<.39;
+    for (let j=1;j<arm.nodes.length;j++) {
+      const node=arm.nodes[j];
+      if(centerArm){
+        const root = arm.nodes[0];
+        const downX = -Math.sin(pet.angle), downY = Math.cos(pet.angle);
+        const depth = (node.x-root.x)*downX + (node.y-root.y)*downY;
+        const clearance = Math.min(.7*pet.r, .34*j*arm.step);
+        const correction = Math.max(0,clearance-depth);
+        node.x += downX*correction; node.px += downX*correction;
+        node.y += downY*correction; node.py += downY*correction;
+      }
+
     }
   }
   glow *= Math.exp(-dt * 1.7);
@@ -200,11 +251,13 @@ function paint(now) {
   while (remainder >= dt) {step(); remainder -= dt;}
   if(drawVolume && !drawing) void renderVolume(now);
   if(!volume.hidden){frame=requestAnimationFrame(paint);return;}
-  ctx.clearRect(0, 0, 240, 240);
-  tissue.clearRect(0, 0, 240, 240);
+  const {left,top,right,bottom} = oceanBounds();
+  const width=right-left, height=bottom-top;
+  ctx.clearRect(left,top,width,height);
+  tissue.clearRect(left,top,width,height);
   drawTissue(tissue, pet, depth, glow);
   ctx.globalAlpha = .66 + .30 * depth + .04 * glow;
-  ctx.drawImage(layer, 0, 0, 240, 240);
+  ctx.drawImage(layer, left, top, width, height);
   ctx.globalAlpha = 1;
   if (ring) {
     const elapsed = pet.age - ring.time;
@@ -221,9 +274,9 @@ function paint(now) {
 
 function position(event) {
   const box = glass.getBoundingClientRect();
-  const p = {x: 240 * (event.clientX - box.left) / box.width, y: 240 * (event.clientY - box.top) / box.height};
-  keepInside(p, 117);
-  return p;
+  const units = 240/Math.min(box.width,box.height);
+  return {x:120+(event.clientX-box.left-box.width/2)*units,
+    y:120+(event.clientY-box.top-box.height/2)*units};
 }
 function call(p) {
   target = {...p, until: pet.age + 3};
@@ -234,9 +287,10 @@ glass.onpointerdown = event => {
   if (contact || event.button !== 0) return;
   glass.setPointerCapture(event.pointerId);
   const p = position(event);
+  const bounds=oceanBounds(25);
   contact = {...p, id: event.pointerId, time: event.timeStamp, vx: 0, vy: 0};
   Object.assign(contact,{start:event.timeStamp, distance:0, slow:0, movedAt:-Infinity,
-    cx:pet.x, cy:pet.y, sweep:0, spun:false});
+    cx:limit(pet.x,bounds.left,bounds.right), cy:limit(pet.y,bounds.top,bounds.bottom), sweep:0, spun:false});
   curiousSince = -Infinity;
   target = {...p,until:pet.age+1};
 };
@@ -279,6 +333,7 @@ glass.onlostpointercapture = glass.onpointercancel = glass.onpointerup = event =
 document.querySelector('#petCall').onclick = () => invite({x: 120, y: 120});
 document.querySelector('#visitChumbii').onclick = () => {
   dialog.showModal();
+  resizeOcean();
   loadingVolume ??= prepareVolume().catch(error => console.warn('Chumbii is using the 2D tank.',error));
   lastTime = performance.now();
   paint(lastTime);

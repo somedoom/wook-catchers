@@ -139,6 +139,30 @@ def check_audio_collapse(page):
     print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
 
 def check_chumbii(page):
+    page.evaluate("""async () => {
+        const {pigments, rotatePigment} = await import('./chumbii-palette.js');
+        const luminance = ([r,g,b]) => .2126*r + .7152*g + .0722*b;
+        let previous;
+        for (let angle = 0; angle <= 360; angle++) {
+            const pigment = {};
+            for (const [key, original] of Object.entries(pigments)) {
+                const rgb = rotatePigment(original, angle, key);
+                if (!rgb.every(v => Number.isFinite(v) && v >= 0 && v <= 1))
+                    throw Error('Invalid ' + key + ' at ' + angle);
+                if (angle % 360 === 0 && rgb.some((v,i) => v !== original[i]))
+                    throw Error('Original ' + key + ' lost at endpoint');
+                pigment[key] = rgb;
+            }
+            const {crown, rim, fold, underside} = pigment;
+            if (luminance(crown)-luminance(rim) < .10 ||
+                luminance(rim)-luminance(fold) < .10 ||
+                luminance(crown)-luminance(underside) < .27)
+                throw Error('Flattened tissue palette at ' + angle);
+            if (previous && underside.every((v,i) => v === previous[i]))
+                throw Error('Stationary underside at ' + angle);
+            previous = underside;
+        }
+    }""")
     for width in (1280, 390):
         page.set_viewport_size({"width": width, "height": 850})
         page.locator("#visitChumbii").click()
@@ -149,6 +173,10 @@ def check_chumbii(page):
             return page.locator("#petLens").screenshot()
         slider = page.get_by_role("slider", name="Palette")
         slider.focus()
+        slider.press("Home")
+        water = glass.evaluate("c => getComputedStyle(c).backgroundColor")
+        slider.fill("180")
+        assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
         slider.press("Home")
         slider.press("ArrowRight")
         assert slider.input_value() == "1"
@@ -164,7 +192,9 @@ def check_chumbii(page):
         page.mouse.up()
         page.wait_for_timeout(180)
         assert snapshot() != before
-        assert glass.evaluate("c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i) => i%4===3 && v>32)")
+        assert abs(box["width"]-width) < 2 and abs(box["height"]-850) < 2
+        if page.locator("#petVolume").is_hidden():
+            assert glass.evaluate("c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i) => i%4===3 && v>32)")
         page.get_by_role("button", name="Call Chumbii").click()
         page.get_by_role("button", name="Return to Studio").click()
         assert not glass.is_visible()

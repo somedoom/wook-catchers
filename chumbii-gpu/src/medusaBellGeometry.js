@@ -112,6 +112,12 @@ export class MedusaBellGeometry {
 
         material.colorNode = MedusaBellPattern.colorNode;
         material.emissiveNode = MedusaBellPattern.emissiveNode;
+        if (!isOuterSide) {
+            const underside = Medusa.uniforms.underside;
+            material.colorNode = MedusaBellPattern.colorNode.mix(underside, .62);
+            material.emissiveNode = MedusaBellPattern.emissiveNode.mul(.62).add(underside.mul(.42));
+            material.transmission = .34;
+        }
         material.metalnessNode = Fn(() => {
             return MedusaBellPattern.metalness.mul(0.5).add(0.25);
         })()

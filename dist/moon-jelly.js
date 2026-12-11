@@ -63,7 +63,10 @@ export function trail(b,dt,time,flow,current,flakes){
   const c=cos(b.angle),s=sin(b.angle);
   for(const arm of b.arms){
     const {nodes,step,side,phase}=arm;
-    const u=side*b.span*.86,v=b.lip+b.pitch*b.span*.54*(1-side*side);
+    const oral = arm.mouthAzimuth;
+    const u = oral===undefined ? side*b.span*.86 : .19*b.r*cos(oral+b.roll);
+    const v = oral===undefined ? b.lip+b.pitch*b.span*.54*(1-side*side)
+      : b.lip-.39*b.r+.11*b.r*sin(oral+b.roll);
     nodes[0].x=b.x+c*u-s*v;nodes[0].y=b.y+s*u+c*v;
     for(let j=1;j<=parts;j++){
       const n=nodes[j],f=j/parts,x=n.x,y=n.y;

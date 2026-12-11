@@ -99,15 +99,15 @@ export class MedusaBellPattern {
         MedusaBellPattern.colorNode = Fn(() => {
             const value = pattern().toVar();
             const noise = value.z.mul(0.2).toVar();
-            const white = vec3(1,0.7,0.3) - noise;
-            const orange = vec3(1,0.5,0.1) - noise;
-            const red = vec3(1,0.2,0.1) - noise;
+            const white = Medusa.uniforms.crown - noise;
+            const orange = Medusa.uniforms.rim - noise;
+            const red = Medusa.uniforms.fold - noise;
 
             //const noise = mx_perlin_noise_float(uv().mul(8)).mul(0.5).add(0.5);
             //value.addAssign(noise.mul(0.5));
 
             MedusaBellPattern.metalness.assign(1.0 - value.x);
-            MedusaBellPattern.emissiveness.assign(red * (1.0 - value.y) * pow(sin(Medusa.uniforms.phase + positionLocal.y) * 0.5 + 0.5, 10) * 2);
+            MedusaBellPattern.emissiveness.assign(red * (1.0 - value.y) * pow(sin(Medusa.uniforms.phase + positionLocal.y) * 0.5 + 0.5, 8) * 3.3);
             MedusaBellPattern.emissiveness.addAssign(red * value.y * 0.105);
 
             const color = mix(orange,white,value.x).toVar("fragmentColor");
@@ -116,8 +116,22 @@ export class MedusaBellPattern {
             //MedusaBellPattern.emissiveness.addAssign(vec3(0,0,1) * Medusa.uniforms.charge * 0.3);
 
             /*** inner glow **/
+            const pulse = sin(Medusa.uniforms.phase + positionLocal.y).mul(.5).add(.5).pow(6);
             MedusaBellPattern.emissiveness.addAssign(orange * vEmissive);
+            MedusaBellPattern.emissiveness.addAssign(white.max(0).mul(pulse).mul(.32));
 
+            // One sweep of neighboring canals lights up as Chumbii rolls.
+            // Delay the rim relative to the crown so the light winds outward.
+            const radius = uv().length();
+            const angle = atan(uv().x, uv().y.add(.00001));
+            const sweep = angle.sub(Medusa.uniforms.spinPhase).add(radius.mul(1.65));
+            const arc = sweep.cos().mul(.5).add(.5).pow(5);
+            const canals = value.y.oneMinus().mul(.95).add(.14);
+            const lip = smoothstep(.85, .97, radius).mul(.62);
+            const light = arc.mul(canals.add(lip)).mul(smoothstep(.12,.35,radius))
+                .mul(Medusa.uniforms.spinLight);
+            const glowColor = mix(Medusa.uniforms.rim, Medusa.uniforms.pearl, .27);
+            MedusaBellPattern.emissiveness.addAssign(glowColor.mul(light).mul(2.8));
             return color;
         })();
 

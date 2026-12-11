@@ -3,16 +3,18 @@
 // so a shower of glitter can't overwhelm a single moving pearl.
 const S=26, cell=10, grid=()=>new Float32Array(S*S);
 const clamp=x=>Math.max(-155,Math.min(155,x));
-const nodes=[];
+const nodes=[], oceanNodes=[];
 for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){
   const a=x-12.5,b=y-12.5,r=Math.hypot(a,b);
+  oceanNodes.push({i:y*S+x,x,y,nx:0,ny:0,edge:0});
   if(r<12.5)nodes.push({i:y*S+x,x,y,nx:a/r,ny:b/r,edge:Math.max(0,Math.min(1,r-10.8))});
 }
 function read(field,x,y){
   const i=(y|0)*S+(x|0),a=x%1,b=y%1;
   return (field[i]*(1-a)+field[i+1]*a)*(1-b)+(field[i+S]*(1-a)+field[i+S+1]*a)*b;
 }
-export function makeCurrent(){
+export function makeCurrent({open=false}={}){
+  const activeNodes=open?oceanNodes:nodes;
   let u=grid(),v=grid(),nextU=grid(),nextV=grid();
   const mass=grid(),mx=grid(),my=grid(),speed={x:0,y:0};
   function feed(x,y,vx,vy,r,weight){
@@ -38,7 +40,7 @@ export function makeCurrent(){
       if(b.mat===15)continue;
       feed(b.x,b.y,b.vx,b.vy,b.r,Math.min(2,b.r*b.r/55)*(b.mat===2?.36:1));
     }
-    for(const {i,x,y,nx,ny,edge} of nodes){
+    for(const {i,x,y,nx,ny,edge} of activeNodes){
       const a=x-u[i]*dt/cell,b=y-v[i]*dt/cell;
       let vx=transport(u,i,a,b),vy=transport(v,i,a,b);
       const gain=.36/(1+mass[i]);

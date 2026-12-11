@@ -8,44 +8,9 @@ const glass = document.querySelector('#petGlass');
 const ctx = glass.getContext('2d');
 const layer = document.createElement('canvas');
 const tissue = layer.getContext('2d');
-const lens = document.querySelector('#petLens');
-const view = {halfWidth:120, halfHeight:120};
-function resizeOcean() {
-  const {width,height} = lens.getBoundingClientRect();
-  if (!width || !height) return;
-  const short = Math.min(width,height);
-  const oldWidth=view.halfWidth, oldHeight=view.halfHeight;
-  view.halfWidth = 120*width/short;
-  view.halfHeight = 120*height/short;
-  const dx=(pet.x-120)*(view.halfWidth/oldWidth-1);
-  const dy=(pet.y-120)*(view.halfHeight/oldHeight-1);
-  pet.x+=dx;pet.y+=dy;
-  for (const arm of pet.arms) for (const node of arm.nodes) {
-    node.x+=dx;node.px+=dx;node.y+=dy;node.py+=dy;
-  }
-  const dpr = Math.min(devicePixelRatio, 1800/Math.max(width,height));
-  if (glass.width===Math.round(width*dpr) && glass.height===Math.round(height*dpr)) return;
-  glass.width = layer.width = Math.round(width*dpr);
-  glass.height = layer.height = Math.round(height*dpr);
-  const scale = Math.min(glass.width,glass.height)/240;
-  for (const context of [ctx,tissue])
-    context.setTransform(scale,0,0,scale,glass.width/2-120*scale,glass.height/2-120*scale);
-}
-new ResizeObserver(resizeOcean).observe(lens);
-
-const field = makeCurrent({open:true});
-const water = {
-  step:field.step,
-  feed(x,y,vx,vy,r,weight) {
-    const sx=120/view.halfWidth, sy=120/view.halfHeight;
-    field.feed(120+(x-120)*sx,120+(y-120)*sy,vx*sx,vy*sy,r*Math.sqrt(sx*sy),weight);
-  },
-  sample(x,y) {
-    const sx=120/view.halfWidth, sy=120/view.halfHeight;
-    const v=field.sample(120+(x-120)*sx,120+(y-120)*sy);
-    return {x:v.x/sx,y:v.y/sy};
-  }
-};
+// Both renderers draw the pendant's native 240 × 240 image. CSS scales the preview.
+layer.width = layer.height = glass.width;
+const water = makeCurrent({open:true});
 
 const pet = {x: 120, y: 106, vx: 5, vy: -2, age: 0, phase: .8};
 hatch(pet, 1.47, .8, Math.random);
@@ -98,9 +63,10 @@ function invite(p) {
   target.until = pet.age + 4.5;
 }
 
-function oceanBounds(inset=0) {
-  return {left:120-view.halfWidth+inset,right:120+view.halfWidth-inset,
-    top:120-view.halfHeight+inset,bottom:120+view.halfHeight-inset};
+function withinRadius(x,y,radius) {
+  const dx=x-120, dy=y-120;
+  const scale=radius/Math.max(radius,Math.hypot(dx,dy));
+  return {x:120+dx*scale, y:120+dy*scale};
 }
 
 // Choose a place to explore for several strokes. Keep the course through
@@ -109,10 +75,7 @@ let destination={x:147,y:81}, nextVisit=6, bank=0, beat=0;
 function propel() {
   if(pet.age>nextVisit){
     const direction=pet.angle+(Math.random()-.5)*2.5;
-    destination={x:pet.x+66*Math.sin(direction),y:pet.y-66*Math.cos(direction)};
-    const bounds = oceanBounds(-pet.r*.18);
-    destination.x = limit(destination.x,bounds.left,bounds.right);
-    destination.y = limit(destination.y,bounds.top,bounds.bottom);
+    destination=withinRadius(pet.x+66*Math.sin(direction),pet.y-66*Math.cos(direction),120+.18*pet.r);
     nextVisit=pet.age+5+Math.random()*5;
   }
   const previous=pet.swim;
@@ -158,17 +121,18 @@ function step() {
     pet.vx += dx * pull * dt;
     pet.vy += dy * pull * dt;
   }
-  // Turn back into the current after the bell crosses the viewport edge.
-  // The bell and trailing tips can pass through the frame independently.
-  const bounds = oceanBounds(pet.r*.20);
-  const returnX = limit(pet.x,bounds.left,bounds.right)-pet.x;
-  const returnY = limit(pet.y,bounds.top,bounds.bottom)-pet.y;
-  pet.vx += returnX*2.8*dt;
-  pet.vy += returnY*2.8*dt;
-  if (!contact && (Math.abs(returnX)+Math.abs(returnY)>pet.r*.30)) {
-    destination.x = limit(pet.x,bounds.left+pet.r*2,bounds.right-pet.r*2);
-    destination.y = limit(pet.y,bounds.top+pet.r*2,bounds.bottom-pet.r*2);
-    nextVisit = pet.age+4;
+  // The display crops the ocean. Keep swimming across its rim, then steer
+  // home gradually, leaving trailing tissue free to pass out of sight.
+  const radius=Math.hypot(pet.x-120,pet.y-120);
+  const overshoot=Math.max(0,radius-120);
+  if (overshoot>0) {
+    const inward=2.8*overshoot*dt/radius;
+    pet.vx+=(120-pet.x)*inward;
+    pet.vy+=(120-pet.y)*inward;
+    if (!contact && overshoot>.14*pet.r) {
+      destination=withinRadius(pet.x,pet.y,120-2*pet.r);
+      nextVisit=pet.age+4;
+    }
   }
   const drag = Math.exp(-dt * (contact ? 2.25 : 1.05));
   pet.vx *= drag;
@@ -251,13 +215,11 @@ function paint(now) {
   while (remainder >= dt) {step(); remainder -= dt;}
   if(drawVolume && !drawing) void renderVolume(now);
   if(!volume.hidden){frame=requestAnimationFrame(paint);return;}
-  const {left,top,right,bottom} = oceanBounds();
-  const width=right-left, height=bottom-top;
-  ctx.clearRect(left,top,width,height);
-  tissue.clearRect(left,top,width,height);
+  ctx.clearRect(0,0,240,240);
+  tissue.clearRect(0,0,240,240);
   drawTissue(tissue, pet, depth, glow);
   ctx.globalAlpha = .66 + .30 * depth + .04 * glow;
-  ctx.drawImage(layer, left, top, width, height);
+  ctx.drawImage(layer,0,0);
   ctx.globalAlpha = 1;
   if (ring) {
     const elapsed = pet.age - ring.time;
@@ -287,10 +249,10 @@ glass.onpointerdown = event => {
   if (contact || event.button !== 0) return;
   glass.setPointerCapture(event.pointerId);
   const p = position(event);
-  const bounds=oceanBounds(25);
+  const center=withinRadius(pet.x,pet.y,95);
   contact = {...p, id: event.pointerId, time: event.timeStamp, vx: 0, vy: 0};
   Object.assign(contact,{start:event.timeStamp, distance:0, slow:0, movedAt:-Infinity,
-    cx:limit(pet.x,bounds.left,bounds.right), cy:limit(pet.y,bounds.top,bounds.bottom), sweep:0, spun:false});
+    cx:center.x, cy:center.y, sweep:0, spun:false});
   curiousSince = -Infinity;
   target = {...p,until:pet.age+1};
 };
@@ -333,7 +295,6 @@ glass.onlostpointercapture = glass.onpointercancel = glass.onpointerup = event =
 document.querySelector('#petCall').onclick = () => invite({x: 120, y: 120});
 document.querySelector('#visitChumbii').onclick = () => {
   dialog.showModal();
-  resizeOcean();
   loadingVolume ??= prepareVolume().catch(error => console.warn('Chumbii is using the 2D tank.',error));
   lastTime = performance.now();
   paint(lastTime);

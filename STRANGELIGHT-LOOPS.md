@@ -125,9 +125,9 @@ On the pendant, check continuous playback through the wrap while tapping, holdin
 
 ### Chumbii
 
-Open **Interaction modes → Chumbii** to visit the open ocean. Tap a spot to call him, hold to bring him closer, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
+Open **Interaction modes → Chumbii** to visit Chumbii on the pendant’s round display. Tap a spot to call him, hold to bring him closer, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
 
-Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. He can swim partly out of view and arc back in. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. The 240 × 240 circular display shows a window into open water. His bell and frills can pass beyond the rim as he swims, then drift back into view. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
 
 The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 

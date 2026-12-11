@@ -227,11 +227,11 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 
 #visitChumbii{margin-top:.35rem}
 #petTank{box-sizing:border-box;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:clamp(16px,4vw,48px);border:0;border-radius:0;box-shadow:none;background:#080d10;color:#dae2e4;overflow:auto}
-#petTank[open]{display:flex;flex-direction:column;justify-content:space-between;isolation:isolate;overflow:hidden}
+#petTank[open]{display:grid;grid-template-rows:auto 1fr auto;gap:12px}
 #petTank .tank-bar,#petTank .tank-foot{position:static;display:flex;align-items:center;justify-content:space-between;background:none;border:0;box-shadow:none;padding:0;min-height:44px}
 #petName{margin:0;font:500 18px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:0}
 #petTank button,#petTank summary{background:none;border:0;border-radius:0;box-shadow:none;color:#b3c2c7;font:inherit;font-size:14px;padding:10px 0;cursor:pointer}
-#petLens{position:absolute;inset:0;z-index:-1}
+#petLens{position:relative;place-self:center;width:min(100%,max(1px,calc(100dvh - 2 * clamp(16px,4vw,48px) - 112px)),680px);aspect-ratio:1;clip-path:circle(50%);overflow:hidden}
 #petTank .tank-bar,#petTank .tank-foot{pointer-events:none;color:#f3f7fa;text-shadow:0 1px 4px #061622}
 #petTank .tank-bar button,#petTank .tank-foot>*{pointer-events:auto}
 #petTank button,#petTank summary{color:#eff5f7;text-shadow:inherit}

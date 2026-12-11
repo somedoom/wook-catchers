@@ -192,7 +192,13 @@ def check_chumbii(page):
         page.mouse.up()
         page.wait_for_timeout(180)
         assert snapshot() != before
-        assert abs(box["width"]-width) < 2 and abs(box["height"]-850) < 2
+        assert abs(box["width"]-box["height"]) < 1
+        assert glass.evaluate("c => c.width===240 && c.height===240")
+        assert page.locator("#petVolume").evaluate("c => c.width===240 && c.height===240")
+        assert glass.evaluate("""c=>{
+          const r=c.getBoundingClientRect(), hit=(x,y)=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)===c;
+          return hit(.5,.5) && !hit(.05,.05);
+        }""")
         if page.locator("#petVolume").is_hidden():
             assert glass.evaluate("c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i) => i%4===3 && v>32)")
         page.get_by_role("button", name="Call Chumbii").click()

@@ -16,20 +16,7 @@ export async function createTank(canvas, pose) {
   if(!renderer.backend.isWebGPUBackend) {renderer.dispose();throw Error('WebGPU unavailable');}
   const camera=new THREE.PerspectiveCamera(48,1,.05,35);
   const tangent=Math.tan(24*Math.PI/180);
-  let halfWidth=120, halfHeight=120, lastWidth=0, lastHeight=0;
-  function resize() {
-    const width=canvas.parentElement.clientWidth, height=canvas.parentElement.clientHeight;
-    if (!width || !height || (width===lastWidth && height===lastHeight)) return;
-    lastWidth=width;lastHeight=height;
-    const short=Math.min(width,height);
-    halfWidth=120*width/short;halfHeight=120*height/short;
-    const scale=Math.min(devicePixelRatio,1700/Math.max(width,height));
-    renderer.setSize(Math.round(width*scale),Math.round(height*scale),false);
-    camera.aspect=width/height;
-    camera.fov=2*Math.atan(tangent*height/short)*180/Math.PI;
-    camera.updateProjectionMatrix();
-  }
-  resize();
+  renderer.setSize(240,240,false);
   camera.position.z=10.8;
   camera.updateMatrixWorld();
   const scene=new THREE.Scene();
@@ -103,7 +90,6 @@ export async function createTank(canvas, pose) {
   const originalUnderlight=underlight.toArray();
   let lastAngle;
   return async function draw(dt){
-    resize();
     state=pose();
     if(lastAngle!==state.paletteAngle){
       lastAngle=state.paletteAngle;
@@ -119,7 +105,7 @@ export async function createTank(canvas, pose) {
     camera.position.set(world.x-(state.x-120)/120*extent,
       world.y-(120-state.y)/120*extent-.48,world.z+distance);
     camera.updateMatrixWorld();
-    pointer.set(state.finger?(state.finger.x-120)/halfWidth:5,state.finger?(120-state.finger.y)/halfHeight:5);
+    pointer.set(state.finger?(state.finger.x-120)/120:5,state.finger?(120-state.finger.y)/120:5);
     ray.setFromCamera(pointer,camera);
     physics.setMouseRay(ray.ray.origin,ray.ray.direction);
     jelly.updatePointerInteraction(ray.ray);

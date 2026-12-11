@@ -20,3 +20,24 @@ The pendant preview has a 240 × 240 pixel canvas. A material retains its own st
 | Loop mixer | Keep crossfade and fading echoes. Vortex wipe uses a feathered angular mask with a radial phase offset. Clip overlaps wrap around the loop boundary. | [FFmpeg xfade transitions](https://github.com/FFmpeg/FFmpeg/blob/master/libavfilter/vf_xfade.c) · [Studio timeline and export](dist/loops.js) |
 
 The water adaptation and the bundled filter carry their upstream licence notices. The remaining external references informed the design. Browser capture and export are testable here. Device playback depends on the firmware decoder described in [the loop format](STRANGELIGHT-LOOPS.md).
+
+## Chumbii
+
+- [Aurelia live](https://holtsetio.com/lab/aurelia/) and [source at the integrated revision](https://github.com/holtsetio/aurelia/tree/724aba263459d1b11a49b72bfc7ce8baac840ca8). Studio reuses the MIT-licensed mesh, shaders and GPU spring solver. The bell, thin tentacles and folded oral arms have different shapes and follow-through. Chumbii adds a round boundary, a depth-dependent camera projection and touch-driven swimming.
+- [Medusae](https://milcktoast.com/medusae/) is a second visual reference for a soft hood and touch forces. Its [repository](https://github.com/milcktoast/particulate-medusae) separates the point repulsor and interpolated physics rendering.
+- [Carino's moon jelly](https://github.com/MiguelCarino/Jellyfish) is a reference for subsurface depth, the four internal horseshoes and a margin that opens after the crown. Its code is AGPL-licensed. Chumbii's GPU asset comes from Aurelia.
+- [Wavefield](https://github.com/niko-dellic/wavefield) suggests a future touch experiment: two successive taps could leave intersecting ripples in the water behind the animal. Keep their contrast low enough to see the tentacle tips.
+
+### Real animals used to refine Chumbii
+
+[Monterey Bay Aquarium’s moon jelly](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly) is the reference for a translucent bell and short marginal fringe. [The sea nettle camera](https://www.montereybayaquarium.org/cams-videos/live-cams/jelly-cam) shows a different silhouette, with long tentacles and folded mouth-arms. The longer strands in the WebGPU tank follow the original Aurelia artwork. His selectable colors and response to petting are character choices.
+
+[Gemmell et al., bell-margin kinematics](https://pmc.ncbi.nlm.nih.gov/articles/PMC4203578/) shows how the flexible lip bends during contraction and refill. The WebGPU tank uses Aurelia’s original pulse and spring-chain solver.
+
+### Mouth-arms and outer tentacles
+
+Three recordings informed the frond and filament pass.
+
+- At 3.35–5.15 s the Pacific sea nettle’s ruffled tissue stays continuous as the rim draws in. The thin filaments bend around it. Chumbii’s upper flounces now start closer to the mouth and follow the sheet downstream. [California Academy of Sciences footage](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm)
+- At 2.00–6.95 s a descending black sea nettle has several thick arms trailing on different arcs. The fine threads retain long curves as the bell changes shape. The simulator interpolates each filament along its own spring chain and gives each mouth-arm its own bend and recovery. [Black sea nettle at Monterey Bay Aquarium](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm)
+- At 3.80–6.50 s the pale mouth-arm keeps a broad bend while the free edges fold and the bell pulses beneath it. The center membranes now interpolate between spring rows, with smaller scallops along the free edge. [Pacific sea nettle swimming](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm)

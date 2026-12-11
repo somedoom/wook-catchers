@@ -63,7 +63,10 @@ export function trail(b,dt,time,flow,current,flakes){
   const c=cos(b.angle),s=sin(b.angle);
   for(const arm of b.arms){
     const {nodes,step,side,phase}=arm;
-    const u=side*b.span*.86,v=b.lip+b.pitch*b.span*.54*(1-side*side);
+    const oral = arm.mouthAzimuth;
+    const u = oral===undefined ? side*b.span*.86 : .19*b.r*cos(oral+b.roll);
+    const v = oral===undefined ? b.lip+b.pitch*b.span*.54*(1-side*side)
+      : b.lip-.39*b.r+.11*b.r*sin(oral+b.roll);
     nodes[0].x=b.x+c*u-s*v;nodes[0].y=b.y+s*u+c*v;
     for(let j=1;j<=parts;j++){
       const n=nodes[j],f=j/parts,x=n.x,y=n.y;
@@ -76,6 +79,13 @@ export function trail(b,dt,time,flow,current,flakes){
       n.x+=.932*(x-n.px)+dt*(.068*vx+dt*(c*flutter-s*pull));
       n.y+=.932*(y-n.py)+dt*(.068*vy+dt*(s*flutter+c*pull));
       n.px=x;n.py=y;
+    }
+    // Light bend resistance next to the bell, tapering to free tips.
+    if(b.bend)for(let j=1;j<parts;j++){
+      const prev=nodes[j-1],n=nodes[j],next=nodes[j+1];
+      const stiffness=b.bend*(1-j/parts);
+      n.x+=stiffness*((prev.x+next.x)*.5-n.x);
+      n.y+=stiffness*((prev.y+next.y)*.5-n.y);
     }
     for(let pass=0;pass<3;pass++)for(let j=1;j<=parts;j++){
       const a=nodes[j-1],n=nodes[j],dx=n.x-a.x,dy=n.y-a.y;

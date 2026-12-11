@@ -122,3 +122,13 @@ Menu and power controls take priority. Cancellation ends contact, a mode change 
 4. Keep the CST816S input and gesture recognizer running every update. Render recorded commands on their own clock, blend the clips, then apply the live response to the blended image. Ripple uses a local displacement, Color Flow offsets hue, and Kaleidoscope samples the image in mirrored polar sectors with live rotation and radial scale. When live effects settle, composite the recorded image directly. Reuse the LCD buffers and keep file reads and allocation outside the render loop.
 
 On the pendant, check continuous playback through the wrap while tapping, holding, center dragging and sweeping the rim. Measure against 30 displayed fps and under 50 ms touch-to-visible response during the busiest supported loop. Verify storage and heap headroom against the actual firmware partition table and build. The Strangelight 1.1 source and a connected pendant were unavailable when writing this handoff.
+
+### Chumbii
+
+Open **Interaction modes → Chumbii** to visit Chumbii on the pendant’s round display. Tap a spot to call him, hold to bring him closer, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
+
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. The 240 × 240 circular display shows a window into open water. His bell and frills can pass beyond the rim as he swims, then drift back into view. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
+
+The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
+
+Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.

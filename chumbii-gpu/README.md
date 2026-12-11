@@ -1,0 +1,3 @@
+# Chumbii's 3D tank
+
+The jellyfish geometry, shaders and spring solver come from [Holtsetio's Aurelia](https://github.com/holtsetio/aurelia/tree/724aba263459d1b11a49b72bfc7ce8baac840ca8), under the included MIT license. Aurelia supplies the swim cycle and native displacement. Studio follows one animal with the tank camera and overlays touch reactions. The body palette rotates the tissue pigments in OKLab before lighting and bloom, with extra lightness separation between the pearl, rim and shaded folds in the cooler colors. The water has its own material. From this directory, run `npm ci` and `npm run build` to regenerate the locally served browser module. The 2D renderer starts immediately and serves devices without WebGPU.

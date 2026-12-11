@@ -8,10 +8,16 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices.
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
 
+## December 10, 2026
+
+The paint desk has a top loop mixer and Chumbii launcher, two material shelves, four effect banks and a colour palette beneath the pendant. On phones, the bottom toolbar jumps between the canvas, materials, effects, palette and audio.
+
 ## December 6, 2026
 
 | Request | Status | Acceptance check |
 | --- | --- | --- |
+| Loop mixer Clear loop | Browser tested | Clear a stopped or playing take and reset the timeline while keeping the live paint, mode and effects available for further touches. |
+| Collapsible Audio visualizers | Browser tested | Hide and show audio controls during playback while retaining the selected visualizer, track and A/B points. |
 | Playback touch continuity | Browser tested | Preserve fast swipes between frames, track drags past the rim, mirror the material response in every tile and blend gestures across recorded modes. |
 | Mirror tiles | Browser tested | Set a 1 × 1 through 6 × 6 grid before or during recording. Preserve the grid across mode changes and follow it during touchback. Export grid changes in version 9. |
 | Material movement during loop playback | Browser tested | One adaptive touchback follows the recorded mode in all 21 modes. Each has its own tap, hold and drag response. Preserve differences in weight, lift and drift across mixed materials. |
@@ -37,3 +43,13 @@ The device has two buttons. Playback automatically uses the gestures for the dom
 ## Earlier simulator work
 
 Implemented in the browser — loop capture and export, playback blends, Ripple tap and hold responses, Kaleidoscope, adaptive gestures for each recorded mode, material placement inside moving irises and the Touchback guide. Physical pendant playback needs verification against firmware and hardware.
+
+## Chumbii
+
+The Interaction modes shelf opens a round pendant preview. One moon jelly swims autonomously. Tap to call, hold to draw him closer, drag to stir the tentacles and flick to impart momentum. The tank uses its own clock and canvas, outside the recorded mode bank. Physical pendant behavior is unverified.
+
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. The 240 × 240 circular display shows a window into open water. His bell and frills can pass beyond the rim as he swims, then drift back into view. The browser samples the lens at display resolution up to 1536 pixels across. The four mouth fronds shorten in the wake and unwind at different rates. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
+
+The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
+
+Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.

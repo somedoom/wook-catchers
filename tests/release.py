@@ -77,6 +77,168 @@ def check_mirrors(page):
     print("PASS mirror geometry, preselection, mid-take changes and export", flush=True)
 
 
+def check_clear_loop(page):
+    q = page.locator
+    screen, clear = q("#screen"), q("#clearLoop")
+    clear.click()
+    assert clear.is_disabled()
+    q(".bank").first.click()
+    q("#modes button").first.click()
+    q("#folds").select_option("8")
+    for stop_first in (False, True):
+        q("#play").click()
+        assert clear.is_disabled()
+        screen.click()
+        page.wait_for_timeout(180)
+        q("#stop").click()
+        page.wait_for_function("document.querySelector('#live').textContent.includes('PLAYBACK')")
+        assert clear.is_enabled()
+        if stop_first:
+            q("#stop").click()
+            assert q("#export").is_enabled()
+        clear.click()
+        assert "LIVE SIMULATOR" in q("#live").inner_text()
+        assert q("#timer").inner_text() == "00:00.0"
+        assert q("#clipRail").locator("img").count() == 0
+        assert q("#playhead").is_hidden()
+        assert all(q(selector).is_disabled() for selector in ("#clearLoop", "#replay", "#export"))
+        assert q("#modes button").first.get_attribute("aria-pressed") == "true"
+        assert q("#folds").input_value() == "8"
+        page.wait_for_function("""document.querySelector('#screen').getContext('2d')
+            .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3 && v>0)""")
+        screen.click()
+    q("#reset").click()
+    print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
+
+
+def check_audio_collapse(page):
+    q = page.locator
+    audio, toggle = q("#audioTrack"), q("#audioToggle")
+    q("#audioSetA").click()
+    page.wait_for_timeout(450)
+    q("#audioSetB").click()
+    marks = q("#audioLoopStatus").inner_text()
+    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
+    for width in (1440, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        toggle.click()
+        assert toggle.get_attribute("aria-expanded") == "false"
+        assert q("#audioPlay").is_hidden() and q("#audioModes").is_hidden()
+        assert q("#audioBack").is_visible() and q("#screen").is_visible()
+        before = audio.evaluate("track=>track.currentTime")
+        page.wait_for_function("(t)=>document.querySelector('#audioTrack').currentTime!==t",
+                               arg=before)
+        assert "AUDIO PREVIEW" in q("#live").inner_text()
+        toggle.press("Enter")
+        assert toggle.get_attribute("aria-expanded") == "true"
+        assert q("#audioPlay").is_visible()
+        assert q("#audioModes [aria-pressed=true]").count() == 1
+    assert q("#audioLoopStatus").inner_text() == marks
+    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
+    print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
+
+def check_chumbii(page):
+    page.evaluate("""async () => {
+        const {createBellWake,createFrond} = await import('./chumbii-wake.js');
+        const wake = createBellWake();
+        const peaks = [0,0], times = [0,0];
+        for(let frame=0; frame<420; frame++) {
+            const radius = 1-.25*Math.min(1,frame/20);
+            wake.advance(radius,1/60);
+            for (const [j,depth] of [0,1.5].entries()) {
+                const speed=wake.at(depth);
+                if(speed>peaks[j]) {peaks[j]=speed; times[j]=frame;}
+            }
+        }
+        if (!(peaks[0]>peaks[1] && peaks[1]>.1 && times[1]>times[0] && wake.at(1.5)<.01))
+            throw Error('Bell contraction must travel, weaken downstream and settle');
+        const arms = Array.from({length:4},(_,i)=>createFrond(i));
+        const resting = Array.from({length:4},(_,i)=>createFrond(i));
+        for (let i=0;i<150;i++)
+            for (let j=0;j<4;j++) {
+                arms[j].advance({at:()=>1.5},1/60);
+                resting[j].advance({at:()=>0},1/60);
+            }
+        if (arms.some((arm,j)=>arm.stretch>resting[j].stretch-.19) ||
+            Math.max(...arms.map(a=>a.bend))-Math.min(...arms.map(a=>a.bend))<.75)
+            throw Error('The jet must shorten each frond while their ends bend independently');
+        const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
+        const colors = new Set();
+        for (let t=0; t<6; t+=1/60) {
+            const burst=rainbowBurst(t);
+            if (burst && burst.power>.5) colors.add(burst.color);
+        }
+        if (colors.size!==7 || rainbowBurst(6)!==null)
+            throw Error('The rainbow must finish after seven distinct bursts');
+        const luminance = ([r,g,b]) => .2126*r + .7152*g + .0722*b;
+        let previous;
+        for (let angle = 0; angle <= 360; angle++) {
+            const pigment = {};
+            for (const [key, original] of Object.entries(pigments)) {
+                const rgb = rotatePigment(original, angle, key);
+                if (!rgb.every(v => Number.isFinite(v) && v >= 0 && v <= 1))
+                    throw Error('Invalid ' + key + ' at ' + angle);
+                if (angle % 360 === 0 && rgb.some((v,i) => v !== original[i]))
+                    throw Error('Original ' + key + ' lost at endpoint');
+                pigment[key] = rgb;
+            }
+            const {crown, rim, fold, underside} = pigment;
+            if (luminance(crown)-luminance(rim) < .10 ||
+                luminance(rim)-luminance(fold) < .10 ||
+                luminance(crown)-luminance(underside) < .27)
+                throw Error('Flattened tissue palette at ' + angle);
+            if (previous && underside.every((v,i) => v === previous[i]))
+                throw Error('Stationary underside at ' + angle);
+            previous = underside;
+        }
+    }""")
+    for width in (1280, 390):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.locator("#visitChumbii").click()
+        glass = page.locator("#petGlass")
+        box = glass.bounding_box()
+        assert 0 <= box["x"] < box["x"] + box["width"] <= width
+        def snapshot():
+            return page.locator("#petLens").screenshot()
+        slider = page.get_by_role("slider", name="Palette")
+        slider.focus()
+        slider.press("Home")
+        water = glass.evaluate("c => getComputedStyle(c).backgroundColor")
+        slider.fill("180")
+        assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
+        slider.press("Home")
+        slider.press("ArrowRight")
+        assert slider.input_value() == "1"
+        slider.press("End")
+        assert slider.get_attribute("aria-valuetext") == "Original Aurelia palette"
+        slider.press("Home")
+        before = snapshot()
+        x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * .5
+        page.mouse.click(x, y)
+        page.mouse.down()
+        page.wait_for_timeout(420)
+        page.mouse.move(x + box["width"] * .47, y, steps=10)
+        page.mouse.up()
+        page.wait_for_timeout(180)
+        assert snapshot() != before
+        assert abs(box["width"]-box["height"]) < 1
+        assert glass.evaluate("""c => c.width===c.height && c.width===Math.max(240,
+            Math.min(1536,Math.round(c.getBoundingClientRect().width*devicePixelRatio)))""")
+        if page.locator("#petVolume").is_visible():
+            page.wait_for_function("petVolume.width===petGlass.width && petVolume.height===petGlass.height")
+        assert glass.evaluate("""c=>{
+          const r=c.getBoundingClientRect(), hit=(x,y)=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)===c;
+          return hit(.5,.5) && !hit(.05,.05);
+        }""")
+        if page.locator("#petVolume").is_hidden():
+            assert glass.evaluate("c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i) => i%4===3 && v>32)")
+        page.get_by_role("button", name="Call Chumbii").click()
+        page.get_by_role("button", name="Return to Studio").click()
+        assert not glass.is_visible()
+    print("PASS Chumbii tank, gesture sequence, animation and return at two widths", flush=True)
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -153,12 +315,25 @@ def smoke(url):
         assert data[:5] == b"WOOK\x08" and data[8] == 18
         assert bytes([20,128]) in data[36:]
         q("#stop").click()
+        presets = q("#palettePresets button")
+        assert presets.count() == 6
+        page.get_by_role("button", name="Use Lagoon for new strokes").click()
+        assert q("#materialColour").input_value() == "custom"
+        assert q("#palettePresets [aria-pressed=true]").inner_text() == "Lagoon"
+        colours = q("#paletteSwatches input")
+        assert [c.input_value() for c in colours.all()] == ["#005772", "#35c7ad", "#a2eed1"]
+        colours.first.fill("#112233")
+        assert q("#palettePresets [aria-pressed=true]").count() == 0
+        q("#materialColour").select_option("natural")
+        check_chumbii(page)
         check_mirrors(page)
+        check_clear_loop(page)
         assert q("#audioModes button").count() == 6
         for button in q("#audioModes button").all():
             button.click()
         q("#audioPlay").click()
         page.wait_for_function("document.querySelector('#audioTrack').currentTime > 0")
+        check_audio_collapse(page)
         q("#audioBack").click()
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")

@@ -19,3 +19,7 @@ These rules apply to every contributor and automated editor. Use one release own
 - [ ] Compare the merged GitHub dist tree with the tested Sites checkout byte for byte. Keep hosting metadata and credentials outside the public repository. Preserve the current Site audience.
 - [ ] Publish that exact build through Sites. Confirm the deployment reached success, the saved source commit matches, and the live URL serves the expected build. Open the deployed simulator with authorized access, capture a loop, replay it, exercise touch and export it. Record the GitHub SHA, Site version, live URL and checks in the release handoff.
 - [ ] On failure stop promotion, record the failing check and fix it on a branch. For a live regression restore the last verified Site version and reconcile main through a revert pull request. Record any checks blocked by access. Track physical pendant tests separately.
+
+## Chumbii edits
+
+Before every Chumbii edit, use the `chumbii-real-jelly-reference` skill. Find and inspect real jellyfish video for the current change. For multi-pass refinement, use a distinct real recording for each pass, note its timestamp and compare the edited simulator with the observed movement. Use `chumbii-clipping-audit` for bell or appendage collision and all-angle checks.

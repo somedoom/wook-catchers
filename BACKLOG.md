@@ -39,3 +39,7 @@ The device has two buttons. Playback automatically uses the gestures for the dom
 ## Earlier simulator work
 
 Implemented in the browser — loop capture and export, playback blends, Ripple tap and hold responses, Kaleidoscope, adaptive gestures for each recorded mode, material placement inside moving irises and the Touchback guide. Physical pendant playback needs verification against firmware and hardware.
+
+## Chumbii
+
+The Interaction modes shelf opens a dedicated pet tank. One moon jelly swims autonomously. Tap to call, hold to draw him closer, drag to stir the tentacles and flick to impart momentum. The tank uses its own clock and canvas, outside the recorded mode bank. Physical pendant behavior is unverified.

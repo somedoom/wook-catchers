@@ -20,3 +20,10 @@ The pendant preview has a 240 × 240 pixel canvas. A material retains its own st
 | Loop mixer | Keep crossfade and fading echoes. Vortex wipe uses a feathered angular mask with a radial phase offset. Clip overlaps wrap around the loop boundary. | [FFmpeg xfade transitions](https://github.com/FFmpeg/FFmpeg/blob/master/libavfilter/vf_xfade.c) · [Studio timeline and export](dist/loops.js) |
 
 The water adaptation and the bundled filter carry their upstream licence notices. The remaining external references informed the design. Browser capture and export are testable here. Device playback depends on the firmware decoder described in [the loop format](STRANGELIGHT-LOOPS.md).
+
+## Chumbii
+
+- [Aurelia live](https://holtsetio.com/lab/aurelia/) and [source at the integrated revision](https://github.com/holtsetio/aurelia/tree/724aba263459d1b11a49b72bfc7ce8baac840ca8). Studio reuses the MIT-licensed mesh, shaders and GPU spring solver. The bell, thin tentacles and folded oral arms have different shapes and follow-through. Chumbii adds a round boundary, a depth-dependent camera projection and touch-driven swimming.
+- [Medusae](https://milcktoast.com/medusae/) is a second visual reference for a soft hood and touch forces. Its [repository](https://github.com/milcktoast/particulate-medusae) separates the point repulsor and interpolated physics rendering.
+- [Carino's moon jelly](https://github.com/MiguelCarino/Jellyfish) is a reference for subsurface depth, the four internal horseshoes and a margin that opens after the crown. Its code is AGPL-licensed. Chumbii's GPU asset comes from Aurelia.
+- [Wavefield](https://github.com/niko-dellic/wavefield) suggests a future touch experiment: two successive taps could leave intersecting ripples in the water behind the animal. Keep their contrast low enough to see the tentacle tips.

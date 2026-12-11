@@ -224,3 +224,18 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 #jellyRate{accent-color:#8be5f5;width:100%}
 #jellyTap:active{background:#514664}
 @media(max-width:470px){#jellyTap,#jellyRate{grid-column:1/-1}}
+
+#petTank{width:min(30rem,94vw);padding:1.15rem;box-sizing:border-box}
+#petGlass{display:block;width:min(100%,56vh);height:auto;aspect-ratio:1;margin:1rem auto;border-radius:50%;background:#010409;box-shadow:0 0 0 1px #506071,0 0 0 5px #151920;touch-action:none}
+#petHelp{line-height:1.45}
+#visitChumbii{margin-top:.35rem}
+#petTank{width:min(39rem,96vw);padding:clamp(1rem,3vw,1.75rem);border:1px solid #344852;background:linear-gradient(145deg,#14222b,#0d151e 65%,#17232c);color:#dfebed;border-radius:1.35rem}
+#petTank .detail-header{margin:0 0 1rem}
+#petName{font-family:Georgia,serif;font-weight:400;letter-spacing:-.025em;font-size:2.2rem}
+#petGlass{width:min(100%,60vh);background:radial-gradient(ellipse at 32% 16%,#193644 0%,#0c202f 30%,#04111e 62%,#020912 92%);box-shadow:0 0 0 1px #506977,0 0 0 5px #0b1721,inset 0 0 2rem #0008}
+#petHelp{color:#b6cdd4;max-width:52ch;font-size:.96rem;margin:1.35rem 0 .8rem}
+#petCall{border:1px solid #49616c;background:#1c303b;color:#dfedef;padding:.5rem .85rem;border-radius:1rem;font:inherit}
+
+#petLens{position:relative;width:min(100%,60vh);margin:1rem auto}
+#petGlass{width:100%;margin:0}
+#petVolume{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none}

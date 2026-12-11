@@ -76,11 +76,18 @@
   <audio id="audioTrack" preload="metadata" loop src="assets/afterlight.m4a"></audio>
 </div>
 </section>
-<section class="panel modes"><div class="panel-title"><span class="section-icon lilac"><i data-icon="spark"></i></span><h2>Interaction modes</h2><span class="count" id="modeCount"></span></div><button class="free-mode" id="freeMode" aria-pressed="true">Free play <span>Unfolded</span></button><div id="modeBanks" class="banks" role="group" aria-label="Mode banks"></div><div id="modes" class="mode-list"></div><div class="pager"><button id="modePrev" aria-label="Previous modes"><i data-icon="left"></i></button><span id="modePage"></span><button id="modeNext" aria-label="Next modes"><i data-icon="right"></i></button></div></section>
+<section class="panel modes"><div class="panel-title"><span class="section-icon lilac"><i data-icon="spark"></i></span><h2>Interaction modes</h2><span class="count" id="modeCount"></span></div><button class="free-mode" id="freeMode" aria-pressed="true">Free play <span>Unfolded</span></button><button id="visitChumbii" class="free-mode">Chumbii <span>Pet jellyfish</span></button><div id="modeBanks" class="banks" role="group" aria-label="Mode banks"></div><div id="modes" class="mode-list"></div><div class="pager"><button id="modePrev" aria-label="Previous modes"><i data-icon="left"></i></button><span id="modePage"></span><button id="modeNext" aria-label="Next modes"><i data-icon="right"></i></button></div></section>
 </div>
 
 </main>
 <dialog id="dialog"><div class="dialog-top"><span class="brandmark">✳</span><button id="close" class="icon" aria-label="Close dialog"><i data-icon="close"></i></button></div><div id="dialogBody"></div></dialog>
+<dialog id="petTank" aria-labelledby="petName">
+  <div class="detail-header"><h2 id="petName">Chumbii</h2><form method="dialog"><button class="icon" aria-label="Return to Studio">×</button></form></div>
+  <div id="petLens"><canvas id="petGlass" width="600" height="600" tabindex="0" aria-label="Chumbii’s round tank" aria-describedby="petHelp"></canvas><canvas id="petVolume" aria-hidden="true" hidden></canvas></div>
+  <p id="petHelp">Tap the water to call him. Hold to bring him up to the glass. Stroke the water to comb his tentacles, or flick and release to send him gliding.</p>
+  <button id="petCall">Call Chumbii</button>
+</dialog>
+<script type="module" src="chumbii.js"></script>
 <dialog id="detailDialog" aria-labelledby="detailTitle">
   <div class="detail-header"><h2 id="detailTitle">Compare detail</h2><form method="dialog"><button class="icon" aria-label="Close comparison">×</button></form></div>
   <div class="detail-tools"><div role="group" aria-label="Comparison material"><button data-material="4" aria-pressed="true">Glitter</button><button data-material="3" aria-pressed="false">Liquid chrome</button></div><button id="detailPause" aria-pressed="false">Pause motion</button></div>

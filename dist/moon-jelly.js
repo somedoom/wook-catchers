@@ -77,6 +77,13 @@ export function trail(b,dt,time,flow,current,flakes){
       n.y+=.932*(y-n.py)+dt*(.068*vy+dt*(s*flutter+c*pull));
       n.px=x;n.py=y;
     }
+    // Light bend resistance next to the bell, tapering to free tips.
+    if(b.bend)for(let j=1;j<parts;j++){
+      const prev=nodes[j-1],n=nodes[j],next=nodes[j+1];
+      const stiffness=b.bend*(1-j/parts);
+      n.x+=stiffness*((prev.x+next.x)*.5-n.x);
+      n.y+=stiffness*((prev.y+next.y)*.5-n.y);
+    }
     for(let pass=0;pass<3;pass++)for(let j=1;j<=parts;j++){
       const a=nodes[j-1],n=nodes[j],dx=n.x-a.x,dy=n.y-a.y;
       const d=hypot(dx,dy)||.001,k=(1-step/d)*(j===1?1:.5);

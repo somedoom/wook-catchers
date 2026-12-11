@@ -138,6 +138,31 @@ def check_audio_collapse(page):
     assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
     print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
 
+def check_chumbii(page):
+    for width in (1280, 390):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.locator("#visitChumbii").click()
+        glass = page.locator("#petGlass")
+        box = glass.bounding_box()
+        assert 0 <= box["x"] < box["x"] + box["width"] <= width
+        def snapshot():
+            return page.locator("#petLens").screenshot()
+        before = snapshot()
+        x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * .5
+        page.mouse.click(x, y)
+        page.mouse.down()
+        page.wait_for_timeout(420)
+        page.mouse.move(x + box["width"] * .47, y, steps=10)
+        page.mouse.up()
+        page.wait_for_timeout(180)
+        assert snapshot() != before
+        assert glass.evaluate("c => c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i) => i%4===3 && v>32)")
+        page.get_by_role("button", name="Call Chumbii").click()
+        page.get_by_role("button", name="Return to Studio").click()
+        assert not glass.is_visible()
+    print("PASS Chumbii tank, gesture sequence, animation and return at two widths", flush=True)
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -214,6 +239,7 @@ def smoke(url):
         assert data[:5] == b"WOOK\x08" and data[8] == 18
         assert bytes([20,128]) in data[36:]
         q("#stop").click()
+        check_chumbii(page)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6

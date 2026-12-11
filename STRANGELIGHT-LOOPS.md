@@ -122,3 +122,7 @@ Menu and power controls take priority. Cancellation ends contact, a mode change 
 4. Keep the CST816S input and gesture recognizer running every update. Render recorded commands on their own clock, blend the clips, then apply the live response to the blended image. Ripple uses a local displacement, Color Flow offsets hue, and Kaleidoscope samples the image in mirrored polar sectors with live rotation and radial scale. When live effects settle, composite the recorded image directly. Reuse the LCD buffers and keep file reads and allocation outside the render loop.
 
 On the pendant, check continuous playback through the wrap while tapping, holding, center dragging and sweeping the rim. Measure against 30 displayed fps and under 50 ms touch-to-visible response during the busiest supported loop. Verify storage and heap headroom against the actual firmware partition table and build. The Strangelight 1.1 source and a connected pendant were unavailable when writing this handoff.
+
+### Chumbii
+
+Open **Interaction modes → Chumbii** to visit the single-jellyfish tank. Tap a spot to call him, hold to bring him closer to the glass, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.

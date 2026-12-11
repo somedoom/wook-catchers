@@ -1,6 +1,6 @@
 import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {createBellWake,createFrond} from './chumbii-wake.js';
+import {createBellWake,createFrond,filamentCount,filamentLength,oralArmLengths} from './chumbii-wake.js';
 import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
@@ -60,10 +60,24 @@ const restRadius = pet.r;
 const central = pet.arms.filter(arm=>Math.abs(arm.side)<.39);
 const fourth = {...central[1], phase:central[1].phase+Math.PI/2,
   nodes:central[1].nodes.map(node=>({...node}))};
-pet.arms.push(fourth);
-[...central,fourth].forEach((arm,i)=>{arm.mouthAzimuth=i*Math.PI/2; arm.frond=createFrond(i);});
-for (const [i,arm] of pet.arms.entries()) {
-  arm.restStep=arm.step*(Math.abs(arm.side)<.39?1:i%3===0?.70:.32);
+pet.arms=[...central,fourth];
+pet.arms.forEach((arm,i)=>{
+  arm.mouthAzimuth=i*Math.PI/2;
+  arm.frond=createFrond(i);
+  arm.restStep=restRadius*oralArmLengths[i]/(arm.nodes.length-1);
+});
+for(let i=0;i<filamentCount;i++) {
+  const rimAzimuth=i*2*Math.PI/filamentCount;
+  const length=filamentLength(i)*restRadius;
+  const segments=Math.ceil(length/(restRadius*.3));
+  const step=length/segments;
+  const nodes=Array.from({length:segments+1},(_,j)=>{
+    const u=restRadius*Math.cos(rimAzimuth), v=step*j;
+    const x=pet.x+Math.cos(pet.angle)*u-Math.sin(pet.angle)*v;
+    const y=pet.y+Math.sin(pet.angle)*u+Math.cos(pet.angle)*v;
+    return {x,y,px:x,py:y};
+  });
+  pet.arms.push({rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
 }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let depth = .55, target = null, contact = null, glow = 0, ring = null;
@@ -188,11 +202,10 @@ function step() {
   for (const arm of pet.arms) {
     if (!arm.frond) continue;
     arm.frond.advance(pet.wake,dt);
-    arm.step*=arm.frond.stretch;
   }
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
-    const centerArm=Math.abs(arm.side)<.39;
+    const centerArm=arm.frond!==undefined;
     for (let j=1;j<arm.nodes.length;j++) {
       const node=arm.nodes[j];
       if(centerArm){

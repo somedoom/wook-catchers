@@ -31,10 +31,10 @@ export function frontRimDepth(pet) {
 
 function veil(ctx, pet, arm, index, light) {
   const nodes = arm.nodes;
-  const ribbon = Math.abs(arm.side) < .39;
+  const ribbon = arm.frond!==undefined;
   const strips = ribbon ? 5 : 1;
   const last = nodes.length - 1;
-  const steps = last * 5;
+  const steps = last * (ribbon ? 5 : 2);
   const downX=-sin(pet.angle), downY=cos(pet.angle);
   const depthOf=(x,y)=>(x-pet.x)*downX+(y-pet.y)*downY;
   const rootDepth=depthOf(nodes[0].x,nodes[0].y);
@@ -56,14 +56,17 @@ function veil(ctx, pet, arm, index, light) {
     const tip = clamp((f-.64)/.36);
     const twist = index + pet.roll + f*7.8 - .65*pet.age + .32*f*sin(f*9-pet.age*.94+index) + tip*tip*(3.4+2.6*(arm.frond?.bend ?? 0));
     const ruffle = sin(58*f + index - pet.age*1.5);
-    const width = pet.r * (ribbon ? .25 : .019) * (ribbon ? 1-.67*tip : 1-.93*f) * (.86 + .14*ruffle);
+    const width = pet.r * (ribbon ? .19 : .019) * (ribbon ? 1-.67*tip : 1-.93*f) * (.86 + .14*ruffle);
     for(let k=0;k<=strips;k++){
       const across = 2*k/strips-1;
       const offset = width * (across*(.47+.5*cos(twist)) + .4*sin(twist+across*2.8) + .32*ruffle*across*across);
       const px=x+nx*offset, py=y+ny*offset;
       const minDepth=rootDepth+(pet.rimDepth-rootDepth)*smooth(0,.23,f);
       const clearance = ribbon ? minDepth : rootDepth+(pet.rimDepth-rootDepth)*smooth(0,.10,f);
-      edges[k].push(outsideSkirt(px,py,clearance));
+      const acrossBell=Math.abs((px-pet.x)*downY-(py-pet.y)*downX);
+      const outside=max(0,acrossBell-pet.span*1.06);
+      const drop=3*outside*outside/(outside+.32*pet.r);
+      edges[k].push(outsideSkirt(px,py,clearance-drop));
     }
   }
   for(let k=0;k<strips;k++){
@@ -96,12 +99,14 @@ function veil(ctx, pet, arm, index, light) {
         const f=j/length, h=hem[start+j], next=hem[start+j+1];
         const dx=next[0]-h[0], dy=next[1]-h[1], len=Math.hypot(dx,dy)||1;
         const gap=(depthOf(...h)-pet.rimDepth)/pet.r;
-        const pressure=clamp(pet.wake.at(gap)*.65);
+        const along=smooth(.24,.88,(start+j)/steps);
+        const held=arm.frond.fold+(arm.frond.tipFold-arm.frond.fold)*along;
+        const pressure=.82*held+.18*clamp(pet.wake.at(gap)*.65);
         const wave=sin(f*16+index+lobe);
         const swell=sin(Math.PI*f)**.8*smooth(0,.3,gap);
         const direction=cos(index+pet.roll+.9*lobe+.5*wave);
         const width=pet.r*(.18+.08*cos(index+lobe))*swell;
-        const span=width*(1-.60*pressure);
+        const span=width*(1-.75*pressure);
         const sweep=width*.62*pressure;
         lip.push(outsideSkirt(h[0]+(-dy*direction*span+dx*.30*wave*width)/len+downX*sweep,
           h[1]+(dx*direction*span+dy*.30*wave*width)/len+downY*sweep,pet.rimDepth));

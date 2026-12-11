@@ -163,6 +163,17 @@ def check_chumbii(page):
         if (arms.some((arm,j)=>arm.stretch>resting[j].stretch-.19) ||
             Math.max(...arms.map(a=>a.bend))-Math.min(...arms.map(a=>a.bend))<.75)
             throw Error('The jet must shorten each frond while their ends bend independently');
+        // Once the jet stops, a fold near the mouth opens before its free lip.
+        const release=arms.map(()=>({mouth:null,tip:null}));
+        for (let frame=0;frame<120;frame++) arms.forEach((arm,j)=>{
+            arm.advance({at:()=>0},1/60);
+            if (arm.fold<.5) release[j].mouth ??= frame;
+            if (arm.tipFold<.5) release[j].tip ??= frame;
+        });
+        const lips=release.map(r=>r.tip);
+        if (release.some(r=>r.mouth===null || r.tip===null || r.tip<=r.mouth)
+            || Math.max(...lips)-Math.min(...lips)<12)
+            throw Error('Free lips must release later and at different times across the four fronds');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {

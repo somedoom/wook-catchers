@@ -63,9 +63,11 @@ export function trail(b,dt,time,flow,current,flakes){
   const c=cos(b.angle),s=sin(b.angle);
   for(const arm of b.arms){
     const {nodes,step,side,phase}=arm;
+    const parts=nodes.length-1;
     const oral = arm.mouthAzimuth;
-    const u = oral===undefined ? side*b.span*.86 : .19*b.r*cos(oral+b.roll);
-    const v = oral===undefined ? b.lip+b.pitch*b.span*.54*(1-side*side)
+    const rim=arm.rimAzimuth===undefined ? null : arm.rimAzimuth+b.roll;
+    const u = rim!==null ? b.span*cos(rim) : oral===undefined ? side*b.span*.86 : .19*b.r*cos(oral+b.roll);
+    const v = rim!==null ? b.lip+b.pitch*b.span*sin(rim) : oral===undefined ? b.lip+b.pitch*b.span*.54*(1-side*side)
       : b.lip-.39*b.r+.11*b.r*sin(oral+b.roll);
     nodes[0].x=b.x+c*u-s*v;nodes[0].y=b.y+s*u+c*v;
     for(let j=1;j<=parts;j++){
@@ -89,7 +91,9 @@ export function trail(b,dt,time,flow,current,flakes){
     }
     for(let pass=0;pass<3;pass++)for(let j=1;j<=parts;j++){
       const a=nodes[j-1],n=nodes[j],dx=n.x-a.x,dy=n.y-a.y;
-      const d=hypot(dx,dy)||.001,k=(1-step/d)*(j===1?1:.5);
+      const f=j/parts, response=arm.frond;
+      const fold=response ? response.fold+(response.tipFold-response.fold)*f : 0;
+      const d=hypot(dx,dy)||.001,k=(1-step*(1-.22*fold)/d)*(j===1?1:.5);
       n.x-=k*dx;n.y-=k*dy;
       if(j>1){a.x+=k*dx;a.y+=k*dy;}
     }

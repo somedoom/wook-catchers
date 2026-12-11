@@ -5,9 +5,10 @@ import {
     varying,
     vec3,
     transformNormalToView,
-    mix, smoothstep, Loop, instancedArray, instanceIndex, uint, cos, sin, float, mrt, vec4
+    If, mix, smoothstep, Loop, instancedArray, instanceIndex, uint, cos, sin, float, mrt, vec4
 } from "three/tsl";
 
+import {filamentCount,filamentLength} from '../../dist/chumbii-wake.js';
 import {conf} from "./conf";
 import {Medusa} from "./medusa";
 import {MedusaOralArms} from "./medusaOralArms";
@@ -59,7 +60,8 @@ export class MedusaTentacles {
                 const free = smoothstep(1,4,step);
                 const side = offset.sub(down.mul(axial)).mul(free);
                 const neck = reach.add(.045).mul(step.clamp(0,1));
-                const floor = neck.add(step.sub(1).max(0).min(5).mul(.09));
+                const drop = MedusaOralArms.outsideDrop(attachment.add(side).sub(center),down);
+                const floor = neck.add(step.sub(1).max(0).min(3).mul(.06)).sub(drop.mul(free));
                 return attachment.add(side).add(down.mul(mix(floor,axial.max(floor),free)));
             }
             const a=guide(vertexIds.x,segment.sub(1)), b=guide(vertexIds.y,segment);
@@ -76,7 +78,8 @@ export class MedusaTentacles {
             const along=segment.add(u);
             // Travel down the sewn end until safely past the hem. A cubic
             // between safe nodes can overshoot, so also check the tube wall.
-            const minDepth=depth.add(reach.add(.035).mul(along.clamp(0,1)));
+            const minDepth=depth.add(reach.add(.035).mul(along.clamp(0,1)))
+                .sub(MedusaOralArms.outsideDrop(position.sub(center),down).mul(smoothstep(1,4,along)));
             position.addAssign(down.mul(minDepth.sub(position.sub(center).dot(down)).max(0)));
             vNormal.assign(transformNormalToView(normal));
             return position;
@@ -106,8 +109,7 @@ export class MedusaTentacles {
         /* ##################################
         tentacles
         #################################### */
-        const tentacleNum = 20;
-        const tentacleLength = 20;
+        const tentacleNum = filamentCount;
         const tentacles = [];
         for (let x = 0; x < tentacleNum; x++) {
             const tentacle = [];
@@ -122,10 +124,20 @@ export class MedusaTentacles {
             const { zenith, azimuth } = pivot;
             const offset = pivot.offset.clone();
             tentacle.push(pivot);
-            const segmentLength = 0.24 + Math.random()*0.06;
+            const length = filamentLength(x);
+            const spans = Math.round(length/.26);
+            const tentacleLength = spans+3;
+            const segmentLength = length/spans;
             for (let y = 3; y < tentacleLength; y++) {
                 const vertex = physics.addVertex(new THREE.Vector3(), false);
+                // The rim carries the sewn end around a turn. Distal
+                // nodes retain the water's frame until tension reaches them.
+                const f = (y-2)/spans;
+                vertex.turnCoupling = .045+.955*Math.exp(-4.8*f);
                 offset.y -= segmentLength;
+                const drift = .13*segmentLength*Math.sin(f*5.2+x*1.7);
+                offset.x += drift*Math.cos(azimuth);
+                offset.z -= drift*Math.sin(azimuth);
                 bridge.registerVertex(medusaId, vertex, zenith, azimuth, false, offset.clone(), 0, false);
                 physics.addSpring(tentacle[y-1], vertex, springStrength, 1);
                 if (y > 1) {
@@ -158,6 +170,26 @@ export class MedusaTentacles {
             MedusaTentacles.exitDepth.element(instanceIndex).assign(depth.add(.028));
         })().compute(tentacleNum);
 
+        // Move the spring nodes as well as the rendered tube at contact, so
+        // tension can pull the next span around the skirt on the next step.
+        const freeIds = tentacles.flatMap(chain=>chain.slice(4).map(v=>v.id));
+        const freeNodes = instancedArray(new Uint32Array(freeIds),'uint');
+        this.settleFilaments = Fn(()=>{
+            const id = freeNodes.element(instanceIndex);
+            const center = Medusa.uniforms.matrix.mul(vec4(0,0,0,1)).xyz;
+            const down = Medusa.uniforms.matrix.mul(vec4(0,-1,0,0)).xyz;
+            const pos = physics.positionData.element(id).xyz.toVar();
+            const offset = pos.sub(center);
+            const floor = MedusaOralArms.rimDepth.element(0).add(.055)
+                .sub(MedusaOralArms.outsideDrop(offset,down));
+            const push = floor.sub(offset.dot(down)).max(0);
+            If(push.greaterThan(0),()=>{
+                physics.positionData.element(id).assign(vec4(pos.add(down.mul(push)),1));
+                const velocity = physics.forceData.element(id).xyz.toVar();
+                physics.forceData.element(id).assign(velocity.sub(down.mul(velocity.dot(down).min(0))));
+            });
+        })().compute(freeIds.length);
+
         const tentaclePositionArray = [];
         const tentacleVertexIdArray = [];
         const tentacleWidthArray = [];
@@ -180,12 +212,12 @@ export class MedusaTentacles {
             const tentacleVerticeRows = [];
             const col = Math.floor(i*bellMarginWidth/tentacleNum);
             const rimQuad = bellMarginRows.slice(-2).flatMap(row=>[row[col].id,row[col+1].id]);
-            const spans = tentacleLength-3, samples = spans*4;
+            const spans = tentacles[i].length-3, samples = spans*3;
             for (let j=0;j<=samples;j++) {
                 const t=j/4, step=Math.min(spans-1,Math.floor(t));
                 const ids=[-1,0,1,2].map(k=>tentacles[i][2+Math.min(spans,Math.max(0,step+k))].id);
                 const row=[];
-                const width=tentacleRadius*(1-.83*Math.pow(j/samples,.72))*Math.min(1,.35+t);
+                const width=tentacleRadius*(1-.73*Math.pow(j/samples,.9))*Math.min(1,.35+t);
                 for (let x=0;x<tentacleRadialSegments;x++) {
                     const angle=x*Math.PI*2/tentacleRadialSegments;
                     row.push(addTentacleVertex(ids,angle,width));

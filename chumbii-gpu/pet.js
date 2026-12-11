@@ -120,6 +120,7 @@ export async function createTank(canvas, pose) {
     await physics.update(dt,state.age);
     await jelly.arms.updateFlow(renderer,physics.time-startTime);
     await renderer.computeAsync(jelly.tentacles.measureExits);
+    await renderer.computeAsync(jelly.tentacles.settleFilaments);
     await post.renderAsync();
   }
   // Test the visible bell in its current pitch and roll.

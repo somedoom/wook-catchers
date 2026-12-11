@@ -82,6 +82,7 @@ export class VerletPhysics {
             }
         });
         this.positionData = instancedArray(positionArray, "vec4");
+        const turnCoupling = instancedArray(Float32Array.from(this.vertices,v=>v.turnCoupling ?? 1),'float');
         this.forceData = instancedArray(this.vertexCount, "vec3");
         this.influencerPtrData = instancedArray(influencerPtrArray, "uvec2");
         this.influencerData = instancedArray(influencerArray, "int");
@@ -159,7 +160,7 @@ export class VerletPhysics {
                 const cross = q.xyz.cross(relative).mul(2);
                 const rotated = cross.mul(q.w).add(q.xyz.cross(cross));
                 const carry = smoothstep(.55,4.1,relative.length()).mul(-.45).add(.90);
-                this.positionData.element(instanceIndex).addAssign(vec4(force.add(rotated.mul(carry)),0));
+                this.positionData.element(instanceIndex).addAssign(vec4(force.add(rotated.mul(carry).mul(turnCoupling.element(instanceIndex))),0));
             });
         })().compute(this.vertexCount);
 

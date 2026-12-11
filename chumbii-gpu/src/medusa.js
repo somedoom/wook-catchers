@@ -50,8 +50,8 @@ export class Medusa {
         this.arms = new MedusaOralArms(this);
 
         this.bell.createGeometry();
-        this.tentacles.createGeometry();
         this.arms.createGeometry();
+        this.tentacles.createGeometry();
         //this.gut.createGeometry();
 
         this.object.add(this.bell.object);

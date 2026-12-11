@@ -54,4 +54,4 @@ The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
 
-A turning bell pulls 36 fine marginal tentacles of varied length. The longest tips stay in the previous current while the rim changes course. Each center frond gathers slack near the mouth and releases its loose edge later.
+A turning bell pulls 36 fine marginal tentacles of varied length. Each filament is drawn through its final spring segment. The longest tips stay in the previous current while the rim changes course. Eight finer threads attach in pairs along the four mouth fronds and trail beyond the folds. Each center frond gathers slack near the mouth and releases its loose edge later.

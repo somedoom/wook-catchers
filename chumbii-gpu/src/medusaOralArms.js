@@ -289,6 +289,9 @@ export class MedusaOralArms {
         create geometry
         #################################### */
 
+        // Two fine threads take their attachments from each ribbon. Their
+        // solver reads these positions without applying force to the sheet.
+        this.filamentSeams = arms.flatMap((arm,i)=>[arm[12+i][1],arm[19+i][3]]);
         const firstId = arms[0][0][0].id;
         const armCount = armsNum*armsLength*armsWidth;
         const rimIds = this.medusa.bell.margin.bellMarginRows.flatMap(row=>row.slice(0,-1).map(v=>v.id));

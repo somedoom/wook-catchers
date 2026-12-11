@@ -20,7 +20,7 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. **Export** downloads `wook_loop.bin`.
 3. In **Audio visualizers**, play the sample or choose a local track. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
-Open **Visit Chumbii** in Interaction modes to see the jelly at the resolution of the browser lens. Lead him to one side and change direction to see the long tentacles follow the turn. The center fronds bunch on a squeeze and unfold one by one. The pendant simulation and touch coordinates use a 240 × 240 grid.
+Open **Visit Chumbii** in Interaction modes to see the jelly at the resolution of the browser lens. Lead him to one side and change direction to see the long tentacles follow the turn. The center fronds bunch on a squeeze and unfold one by one. Look between the folds for eight fine threads. Their roots follow the folds while the ends drift in the current. The pendant simulation and touch coordinates use a 240 × 240 grid.
 
 ## Where to pick up
 

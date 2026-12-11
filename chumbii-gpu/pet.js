@@ -117,6 +117,7 @@ export async function createTank(canvas, pose) {
     jelly.updatePointerInteraction(ray.ray);
     jelly.charge=Math.max(jelly.charge,state.glow*.7);
     const startTime=physics.time;
+    await renderer.computeAsync(jelly.tentacles.followSeams);
     await physics.update(dt,state.age);
     await jelly.arms.updateFlow(renderer,physics.time-startTime);
     await renderer.computeAsync(jelly.tentacles.measureExits);

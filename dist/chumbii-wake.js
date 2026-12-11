@@ -61,7 +61,9 @@ export function createFrond(index) {
 // Interleave long fishing tentacles with shorter threads around the rim.
 // Length is expressed in the same body-space units as the GPU bell.
 export const filamentCount=36;
+export const centralFilamentCount=8;
 export function filamentLength(i) {
+  if (i>=filamentCount) return 5.85+1.35*Math.sin((i-filamentCount)*2.18+.45);
   return [8.1,4.1,6.7][i%3]+.8*Math.sin(i*2.39+.4)+.38*Math.sin(i*.91);
 }
 

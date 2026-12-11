@@ -1,6 +1,6 @@
 import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {createBellWake,createFrond,filamentCount,filamentLength,oralArmLengths} from './chumbii-wake.js';
+import {createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,oralArmLengths} from './chumbii-wake.js';
 import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
@@ -66,18 +66,21 @@ pet.arms.forEach((arm,i)=>{
   arm.frond=createFrond(i);
   arm.restStep=restRadius*oralArmLengths[i]/(arm.nodes.length-1);
 });
-for(let i=0;i<filamentCount;i++) {
+for(let i=0;i<filamentCount+centralFilamentCount;i++) {
+  const innerIndex=i-filamentCount;
+  const parent=innerIndex<0 ? null : pet.arms[Math.floor(innerIndex/2)];
+  const seam=parent?.nodes[Math.round((innerIndex%2===0 ? .32 : .5)*(parent.nodes.length-1))];
   const rimAzimuth=i*2*Math.PI/filamentCount;
   const length=filamentLength(i)*restRadius;
   const segments=Math.ceil(length/(restRadius*.3));
   const step=length/segments;
   const nodes=Array.from({length:segments+1},(_,j)=>{
     const u=restRadius*Math.cos(rimAzimuth), v=step*j;
-    const x=pet.x+Math.cos(pet.angle)*u-Math.sin(pet.angle)*v;
-    const y=pet.y+Math.sin(pet.angle)*u+Math.cos(pet.angle)*v;
+    const x=(seam?.x ?? pet.x+Math.cos(pet.angle)*u)-Math.sin(pet.angle)*v;
+    const y=(seam?.y ?? pet.y+Math.sin(pet.angle)*u)+Math.cos(pet.angle)*v;
     return {x,y,px:x,py:y};
   });
-  pet.arms.push({rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
+  pet.arms.push({seam,rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
 }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let depth = .55, target = null, contact = null, glow = 0, ring = null;

@@ -174,6 +174,16 @@ def check_chumbii(page):
         if (release.some(r=>r.mouth===null || r.tip===null || r.tip<=r.mouth)
             || Math.max(...lips)-Math.min(...lips)<12)
             throw Error('Free lips must release later and at different times across the four fronds');
+        const {trail} = await import('./moon-jelly.js');
+        const seam = {x:5, y:9};
+        const nodes = Array.from({length:24}, (_,i)=>({x:5, y:9+i, px:5, py:9+i}));
+        const strand = {nodes,seam,step:1,rimAzimuth:0};
+        const animal = {arms:[strand], x:0, y:0, r:1, angle:0, roll:0, span:1, pitch:0, lip:0};
+        seam.x += 4;
+        trail(animal,1/60,0,null,null,[]);
+        if (nodes[0].x!==seam.x || nodes[0].y!==seam.y ||
+            Math.abs(nodes.at(-1).x-5)>.1 || !nodes.every(n=>Number.isFinite(n.x+n.y)))
+            throw Error('A middle filament must follow its moving seam while the tip trails behind');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {

@@ -69,11 +69,20 @@ export function trail(b,dt,time,flow,current,flakes){
     const u = rim!==null ? b.span*cos(rim) : oral===undefined ? side*b.span*.86 : .19*b.r*cos(oral+b.roll);
     const v = rim!==null ? b.lip+b.pitch*b.span*sin(rim) : oral===undefined ? b.lip+b.pitch*b.span*.54*(1-side*side)
       : b.lip-.39*b.r+.11*b.r*sin(oral+b.roll);
-    nodes[0].x=b.x+c*u-s*v;nodes[0].y=b.y+s*u+c*v;
+    nodes[0].x=arm.seam?.x ?? b.x+c*u-s*v;nodes[0].y=arm.seam?.y ?? b.y+s*u+c*v;
     for(let j=1;j<=parts;j++){
       const n=nodes[j],f=j/parts,x=n.x,y=n.y;
       const local=flow?.sample(x,y),wake=current?.sample(x,y);
       const vx=(local?.x||0)*.63+(wake?.x||0)*.37,vy=(local?.y||0)*.63+(wake?.y||0)*.37;
+      if (rim!==null) {
+        const currentX=vx+b.r*.46*sin(y*.035+x*.015-time*.65);
+        const currentY=vy+b.r*.30*cos(x*.033-y*.019+time*.53);
+        const drag=1-Math.exp(-dt*1.85);
+        n.x+=(x-n.px)*(1-drag)+currentX*dt*drag;
+        n.y+=(y-n.py)*(1-drag)+currentY*dt*drag;
+        n.px=x;n.py=y;
+        continue;
+      }
       const wave=sin(3.65*time+phase-6*f)+.63*sin(2.4*time+b.phase-4*f);
       const behind=(y-b.y)*c-(x-b.x)*s;
       const pull=((1.5-f)*63+max(0,f*arm.step*parts*.65-behind)*4)*b.size;

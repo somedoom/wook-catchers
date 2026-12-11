@@ -3,7 +3,7 @@ import {createAudioFeatures} from './audio-features.js?v=5';
 import {audioModes,createAudioVisuals} from './audio-visuals.js?v=3';
 import {makeModeFlow} from './mode-flow.js';
 import {makeWater} from './water.js';
-import {setupMaterialColour,secondsPerStop} from './material-colour.js';
+import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1';
 import {makeIrisView,irisGeometry,irisInput,isParticleEye} from './iris.js';
 import {makeIrisParticles} from './iris-particles.js';
 import {makeEyeMotion,isEye} from './eye-motion.js';
@@ -348,6 +348,16 @@ function syncAudioPreview(){
  }
 }
 
+const smallDesk=matchMedia('(max-width: 720px)');
+const audioPanel=document.querySelector('.audio-preview');
+function positionAudioControls(){
+ const simulator=$('audio-preview');
+ const besideScreen=simulator.classList.contains('expanded') || (smallDesk.matches && audioMode);
+ const host=besideScreen ? simulator : $('audioDock');
+ if(audioPanel.parentElement!==host)host.append(audioPanel);
+}
+smallDesk.addEventListener('change',positionAudioControls);
+
 function openAudioPreview(value){
  if(audioUnavailable()||value===audioMode)return;
  const entering=audioMode===null;
@@ -355,6 +365,7 @@ function openAudioPreview(value){
  clearContact();
  audioTurn=null;
  audioMode=value;
+ positionAudioControls();
  audioVisuals.reset();
  controls();
  drawAudioPreview(performance.now(),.033);
@@ -370,6 +381,7 @@ function closeAudioPreview(){
  audioTrack.pause();
  clearContact();
  audioMode=audioTurn=null;
+ positionAudioControls();
  audioError='';
  audioVisuals.reset();
  controls();
@@ -556,8 +568,9 @@ function materialShelf(){
  const host=$('materials');host.replaceChildren();$('materialNote').textContent=materialNotes[mat];
  const start=matPage*pageSize;
  shelfIds.slice(start,start+pageSize).forEach(i=>{
-  const [label,file,tint]=materials[i],b=document.createElement('button');b.className='material';b.style.setProperty('--tint',tint);b.draggable=true;b.title=materialNotes[i];
-  b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',mat===i);b.innerHTML='<img alt="" draggable="false" src="assets/'+file+'.webp"><span>'+label+'</span>';
+  const [label,,tint]=materials[i],b=document.createElement('button');b.className='material';b.style.setProperty('--tint',tint);b.draggable=true;b.title=materialNotes[i];
+  b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',mat===i);b.style.setProperty('--tool',shelfIds.indexOf(i));
+  b.innerHTML='<i class="tool-pixel" aria-hidden="true"></i><span>'+label+'</span>';
   b.onclick=()=>chooseMaterial(i);b.ondragstart=e=>{e.dataTransfer.setData('application/x-wook-material',String(i));e.dataTransfer.effectAllowed='copy';};host.append(b);
  });$('matPage').textContent=(matPage+1)+' / '+materialPages;
 }
@@ -1072,7 +1085,7 @@ function tick(now){
 }
 $('view').onclick=()=>{const front=$('device').classList.toggle('front');$('shell').src='assets/'+(front?'front':'face')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
 $('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
-function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
+function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sim.expanded'))expand();});
 function modal(title,html){$('dialogBody').innerHTML='<h2>'+title+'</h2>'+html;$('dialog').showModal();}

@@ -315,6 +315,16 @@ def smoke(url):
         assert data[:5] == b"WOOK\x08" and data[8] == 18
         assert bytes([20,128]) in data[36:]
         q("#stop").click()
+        presets = q("#palettePresets button")
+        assert presets.count() == 6
+        page.get_by_role("button", name="Use Lagoon for new strokes").click()
+        assert q("#materialColour").input_value() == "custom"
+        assert q("#palettePresets [aria-pressed=true]").inner_text() == "Lagoon"
+        colours = q("#paletteSwatches input")
+        assert [c.input_value() for c in colours.all()] == ["#005772", "#35c7ad", "#a2eed1"]
+        colours.first.fill("#112233")
+        assert q("#palettePresets [aria-pressed=true]").count() == 0
+        q("#materialColour").select_option("natural")
         check_chumbii(page)
         check_mirrors(page)
         check_clear_loop(page)

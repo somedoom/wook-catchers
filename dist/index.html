@@ -1,11 +1,14 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#19171e"><title>Wook Studio · Visual playground</title><link rel="stylesheet" href="studio.css?v=7"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%237a67f8'/%3E%3Cpath d='M20 4 Q21 18 36 20 Q21 22 20 36 Q18 22 4 20 Q18 18 20 4' fill='white'/%3E%3C/svg%3E"></head>
-<body>
-<header><div class="head-inner"><a class="brand" href="#studio"><span class="brandmark">✳</span> Wook Studio</a><nav aria-label="Main navigation"><a href="#studio" class="nav-active"><i data-icon="studio"></i>Studio</a><a href="#mixer"><i data-icon="loops"></i>Loop mixer</a></nav><div class="header-tools"><button class="guide" id="compareDetail">Compare detail</button><button class="info" id="deviceInfo"><i data-icon="chip"></i>Device info</button><button class="guide" id="guide"><i data-icon="help"></i>Quick guide</button></div></div></header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=7"><link rel="stylesheet" href="paint-desk.css"><link rel="icon" href="assets/paint-desk/palette.png"></head>
+<body class="paint-desk">
+<header class="desk-header">
+ <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
+ <div class="menu-bar"><nav aria-label="Paint desk"><a href="#audio-preview">Canvas</a><a href="#materialShelf">Materials</a><a href="#effectShelf">Effects</a><a href="#paintPalette">Palette</a><a href="#audioTitle">Audio</a></nav><div class="menu-info"><button id="compareDetail">Compare detail</button><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
+</header>
 <main id="studio">
 <section id="mixer" aria-labelledby="mixerTitle">
   <div class="deck-head">
-    <h1 id="mixerTitle">Loop mixer</h1>
+    <h1 id="mixerTitle"><i data-icon="loops"></i>Loop mixer</h1>
     <div class="deck-clock"><span id="timer">00:00<span>.0</span></span><small id="recStatus" role="status">Ready to record</small></div>
     <div class="deck-transport">
       <button class="play" id="play"><i data-icon="play"></i>Play &amp; capture</button>
@@ -30,13 +33,20 @@
   </div>
 </section>
 <div class="workspace">
-<section class="panel materials"><div class="panel-title"><span class="section-icon peach"><i data-icon="blocks"></i></span><h2>Materials</h2><span class="count" id="materialCount"></span><div class="pager"><button id="matPrev" aria-label="Previous materials"><i data-icon="left"></i></button><span id="matPage"></span><button id="matNext" aria-label="Next materials"><i data-icon="right"></i></button></div></div><p class="hint">Drag to the screen or tap to select.</p><div id="materials" class="material-grid"></div><p id="materialNote" aria-live="polite"></p><div id="jellyTempo" hidden>
+<section class="panel materials" id="materialShelf"><div class="panel-title"><span class="section-icon peach"><i data-icon="blocks"></i></span><h2>Materials</h2><span class="count" id="materialCount"></span><div class="pager"><button id="matPrev" aria-label="Previous materials"><i data-icon="left"></i></button><span id="matPage"></span><button id="matNext" aria-label="Next materials"><i data-icon="right"></i></button></div></div><div id="materials" class="material-grid"></div><p id="materialNote" aria-live="polite"></p><div id="jellyTempo" hidden>
  <label for="jellyBpm"><i id="jellyLamp"></i> Glow BPM</label>
  <input id="jellyBpm" type="number" value="96" min="40" max="220" step="1">
  <input id="jellyRate" aria-label="Glow tempo" type="range" min="40" max="220" value="96">
  <button id="jellyTap" type="button">Tap tempo</button>
 </div><div class="mat-colour"><label for="materialColour">Material colour</label><select id="materialColour"><option value="natural">Natural</option><option value="rainbow">Rainbow</option><option value="custom">Custom palette</option></select><span id="paletteSample" aria-hidden="true" hidden></span><div id="customPalette" hidden><div id="paletteSwatches"></div><button type="button" id="addColour">+ Add colour</button></div></div><label class="adjust brush-adjust">Material size <output for="matSize" id="matSizeValue">100%</output><input type="range" id="matSize" min="25" max="250" step="5" value="100"></label><label class="adjust brush-adjust">Stabilization <output for="stability" id="stabilityValue">35%</output><input type="range" id="stability" min="35" max="100" value="35"></label></section>
-<section class="panel sim" id="audio-preview" aria-label="Device simulator"><div class="sim-top"><span class="live" id="live"><b></b>LIVE SIMULATOR</span><button class="icon" id="expand" aria-label="Expand simulator"><i data-icon="expand"></i></button></div><div class="stage" id="stage"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div class="device" id="device"><img src="assets/face.webp" id="shell" alt="Assembled round48 shell"><canvas id="screen" width="240" height="240" tabindex="0" aria-label="Round display. Paint with a pointer, or use arrow keys and Enter to stamp."></canvas></div></div><div class="stage-foot"><span><i data-icon="chip"></i>ESP32-S3</span><span>240 × 240 px</span></div><div class="sim-controls"><button id="view" title="Switch between angled and front views"><i data-icon="cube"></i><span>Angled view</span></button><label id="foldLabel" class="folds">Folds <select id="folds" aria-label="Kaleidoscope symmetry folds"></select></label><label id="mirrorLabel" class="folds" hidden>Mirrors <select id="mirrorGrid" aria-label="Mirror tile grid"></select></label><span id="gesture" hidden></span><button id="reset"><i data-icon="reset"></i>Reset</button></div>
+<section class="panel sim" id="audio-preview" aria-label="Device simulator"><div class="sim-top"><h2>Pendant canvas</h2><span class="live" id="live"><b></b>LIVE SIMULATOR</span><button class="icon" id="expand" aria-label="Expand simulator"><i data-icon="expand"></i></button></div><div class="stage" id="stage"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div class="device" id="device"><img src="assets/face.webp" id="shell" alt="Assembled round48 shell"><canvas id="screen" width="240" height="240" tabindex="0" aria-label="Round display. Paint with a pointer, or use arrow keys and Enter to stamp."></canvas></div></div><div class="stage-foot"><span><i data-icon="chip"></i>ESP32-S3</span><span>240 × 240 px</span></div><div class="sim-controls"><button id="view" title="Switch between angled and front views"><i data-icon="cube"></i><span>Angled view</span></button><label id="foldLabel" class="folds">Folds <select id="folds" aria-label="Kaleidoscope symmetry folds"></select></label><label id="mirrorLabel" class="folds" hidden>Mirrors <select id="mirrorGrid" aria-label="Mirror tile grid"></select></label><span id="gesture" hidden></span><button id="reset"><i data-icon="reset"></i>Reset</button></div>
+<section class="paint-palette" id="paintPalette" aria-labelledby="paletteHeading"><h2 id="paletteHeading">Palette</h2><div id="palettePresets" role="group" aria-label="Material palette presets"></div></section>
+
+</section>
+<section class="panel modes" id="effectShelf"><div class="panel-title"><span class="section-icon lilac"><i data-icon="spark"></i></span><h2>Effects</h2><span class="count" id="modeCount"></span></div><button class="free-mode" id="freeMode" aria-pressed="true">Free play <span>Unfolded</span></button><div id="modeBanks" class="banks" role="group" aria-label="Mode banks"></div><div id="modes" class="mode-list"></div><div class="pager"><button id="modePrev" aria-label="Previous modes"><i data-icon="left"></i></button><span id="modePage"></span><button id="modeNext" aria-label="Next modes"><i data-icon="right"></i></button></div></section>
+</div>
+
+<div id="audioDock">
 <div class="audio-preview" aria-labelledby="audioTitle">
   <div class="audio-preview-heading">
     <div><h2 id="audioTitle">Audio visualizers</h2><p id="audioTrackName">Afterlight · 120 BPM sample loop</p></div>
@@ -73,12 +83,9 @@
       <input id="audioFile" type="file" accept="audio/*,.aac,.aif,.aiff,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,.webm" aria-label="Choose an audio track" hidden>
     </div>
   </div>
+</div>
+</div>
   <audio id="audioTrack" preload="metadata" loop src="assets/afterlight.m4a"></audio>
-</div>
-</section>
-<section class="panel modes"><div class="panel-title"><span class="section-icon lilac"><i data-icon="spark"></i></span><h2>Interaction modes</h2><span class="count" id="modeCount"></span></div><button class="free-mode" id="freeMode" aria-pressed="true">Free play <span>Unfolded</span></button><button id="visitChumbii" class="free-mode">Chumbii <span>Pet jellyfish</span></button><div id="modeBanks" class="banks" role="group" aria-label="Mode banks"></div><div id="modes" class="mode-list"></div><div class="pager"><button id="modePrev" aria-label="Previous modes"><i data-icon="left"></i></button><span id="modePage"></span><button id="modeNext" aria-label="Next modes"><i data-icon="right"></i></button></div></section>
-</div>
-
 </main>
 <dialog id="dialog"><div class="dialog-top"><span class="brandmark">✳</span><button id="close" class="icon" aria-label="Close dialog"><i data-icon="close"></i></button></div><div id="dialogBody"></div></dialog>
 <dialog id="petTank" aria-labelledby="petName">
@@ -97,4 +104,4 @@
   <p id="detailNote"></p>
   <p>Tap or drag on either preview. Both show the same sharp touch ripples. This previews the visual trade-off. Actual speed depends on the pendant.</p>
 </dialog>
-<script type="module" src="studio.js?v=7"></script></body></html>
+<script type="module" src="studio.js?v=paint1"></script></body></html>

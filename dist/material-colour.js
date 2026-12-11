@@ -49,6 +49,9 @@ export function setupMaterialColour(){
     const space=perceptual?' in oklch shorter hue':'';
     sample.style.background='linear-gradient(90deg'+space+','+[...colours,colours[0]].join(',')+')';
     palette=null;path=0;
+    for(const [i,button] of Array.from(tray.children).entries()){
+      button.setAttribute('aria-pressed',select.value==='custom' && String(custom)===String(presets[i][1]));
+    }
     sample.hidden=select.value==='natural';editor.hidden=select.value!=='custom';
   }
   function makePalette(){
@@ -72,10 +75,31 @@ export function setupMaterialColour(){
     return {colours:colours.map(rgb),ramp:values,get elapsed(){return (clock-coloursAtStart)/secondsPerStop;}};
   }
   add.onclick=()=>{if(custom.length<8){custom.push(rainbow[(custom.length*3)%rainbow.length]);swatchList(custom.length-1);preview();}};
-  paletteLibrary(editor,custom,colours=>{
+  function usePalette(colours){
     custom.splice(0,custom.length,...colours);
     select.value='custom';swatchList();preview();
-  });
+  }
+  paletteLibrary(editor,custom,usePalette);
+  const presets=[
+    ['Candy',['#ff5586','#ffa08d','#ffda68']],
+    ['Lagoon',['#005772','#35c7ad','#a2eed1']],
+    ['Ultraviolet',['#4e36a9','#a778e6','#ff86ce']],
+    ['Citrus',['#538744','#b5e244','#ffe680']],
+    ['Flare',['#ad2350','#ff713a','#ffce56']],
+    ['Cosmos',['#384189','#6e8fdc','#e6c8f7']]
+  ];
+  const tray=document.getElementById('palettePresets');
+  for(const [name,colours] of presets){
+    const button=document.createElement('button');
+    button.type='button';
+    button.title='Use '+name+' for new strokes';
+    button.setAttribute('aria-label',button.title);
+    const strip=document.createElement('i');
+    strip.style.background='linear-gradient(90deg,'+colours.map((c,i)=>c+' '+i*100/3+'% '+(i+1)*100/3+'%').join(',')+')';
+    button.append(strip,name);
+    button.onclick=()=>usePalette(colours);
+    tray.append(button);
+  }
   select.onchange=preview;
   swatchList();preview();
   return {

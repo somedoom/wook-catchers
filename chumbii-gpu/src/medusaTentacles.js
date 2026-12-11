@@ -5,11 +5,12 @@ import {
     varying,
     vec3,
     transformNormalToView,
-    cos, sin, float, mrt, vec4
+    mix, smoothstep, Loop, instancedArray, instanceIndex, uint, cos, sin, float, mrt, vec4
 } from "three/tsl";
 
 import {conf} from "./conf";
 import {Medusa} from "./medusa";
+import {MedusaOralArms} from "./medusaOralArms";
 import {Background} from "./background";
 
 
@@ -35,17 +36,48 @@ export class MedusaTentacles {
             const vertexIds = attribute('vertexIds');
             const angle = attribute('angle');
             const width = attribute('width');
-            const p0 = physics.positionData.element(vertexIds.x).xyz.toVar();
-            const p1 = physics.positionData.element(vertexIds.y).xyz.toVar();
-            const tangent = p1.sub(p0);
-            const bitangent = tangent.cross(vec3(1,0,0)).normalize();
-            const bitangent2 = tangent.cross(bitangent).normalize();
-
-            const normal = sin(angle).mul(bitangent).toVar();
-            normal.addAssign(cos(angle).mul(bitangent2));
-            normal.assign(normal.normalize());
-
-            const position = p0.add(p1).mul(0.5).add(normal.mul(width));
+            const rootIds = attribute('rimQuad');
+            const point = id => physics.positionData.element(id).xyz;
+            const upper = point(rootIds.x).add(point(rootIds.y)).mul(.5);
+            const lower = point(rootIds.z).add(point(rootIds.w)).mul(.5);
+            // The last skirt quad has a rolled hem .025 thick in its
+            // own tangent direction. Sew the filament to its outer edge.
+            const hemTangent = lower.sub(upper).normalize();
+            const root = upper.add(lower).mul(.5).add(hemTangent.mul(.028));
+            const center = Medusa.uniforms.matrix.mul(vec4(0,0,0,1)).xyz;
+            const down = Medusa.uniforms.matrix.mul(vec4(0,-1,0,0)).xyz;
+            const rawDepth = root.sub(center).dot(down);
+            const depth = MedusaTentacles.exitDepth.element(attribute('strand')).max(rawDepth);
+            const attachment = root.add(down.mul(depth.sub(rawDepth)));
+            const reach = MedusaOralArms.rimDepth.element(0).sub(depth).max(0);
+            const segment = attribute('segment');
+            const u = attribute('interpolation');
+            function guide(id, step) {
+                const raw = point(id);
+                const offset = raw.sub(attachment);
+                const axial = offset.dot(down);
+                const free = smoothstep(1,4,step);
+                const side = offset.sub(down.mul(axial)).mul(free);
+                const neck = reach.add(.045).mul(step.clamp(0,1));
+                const floor = neck.add(step.sub(1).max(0).min(5).mul(.09));
+                return attachment.add(side).add(down.mul(mix(floor,axial.max(floor),free)));
+            }
+            const a=guide(vertexIds.x,segment.sub(1)), b=guide(vertexIds.y,segment);
+            const c=guide(vertexIds.z,segment.add(1)), d=guide(vertexIds.w,segment.add(2));
+            const chord=c.sub(b);
+            const m0=c.sub(a).mul(.5), m1=d.sub(b).mul(.5);
+            const qa=chord.mul(3).sub(m0.mul(2)).sub(m1);
+            const qb=m0.add(m1).sub(chord.mul(2));
+            const centerline=b.add(m0.add(qa.add(qb.mul(u)).mul(u)).mul(u));
+            const tangent=m0.add(qa.mul(2).add(qb.mul(u).mul(3)).mul(u)).normalize();
+            const across=tangent.cross(vec3(.17,.96,.21)).normalize();
+            const normal=across.mul(sin(angle)).add(tangent.cross(across).mul(cos(angle)));
+            const position=centerline.add(normal.mul(width)).toVar();
+            const along=segment.add(u);
+            // Travel down the sewn end until safely past the hem. A cubic
+            // between safe nodes can overshoot, so also check the tube wall.
+            const minDepth=depth.add(reach.add(.035).mul(along.clamp(0,1)));
+            position.addAssign(down.mul(minDepth.sub(position.sub(center).dot(down)).max(0)));
             vNormal.assign(transformNormalToView(normal));
             return position;
         })();
@@ -87,7 +119,8 @@ export class MedusaTentacles {
             tentacle.push(prePivot);
 
             const pivot = bellMarginRows[bellMarginRows.length - 1][Math.floor(x * (bellMarginWidth / tentacleNum))];
-            const { offset, zenith, azimuth } = pivot;
+            const { zenith, azimuth } = pivot;
+            const offset = pivot.offset.clone();
             tentacle.push(pivot);
             const segmentLength = 0.24 + Math.random()*0.06;
             for (let y = 3; y < tentacleLength; y++) {
@@ -103,25 +136,41 @@ export class MedusaTentacles {
             tentacles.push(tentacle);
         }
         this.tentacles = tentacles;
+        // A turned scallop can tuck behind its neighbours. Use the lowest
+        // nearby skirt patch as the exit for that strand before it can bend.
+        const sectors = [];
+        for (let i=0;i<tentacleNum;i++) {
+            const col = Math.floor(i*bellMarginWidth/tentacleNum);
+            for (const row of bellMarginRows)
+                for (let dx=-2;dx<=2;dx++) sectors.push(row[(col+dx+bellMarginWidth)%bellMarginWidth].id);
+        }
+        const perSector = sectors.length/tentacleNum;
+        const samples = instancedArray(new Uint32Array(sectors),'uint');
+        MedusaTentacles.exitDepth = instancedArray(tentacleNum,'float');
+        this.measureExits = Fn(()=>{
+            const center = Medusa.uniforms.matrix.mul(vec4(0,0,0,1)).xyz;
+            const down = Medusa.uniforms.matrix.mul(vec4(0,-1,0,0)).xyz;
+            const depth = float(-2).toVar();
+            Loop(perSector,({i})=>{
+                const id = samples.element(instanceIndex.mul(uint(perSector)).add(uint(i)));
+                depth.assign(depth.max(physics.positionData.element(id).xyz.sub(center).dot(down)));
+            });
+            MedusaTentacles.exitDepth.element(instanceIndex).assign(depth.add(.028));
+        })().compute(tentacleNum);
 
         const tentaclePositionArray = [];
         const tentacleVertexIdArray = [];
         const tentacleWidthArray = [];
         const tentacleAngleArray = [];
+        const rimQuads = [], segments = [], strandIds = [], interpolations = [];
         const tentacleIndices = [];
         let tentacleVertexCount = 0;
-        const addTentacleVertex = (v0, v1, angle, width) => {
-            const ptr = tentacleVertexCount;
-
-            tentaclePositionArray[ptr * 3 + 0] = 0;
-            tentaclePositionArray[ptr * 3 + 1] = 0;
-            tentaclePositionArray[ptr * 3 + 2] = 0;
-            tentacleVertexIdArray[ptr * 2 + 0] = v0.id;
-            tentacleVertexIdArray[ptr * 2 + 1] = v1.id;
-            tentacleAngleArray[ptr] = angle;
-            tentacleWidthArray[ptr] = width;
-
-            tentacleVertexCount++;
+        const addTentacleVertex = (ids, angle, width) => {
+            const ptr=tentacleVertexCount++;
+            tentaclePositionArray.push(0,0,0);
+            tentacleVertexIdArray.push(...ids);
+            tentacleWidthArray.push(width);
+            tentacleAngleArray.push(angle);
             return ptr;
         };
 
@@ -129,21 +178,24 @@ export class MedusaTentacles {
         const tentacleRadius = 0.015;
         for (let i = 0; i < tentacleNum; i++) {
             const tentacleVerticeRows = [];
-            for (let y = 1; y < tentacleLength; y++) {
-                const row = [];
-                const v0 = tentacles[i][y-1];
-                const v1 = tentacles[i][y];
-                for (let x = 0; x < tentacleRadialSegments; x++) {
-                    const angle = (x / tentacleRadialSegments) * Math.PI * 2;
-                    const width = y === 1 ? 0 : Math.sqrt(1.0 - (y / (tentacleLength-1))) * tentacleRadius;
-                    const vertex = addTentacleVertex(v0,v1,angle,width);
-                    row.push(vertex);
+            const col = Math.floor(i*bellMarginWidth/tentacleNum);
+            const rimQuad = bellMarginRows.slice(-2).flatMap(row=>[row[col].id,row[col+1].id]);
+            const spans = tentacleLength-3, samples = spans*4;
+            for (let j=0;j<=samples;j++) {
+                const t=j/4, step=Math.min(spans-1,Math.floor(t));
+                const ids=[-1,0,1,2].map(k=>tentacles[i][2+Math.min(spans,Math.max(0,step+k))].id);
+                const row=[];
+                const width=tentacleRadius*(1-.83*Math.pow(j/samples,.72))*Math.min(1,.35+t);
+                for (let x=0;x<tentacleRadialSegments;x++) {
+                    const angle=x*Math.PI*2/tentacleRadialSegments;
+                    row.push(addTentacleVertex(ids,angle,width));
+                    strandIds.push(i); rimQuads.push(...rimQuad);
+                    segments.push(step); interpolations.push(t-step);
                 }
                 row.push(row[0]);
                 tentacleVerticeRows.push(row);
             }
-
-            for (let y = 1; y < tentacleLength - 1; y++) {
+            for (let y = 1; y < tentacleVerticeRows.length; y++) {
                 for (let x = 0; x < tentacleRadialSegments; x++) {
                     const v0 = tentacleVerticeRows[y - 1][x];
                     const v1 = tentacleVerticeRows[y - 1][x + 1];
@@ -156,7 +208,7 @@ export class MedusaTentacles {
         }
 
         const tentaclePositionBuffer =  new THREE.BufferAttribute(new Float32Array(tentaclePositionArray), 3, false);
-        const tentacleVertexIdBuffer =  new THREE.BufferAttribute(new Uint32Array(tentacleVertexIdArray), 2, false);
+        const tentacleVertexIdBuffer =  new THREE.BufferAttribute(new Uint32Array(tentacleVertexIdArray), 4, false);
         const tentacleWidthBuffer =  new THREE.BufferAttribute(new Float32Array(tentacleWidthArray), 1, false);
         const tentacleAngleBuffer =  new THREE.BufferAttribute(new Float32Array(tentacleAngleArray), 1, false);
         const tentacleGeometry = new THREE.BufferGeometry();
@@ -164,6 +216,10 @@ export class MedusaTentacles {
         tentacleGeometry.setAttribute('vertexIds', tentacleVertexIdBuffer);
         tentacleGeometry.setAttribute('width', tentacleWidthBuffer);
         tentacleGeometry.setAttribute('angle', tentacleAngleBuffer);
+        tentacleGeometry.setAttribute('rimQuad',new THREE.Uint32BufferAttribute(rimQuads,4));
+        tentacleGeometry.setAttribute('strand',new THREE.Uint32BufferAttribute(strandIds,1));
+        tentacleGeometry.setAttribute('interpolation',new THREE.Float32BufferAttribute(interpolations,1));
+        tentacleGeometry.setAttribute('segment',new THREE.Float32BufferAttribute(segments,1));
         tentacleGeometry.setIndex(tentacleIndices);
 
         this.object = new THREE.Mesh(tentacleGeometry, MedusaTentacles.material);

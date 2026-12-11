@@ -14,7 +14,7 @@ import {
     cos, sin, uv, smoothstep, float, positionLocal, mix, triNoise3D, time, mrt
 } from "three/tsl";
 
-import {createBellWake, wakeCells, wakeSpacing} from '../../dist/chumbii-wake.js';
+import {createBellWake, createFrond, wakeCells, wakeSpacing} from '../../dist/chumbii-wake.js';
 import {conf} from "./conf";
 import {Background} from "./background";
 import {Medusa} from "./medusa";
@@ -49,24 +49,22 @@ export class MedusaOralArms {
             const point = id => physics.positionData.element(id).xyz;
             const p0 = point(vertexIds.x), p1 = point(vertexIds.y);
             const p2 = point(vertexIds.z), p3 = point(vertexIds.w);
-            const top = p0.add(p1).mul(0.5);
-            const bottom = p2.add(p3).mul(0.5);
-            const left = p0.add(p2).mul(0.5);
-            const right = p1.add(p3).mul(0.5);
-            bitangent.assign(right.sub(left));
-            tangent.assign(bottom.sub(top));
-            const pos = top.add(bottom).mul(0.5).toVar();
+            const across = attribute('sheetCoordinates').x;
             const frill = attribute('frill');
-            const blend = attribute('rowBlend');
-            pos.addAssign(tangent.mul(blend));
-            const span = mix(p1.sub(p0),p3.sub(p2),blend.add(.5)).normalize();
-            const flow = tangent.toVar();
+            const along = attribute('sheetCoordinates').y;
             const neighbors = attribute('seamNeighbors');
-            If(neighbors.w.greaterThan(uint(0)), () => {
-                const t0 = point(neighbors.y).sub(point(neighbors.x));
-                const t1 = point(neighbors.w).sub(point(neighbors.z));
-                flow.assign(mix(t0,t1,blend.add(.5)));
-            });
+            const previous = mix(point(neighbors.x),point(neighbors.y),across);
+            const start = mix(p0,p1,across), end = mix(p2,p3,across);
+            const next = mix(point(neighbors.z),point(neighbors.w),across);
+            const chord = end.sub(start);
+            const m0 = end.sub(previous).mul(.5), m1 = next.sub(start).mul(.5);
+            const qa = chord.mul(3).sub(m0.mul(2)).sub(m1);
+            const qb = m0.add(m1).sub(chord.mul(2));
+            const pos = start.add(m0.add(qa.add(qb.mul(along)).mul(along)).mul(along)).toVar();
+            tangent.assign(m0.add(qa.mul(2).add(qb.mul(along).mul(3)).mul(along)));
+            bitangent.assign(mix(p1.sub(p0),p3.sub(p2),along));
+            const span = bitangent.normalize();
+            const flow = tangent;
             const sheetNormal = flow.cross(span).normalize();
             // Each short frill shares its seam with a moving spring quad.
             // Only the outer hem flutters; the recess moves with the sheet.
@@ -82,6 +80,11 @@ export class MedusaOralArms {
                 .add(flow.normalize().mul(frill.y))
                 .add(sheetNormal.mul(frill.z).mul(jet.mul(.28).add(1)))
                 .add(down.mul(hem).mul(jet).mul(.62)).mul(smoothstep(.02,.26,gap));
+            const tissueU = attribute('sheetCoordinates').z;
+            const margin = smoothstep(.26,.50,tissueU);
+            const ripple = sin(uv().y.mul(59).add(tissueU.mul(6))).mul(.032)
+                .add(sin(uv().y.mul(33).sub(tissueU.mul(7))).mul(.047));
+            pos.addAssign(sheetNormal.mul(margin).mul(ripple).mul(smoothstep(.02,.35,gap)));
             pos.addAssign(lipOffset);
             position.assign(pos);
 
@@ -89,10 +92,17 @@ export class MedusaOralArms {
             normal.addAssign(tangent.normalize().mul(side.y));
             normal.addAssign(bitangent.normalize().mul(side.x));
             position.addAssign(normal.mul(side.w));
-            If(neighbors.w.greaterThan(uint(0)), () => {
-                const depth = position.sub(center).dot(down);
-                position.addAssign(down.mul(rim.add(.04).sub(depth).max(0)));
-            });
+            // Apply the envelope to the finished surface, after thickness
+            // and pleats. The narrow, attached stalk stays inside the mouth.
+            const row = uv().y.div(.05);
+            const rawDepth = position.sub(center).dot(down);
+            const lateral = position.sub(center).sub(down.mul(rawDepth));
+            const neck = smoothstep(4,9,row);
+            const free = smoothstep(.03,.26,rawDepth.sub(rim));
+            const excess = lateral.length().sub(.32).max(0);
+            position.subAssign(lateral.mul(excess.div(lateral.length().max(.001))).mul(free.oneMinus()));
+            const minimum = mix(rawDepth,rim.add(.045),neck);
+            position.addAssign(down.mul(minimum.sub(rawDepth).max(0)));
 
             vNormal.assign(transformNormalToView(normal));
             return position;
@@ -164,6 +174,10 @@ export class MedusaOralArms {
         const {phase,transformationObject} = this.medusa;
         // Same muscle radius and phase delay used by getBellPosition.
         this.wake.advance(1.3+.3*Math.cos(phase-.8),dt);
+        for (const [i,frond] of this.fronds.entries()) {
+            frond.advance(this.wake,dt);
+            this.motion.array[i].set(frond.stretch,frond.bend);
+        }
         Medusa.uniforms.matrix.value.copy(transformationObject.matrix);
         this.drag.value = 1-Math.exp(-dt*6);
         await renderer.computeAsync(this.measureRim);
@@ -193,13 +207,16 @@ export class MedusaOralArms {
                 const armRow = [];
                 const f = y/(armsLength-1);
                 const fullness = Math.sin(Math.PI*Math.pow(f,.76));
-                const pleat = 27*f + .95*Math.sin(7*f+i) + i*1.9;
+                // Ruffles run along each ribbon as it grows. A longer edge
+                // folds more closely near the tip than at the mouth.
+                const pleat = (17+1.8*i)*f+(12-1.2*i)*f*f+1.2*Math.sin(6*f+i)+i*1.9;
                 for (let x = 0; x < armsWidth; x++) {
                     const hem = x/(armsWidth-1);
                     const frill = fullness*hem*hem;
                     const tip = Math.max(0,(f-.69)/.31);
                     const taper = 1-.84*tip*tip*(3-2*tip);
-                    const zenith = .035 + hem*(.27+.17*fullness)*taper;
+                    const collar = Math.min(1, y/10);
+                    const zenith = .11 + hem*(.06+.28*collar+.13*fullness)*taper;
                     // The lip is longer than its seam. Give it real pleats
                     // in the rest mesh so the springs can open and bunch them.
                     const offset = axis.clone().multiplyScalar(.29*frill*Math.sin(pleat));
@@ -253,6 +270,8 @@ export class MedusaOralArms {
         const rimIds = this.medusa.bell.margin.bellMarginRows.flatMap(row=>row.slice(0,-1).map(v=>v.id));
         const rimVertices = instancedArray(new Uint32Array(rimIds), 'uint');
         this.wake = createBellWake();
+        this.fronds = arms.map((_,i)=>createFrond(i));
+        this.motion = uniformArray(arms.map(()=>new THREE.Vector2(1,0)), 'vec2');
         MedusaOralArms.flowSpeed = uniformArray(this.wake.speed, 'float');
         MedusaOralArms.rimDepth = instancedArray(1, 'float');
         this.measureRim = Fn(() => {
@@ -277,7 +296,13 @@ export class MedusaOralArms {
                 const rim = MedusaOralArms.rimDepth.element(0);
                 const rootDepth = root.sub(center).dot(down);
                 const depth = pos.sub(center).dot(down);
-                const minimum = mix(rootDepth,rim.add(.10),smoothstep(0,9,float(row)));
+                const arm = instanceIndex.div(uint(armsWidth*armsLength));
+                const motion = this.motion.element(arm);
+                const f = float(row).div(armsLength-1);
+                // A flexible sheet can furl at the tip. Its proximal folds still
+                // have length and cannot all stack onto the rim plane.
+                const freeLength = f.sub(.24).max(0).mul(2.30).mul(motion.x);
+                const minimum = mix(rootDepth,rim.add(.12),smoothstep(0,8,float(row))).add(freeLength);
                 const penetration = minimum.sub(depth).max(0);
                 pos.addAssign(down.mul(penetration));
                 // Keep the upper stalk near its own attachment while it is
@@ -291,8 +316,25 @@ export class MedusaOralArms {
                 const weight = smoothstep(.68,1.6,radial.length()).oneMinus();
                 const velocity = physics.forceData.element(id).xyz.toVar();
                 // Verlet velocity is displacement per 1/360-second substep.
-                const waterVelocity = down.mul(.85).sub(radial.mul(1.6)).mul(speed).div(360);
-                velocity.addAssign(waterVelocity.sub(velocity).mul(weight).mul(this.drag).mul(speed.min(1)));
+                const azimuth = float(arm).mul(Math.PI/2);
+                const outward = Medusa.uniforms.matrix.mul(vec4(sin(azimuth),0,cos(azimuth),0)).xyz;
+                const tangent = outward.cross(down);
+                const tip = smoothstep(.46,1,f);
+                const span = sin(float(arm).mul(2.3)).mul(.30).add(3.55);
+                const relaxed = rootDepth.add(span.mul(f).mul(motion.x));
+                // Fold the free end across its own sheet and let it rise as
+                // slack collects. The current still carries the whole ribbon.
+                const turn = motion.y.mul(2.5).mul(tip);
+                const desiredDepth = relaxed.sub(tip.mul(turn.cos().oneMinus()).mul(.36)).max(minimum);
+                const column = float(instanceIndex.mod(uint(armsWidth))).div(armsWidth-1);
+                const spread = column.mul(.70).add(.12).mul(speed.mul(-.19).add(1)).add(tip.mul(.13));
+                const sweep = sin(f.mul(5.4).add(azimuth)).mul(f).mul(.23);
+                const desiredSide = outward.mul(spread)
+                    .add(tangent.mul(sweep.add(turn.sin().mul(tip).mul(.75))));
+                const restoring = down.mul(desiredDepth.sub(depth).mul(8))
+                    .add(desiredSide.sub(radial).mul(4.8));
+                const waterVelocity = down.mul(.55).sub(radial.sub(outward.mul(.22)).mul(1.2)).mul(speed).mul(weight);
+                velocity.addAssign(waterVelocity.add(restoring).div(360).sub(velocity).mul(this.drag));
                 If(penetration.greaterThan(0), () => {
                     velocity.subAssign(down.mul(velocity.dot(down).min(0)));
                 });
@@ -305,17 +347,17 @@ export class MedusaOralArms {
         const armsVertexIdArray = [];
         const armsSideArray = [];
         const frills = [];
-        const rowBlends = [];
+        const sheetCoordinates = [];
         const seamNeighbors = [];
         const armsUvArray = [];
         const armsIndices = [];
 
         let armsVertexCount = 0;
-        const addArmsVertex = (v0, v1, v2, v3, side, width, uvx, uvy, frill = [0,0,0,0], rowBlend = 0, neighbors = [0,0,0,0]) => {
+        const addArmsVertex = (v0, v1, v2, v3, side, width, uvx, uvy, frill = [0,0,0,0], rowBlend = 0, neighbors = [0,0,0,0], across=.5, tissueU=uvx) => {
             const ptr = armsVertexCount;
 
             frills.push(...frill);
-            rowBlends.push(rowBlend);
+            sheetCoordinates.push(across,rowBlend+.5,tissueU);
             seamNeighbors.push(...neighbors);
             armsPositionArray[ptr * 3 + 0] = 0;
             armsPositionArray[ptr * 3 + 1] = 0;
@@ -338,51 +380,27 @@ export class MedusaOralArms {
 
         const outerSide = new THREE.Vector3(0,0,1);
         const innerSide = new THREE.Vector3(0,0,-1);
-        const rightSide = new THREE.Vector3(1,0,0);
-        const leftSide = new THREE.Vector3(-1,0,0);
-
-        for (let i = 0; i < armsNum; i++) {
-            const arm = arms[i];
-            const armVertexRows = [];
-
-
-            for (let y = 1; y < armsLength; y++) {
-                const armVertexRow = [];
-                const backSideRow = [];
-                for (let x = 0; x < armsWidth - 1; x++) {
-                    const width = y === armsLength - 1 ? 0 : (0.02 + (1.0 - y/armsLength) * 0.02);
-                    const v0 = arm[y - 1][x];
-                    const v1 = arm[y - 1][x + 1];
-                    const v2 = arm[y][x];
-                    const v3 = arm[y][x + 1];
-                    if (x === 0) {
-                        const vertex = addArmsVertex(v0, v1, v2, v3, leftSide, width, 0, y * 0.05);
-                        armVertexRow.push(vertex);
-                    }
-                    {
-                        const vertex = addArmsVertex(v0, v1, v2, v3, outerSide, width, 0.1 + x * 0.1, y * 0.05);
-                        armVertexRow.push(vertex);
-                        const backVertex = addArmsVertex(v0, v1, v2, v3, innerSide, width, 0.1 + x * 0.1, y * 0.05);
-                        backSideRow.push(backVertex);
-                    }
-                    if (x === armsWidth - 2) {
-                        const vertex = addArmsVertex(v0, v1, v2, v3, rightSide, width, 0.2 + x * 0.1, y * 0.05);
-                        armVertexRow.push(vertex);
+        // Interpolate the spring lattice before shading. The continuous
+        // membrane and its scalloped flounces use the same moving seam.
+        for (const arm of arms) {
+            const rows = (armsLength-1)*3, cols = (armsWidth-1)*2;
+            for (const side of [outerSide,innerSide]) {
+                const first = armsVertexCount;
+                for (let j=0;j<=rows;j++) {
+                    const row=j/3, y=Math.min(armsLength-2,Math.floor(row));
+                    const prev=arm[Math.max(0,y-1)], next=arm[Math.min(armsLength-1,y+2)];
+                    for (let k=0;k<=cols;k++) {
+                        const col=k/2, x=Math.min(armsWidth-2,Math.floor(col));
+                        const width=.013*(1-.65*j/rows)*Math.sin(Math.PI*k/cols);
+                        addArmsVertex(arm[y][x],arm[y][x+1],arm[y+1][x],arm[y+1][x+1],
+                            side,width,.10+.40*k/cols,row*.05,[0,0,0,0],row-y-.5,
+                            [prev[x].id,prev[x+1].id,next[x].id,next[x+1].id],col-x);
                     }
                 }
-                armVertexRow.push(...backSideRow.reverse());
-                armVertexRow.push(armVertexRow[0]);
-                armVertexRows.push(armVertexRow);
-            }
-
-            for (let y = 1; y < armsLength - 1; y++) {
-                for (let x = 0; x < armVertexRows[y].length - 1; x++) {
-                    const v0 = armVertexRows[y - 1][x];
-                    const v1 = armVertexRows[y - 1][x + 1];
-                    const v2 = armVertexRows[y][x];
-                    const v3 = armVertexRows[y][x + 1];
-                    armsIndices.push(v2, v1, v0);
-                    armsIndices.push(v1, v2, v3);
+                for (let j=0;j<rows;j++) for (let k=0;k<cols;k++) {
+                    const a=first+j*(cols+1)+k, b=a+cols+1;
+                    if (side===outerSide) armsIndices.push(a,b,a+1,a+1,b,b+1);
+                    else armsIndices.push(a+1,b,a,b+1,b,a+1);
                 }
             }
         }
@@ -391,10 +409,10 @@ export class MedusaOralArms {
         // overlap in projection while their hems occupy different depths.
         for (const [i,arm] of arms.entries()) {
             for (let lobe=0; lobe<3+(i%2); lobe++) {
-                const start = 10 + lobe*3 + (i%2);
-                const rows = 6 + (i+2*lobe)%5;
+                const start = 8 + lobe*4 + (i%2);
+                const rows = Math.min(armsLength-4-start,8 + (i+2*lobe)%4);
                 const phase = i*1.71+lobe*2.43;
-                const reach = .22+.12*(1+Math.sin(phase+.4));
+                const reach = .18+.08*(1+Math.sin(phase+.4));
                 const segments = 36, strips = 6;
                 const first = armsVertexCount;
                 for (let j=0; j<=segments; j++) {
@@ -411,12 +429,12 @@ export class MedusaOralArms {
                         const radius = reach*fullness;
                         const breadth = radius*Math.sin(theta)*(1+.15*lip*Math.sin(2.4*scallop));
                         const cup = radius*(1-Math.cos(theta)) + .13*fullness*lip*Math.sin(scallop);
-                        const drop = -.13*fullness*u + .075*lip*Math.cos(scallop);
+                        const drop = .17*fullness*u + .055*lip*Math.cos(scallop);
                         const handed = (i+lobe)%2 ? -1 : 1;
                         addArmsVertex(arm[y][x], arm[y][x+1], arm[y+1][x], arm[y+1][x+1],
                             outerSide, .009, .10+.40*u, row*.05,
                             [breadth,drop,handed*cup,scallop-u], row-y-.5,
-                            [arm[y-2][x].id,arm[y+2][x].id,arm[y-1][x].id,arm[y+3][x].id]);
+                            [arm[y-1][x].id,arm[y-1][x+1].id,arm[y+2][x].id,arm[y+2][x+1].id],.5,.10+.40*(x+.5)/(armsWidth-1));
                     }
                 }
                 for (let j=0; j<segments; j++) {
@@ -433,7 +451,7 @@ export class MedusaOralArms {
         const armsSideBuffer =  new THREE.BufferAttribute(new Float32Array(armsSideArray), 4, false);
         const armsUvBuffer =  new THREE.BufferAttribute(new Float32Array(armsUvArray), 2, false);
         const armsGeometry = new THREE.BufferGeometry();
-        armsGeometry.setAttribute('rowBlend', new THREE.Float32BufferAttribute(rowBlends, 1));
+        armsGeometry.setAttribute('sheetCoordinates',new THREE.Float32BufferAttribute(sheetCoordinates,3));
         armsGeometry.setAttribute('seamNeighbors', new THREE.Uint32BufferAttribute(seamNeighbors, 4));
         armsGeometry.setAttribute('frill', new THREE.Float32BufferAttribute(frills, 4));
         armsGeometry.setAttribute('position', armsPositionBuffer);

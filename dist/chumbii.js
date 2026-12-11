@@ -1,6 +1,6 @@
 import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {createBellWake} from './chumbii-wake.js';
+import {createBellWake,createFrond} from './chumbii-wake.js';
 import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
@@ -9,8 +9,20 @@ const glass = document.querySelector('#petGlass');
 const ctx = glass.getContext('2d');
 const layer = document.createElement('canvas');
 const tissue = layer.getContext('2d');
-// Both renderers draw the pendant's native 240 × 240 image. CSS scales the preview.
-layer.width = layer.height = glass.width;
+// Keep gestures and simulation in pendant coordinates while sampling the
+// browser preview at the physical size of its lens.
+let previewPixels = 240, previewDensity = devicePixelRatio;
+layer.width = layer.height = 240;
+function resizePreview() {
+  const width = glass.getBoundingClientRect().width;
+  if (!width) return;
+  previewDensity = devicePixelRatio;
+  const pixels = Math.min(1536, Math.max(240, Math.round(width * devicePixelRatio)));
+  if (pixels === glass.width) return;
+  previewPixels = layer.width = layer.height = glass.width = glass.height = pixels;
+  for (const context of [ctx,tissue]) context.setTransform(pixels/240,0,0,pixels/240,0,0);
+}
+new ResizeObserver(resizePreview).observe(glass);
 const water = makeCurrent({open:true});
 
 const pet = {x: 120, y: 106, vx: 5, vy: -2, age: 0, phase: .8};
@@ -49,7 +61,7 @@ const central = pet.arms.filter(arm=>Math.abs(arm.side)<.39);
 const fourth = {...central[1], phase:central[1].phase+Math.PI/2,
   nodes:central[1].nodes.map(node=>({...node}))};
 pet.arms.push(fourth);
-[...central,fourth].forEach((arm,i)=>{arm.mouthAzimuth=i*Math.PI/2;});
+[...central,fourth].forEach((arm,i)=>{arm.mouthAzimuth=i*Math.PI/2; arm.frond=createFrond(i);});
 for (const [i,arm] of pet.arms.entries()) {
   arm.restStep=arm.step*(Math.abs(arm.side)<.39?1:i%3===0?.70:.32);
 }
@@ -173,6 +185,11 @@ function step() {
   pet.pitch = .32+.20*Math.sin(pet.age*.37);
   pet.rimDepth=frontRimDepth(pet);
   pet.wake.advance(rim.radius,dt);
+  for (const arm of pet.arms) {
+    if (!arm.frond) continue;
+    arm.frond.advance(pet.wake,dt);
+    arm.step*=arm.frond.stretch;
+  }
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
     const centerArm=Math.abs(arm.side)<.39;
@@ -207,7 +224,7 @@ let drawVolume, loadingVolume, drawing = false, lastVolume = 0;
 async function prepareVolume() {
   if (!navigator.gpu || !await navigator.gpu.requestAdapter()) return;
   const {createTank} = await import('./vendor/chumbii-gpu.js');
-  drawVolume = await createTank(volume, () => ({...pet, depth, glow, lean:poseOffset, finger:contact}));
+  drawVolume = await createTank(volume, () => ({...pet, previewPixels, depth, glow, lean:poseOffset, finger:contact}));
 }
 async function renderVolume(now) {
   drawing = true;
@@ -225,6 +242,7 @@ async function renderVolume(now) {
 }
 function paint(now) {
   if (!dialog.open) return;
+  if (devicePixelRatio!==previewDensity) resizePreview();
   remainder += Math.min(.08, (now - lastTime) / 1000) * (reduced.matches ? .5 : 1);
   lastTime = now;
   while (remainder >= dt) {step(); remainder -= dt;}
@@ -234,7 +252,7 @@ function paint(now) {
   tissue.clearRect(0,0,240,240);
   drawTissue(tissue, pet, depth, glow);
   ctx.globalAlpha = .66 + .30 * depth + .04 * glow;
-  ctx.drawImage(layer,0,0);
+  ctx.drawImage(layer,0,0,240,240);
   ctx.globalAlpha = 1;
   if (ring) {
     const elapsed = pet.age - ring.time;
@@ -326,6 +344,7 @@ glass.onlostpointercapture = glass.onpointercancel = glass.onpointerup = event =
 document.querySelector('#petCall').onclick = () => invite({x: 120, y: 120});
 document.querySelector('#visitChumbii').onclick = () => {
   dialog.showModal();
+  resizePreview();
   loadingVolume ??= prepareVolume().catch(error => console.warn('Chumbii is using the 2D tank.',error));
   lastTime = performance.now();
   paint(lastTime);

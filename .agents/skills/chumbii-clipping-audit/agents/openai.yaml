@@ -1,0 +1,3 @@
+interface:
+  display_name: "Chumbii clipping audit"
+  short_description: "Orbit Chumbii and check bell intersections"

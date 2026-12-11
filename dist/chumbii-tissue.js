@@ -54,7 +54,7 @@ function veil(ctx, pet, arm, index, light) {
     const length = Math.hypot(c.x-b.x,c.y-b.y) || 1;
     const nx = -(c.y-b.y)/length, ny = (c.x-b.x)/length;
     const tip = clamp((f-.64)/.36);
-    const twist = index + pet.roll + f*7.8 - .65*pet.age + .32*f*sin(f*9-pet.age*.94+index) + tip*tip*(3.4+1.7*sin(pet.age*.81+index));
+    const twist = index + pet.roll + f*7.8 - .65*pet.age + .32*f*sin(f*9-pet.age*.94+index) + tip*tip*(3.4+2.6*(arm.frond?.bend ?? 0));
     const ruffle = sin(58*f + index - pet.age*1.5);
     const width = pet.r * (ribbon ? .25 : .019) * (ribbon ? 1-.67*tip : 1-.93*f) * (.86 + .14*ruffle);
     for(let k=0;k<=strips;k++){
@@ -62,7 +62,8 @@ function veil(ctx, pet, arm, index, light) {
       const offset = width * (across*(.47+.5*cos(twist)) + .4*sin(twist+across*2.8) + .32*ruffle*across*across);
       const px=x+nx*offset, py=y+ny*offset;
       const minDepth=rootDepth+(pet.rimDepth-rootDepth)*smooth(0,.23,f);
-      edges[k].push(ribbon ? outsideSkirt(px,py,minDepth) : [px,py]);
+      const clearance = ribbon ? minDepth : rootDepth+(pet.rimDepth-rootDepth)*smooth(0,.10,f);
+      edges[k].push(outsideSkirt(px,py,clearance));
     }
   }
   for(let k=0;k<strips;k++){

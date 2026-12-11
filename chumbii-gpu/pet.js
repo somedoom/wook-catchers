@@ -16,7 +16,7 @@ export async function createTank(canvas, pose) {
   if(!renderer.backend.isWebGPUBackend) {renderer.dispose();throw Error('WebGPU unavailable');}
   const camera=new THREE.PerspectiveCamera(48,1,.05,35);
   const tangent=Math.tan(24*Math.PI/180);
-  renderer.setSize(240,240,false);
+  renderer.setSize(pose().previewPixels,pose().previewPixels,false);
   camera.position.z=10.8;
   camera.updateMatrixWorld();
   const scene=new THREE.Scene();
@@ -91,6 +91,7 @@ export async function createTank(canvas, pose) {
   let lastAngle;
   async function draw(dt){
     state=pose();
+    if (canvas.width!==state.previewPixels) renderer.setSize(state.previewPixels,state.previewPixels,false);
     if(lastAngle!==state.paletteAngle){
       lastAngle=state.paletteAngle;
       for(const [key,rgb] of Object.entries(pigments))
@@ -118,6 +119,7 @@ export async function createTank(canvas, pose) {
     const startTime=physics.time;
     await physics.update(dt,state.age);
     await jelly.arms.updateFlow(renderer,physics.time-startTime);
+    await renderer.computeAsync(jelly.tentacles.measureExits);
     await post.renderAsync();
   }
   // Test the visible bell in its current pitch and roll.

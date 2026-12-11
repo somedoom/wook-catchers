@@ -140,7 +140,7 @@ def check_audio_collapse(page):
 
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {createBellWake} = await import('./chumbii-wake.js');
+        const {createBellWake,createFrond} = await import('./chumbii-wake.js');
         const wake = createBellWake();
         const peaks = [0,0], times = [0,0];
         for(let frame=0; frame<420; frame++) {
@@ -153,6 +153,16 @@ def check_chumbii(page):
         }
         if (!(peaks[0]>peaks[1] && peaks[1]>.1 && times[1]>times[0] && wake.at(1.5)<.01))
             throw Error('Bell contraction must travel, weaken downstream and settle');
+        const arms = Array.from({length:4},(_,i)=>createFrond(i));
+        const resting = Array.from({length:4},(_,i)=>createFrond(i));
+        for (let i=0;i<150;i++)
+            for (let j=0;j<4;j++) {
+                arms[j].advance({at:()=>1.5},1/60);
+                resting[j].advance({at:()=>0},1/60);
+            }
+        if (arms.some((arm,j)=>arm.stretch>resting[j].stretch-.19) ||
+            Math.max(...arms.map(a=>a.bend))-Math.min(...arms.map(a=>a.bend))<.75)
+            throw Error('The jet must shorten each frond while their ends bend independently');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {
@@ -213,8 +223,10 @@ def check_chumbii(page):
         page.wait_for_timeout(180)
         assert snapshot() != before
         assert abs(box["width"]-box["height"]) < 1
-        assert glass.evaluate("c => c.width===240 && c.height===240")
-        assert page.locator("#petVolume").evaluate("c => c.width===240 && c.height===240")
+        assert glass.evaluate("""c => c.width===c.height && c.width===Math.max(240,
+            Math.min(1536,Math.round(c.getBoundingClientRect().width*devicePixelRatio)))""")
+        if page.locator("#petVolume").is_visible():
+            page.wait_for_function("petVolume.width===petGlass.width && petVolume.height===petGlass.height")
         assert glass.evaluate("""c=>{
           const r=c.getBoundingClientRect(), hit=(x,y)=>document.elementFromPoint(r.x+r.width*x,r.y+r.height*y)===c;
           return hit(.5,.5) && !hit(.05,.05);

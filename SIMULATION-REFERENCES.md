@@ -33,3 +33,11 @@ The water adaptation and the bundled filter carry their upstream licence notices
 [Monterey Bay Aquarium’s moon jelly](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly) is the reference for a translucent bell and short marginal fringe. [The sea nettle camera](https://www.montereybayaquarium.org/cams-videos/live-cams/jelly-cam) shows a different silhouette, with long tentacles and folded mouth-arms. The longer strands in the WebGPU tank follow the original Aurelia artwork. His selectable colors and response to petting are character choices.
 
 [Gemmell et al., bell-margin kinematics](https://pmc.ncbi.nlm.nih.gov/articles/PMC4203578/) shows how the flexible lip bends during contraction and refill. The WebGPU tank uses Aurelia’s original pulse and spring-chain solver.
+
+### Mouth-arms and outer tentacles
+
+Three recordings informed the frond and filament pass.
+
+- At 3.35–5.15 s the Pacific sea nettle’s ruffled tissue stays continuous as the rim draws in. The thin filaments bend around it. Chumbii’s upper flounces now start closer to the mouth and follow the sheet downstream. [California Academy of Sciences footage](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm)
+- At 2.00–6.95 s a descending black sea nettle has several thick arms trailing on different arcs. The fine threads retain long curves as the bell changes shape. The simulator interpolates each filament along its own spring chain and gives each mouth-arm its own bend and recovery. [Black sea nettle at Monterey Bay Aquarium](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm)
+- At 3.80–6.50 s the pale mouth-arm keeps a broad bend while the free edges fold and the bell pulses beneath it. The center membranes now interpolate between spring rows, with smaller scallops along the free edge. [Pacific sea nettle swimming](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm)

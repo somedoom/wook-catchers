@@ -43,3 +43,7 @@ Implemented in the browser — loop capture and export, playback blends, Ripple 
 ## Chumbii
 
 The Interaction modes shelf opens a dedicated pet tank. One moon jelly swims autonomously. Tap to call, hold to draw him closer, drag to stir the tentacles and flick to impart momentum. The tank uses its own clock and canvas, outside the recorded mode bank. Physical pendant behavior is unverified.
+
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. He slows as he approaches the glass. Open the touch guide inside the tank for the gestures.
+
+The tank starts blue. Color changes the jellyfish tissue and persists in the browser. The smaller animal uses a slower pulse, an anchored bell margin, and separation forces on its four folded oral arms.

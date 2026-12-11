@@ -82,10 +82,9 @@
 </main>
 <dialog id="dialog"><div class="dialog-top"><span class="brandmark">✳</span><button id="close" class="icon" aria-label="Close dialog"><i data-icon="close"></i></button></div><div id="dialogBody"></div></dialog>
 <dialog id="petTank" aria-labelledby="petName">
-  <div class="detail-header"><h2 id="petName">Chumbii</h2><form method="dialog"><button class="icon" aria-label="Return to Studio">×</button></form></div>
+  <header class="tank-bar"><h2 id="petName">Chumbii</h2><form method="dialog"><button aria-label="Return to Studio">Back to Studio</button></form></header>
   <div id="petLens"><canvas id="petGlass" width="600" height="600" tabindex="0" aria-label="Chumbii’s round tank" aria-describedby="petHelp"></canvas><canvas id="petVolume" aria-hidden="true" hidden></canvas></div>
-  <p id="petHelp">Tap the water to call him. Hold to bring him up to the glass. Stroke the water to comb his tentacles, or flick and release to send him gliding.</p>
-  <button id="petCall">Call Chumbii</button>
+  <footer class="tank-foot"><button id="petCall">Call Chumbii</button><label class="pet-colour">Color <input type="color" id="petColour" value="#479aff"></label><details><summary>Touch guide</summary><p id="petHelp">Tap the glass and watch him investigate. Stroke slowly beside his bell to let him lean in. Circle him with one finger for a twirl.</p></details></footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
 <dialog id="detailDialog" aria-labelledby="detailTitle">

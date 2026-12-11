@@ -9,13 +9,13 @@ export const getBellPosition = Fn(([ phase, zenith, azimuth, bottomFactor = 0 ])
     const modifiedPhase = phase.toVar();
     modifiedPhase.subAssign(mix(0.0, modifiedZenith * 0.95, modifiedZenith));
     modifiedPhase.addAssign(Math.PI * 0.5);
-    const xr = (sin(modifiedPhase) * 0.3 + 1.3).toVar();
+    const xr = (sin(modifiedPhase) * 0.15 + 1.24).toVar();
 
     const riffles = mix(1.0, sin(azimuth * 16.0 + 0.5*Math.PI) * 0.02 + 1.0, smoothstep(0.5,1.0,zenith));
 
     xr.mulAssign(riffles);
     const yr = float(1.0);
-    const polarAngle = (sin(modifiedPhase + 3.0) * 0.15 + 0.5) * modifiedZenith * Math.PI;
+    const polarAngle = (sin(modifiedPhase + 3.0) * 0.075 + 0.5) * modifiedZenith * Math.PI;
     const result = vec3(0).toVar();
     result.x.assign(sin(polarAngle) * xr);
     result.y.assign(cos(polarAngle) * yr); //.add(yoffset));

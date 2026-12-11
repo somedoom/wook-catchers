@@ -126,3 +126,7 @@ On the pendant, check continuous playback through the wrap while tapping, holdin
 ### Chumbii
 
 Open **Interaction modes → Chumbii** to visit the single-jellyfish tank. Tap a spot to call him, hold to bring him closer to the glass, stir with a drag, and flick to send him gliding. The Call Chumbii button calls him to the center with a keyboard. Close the tank to return to your Studio session. Pet interactions run outside loop capture and the pendant export format.
+
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. He slows as he approaches the glass. Open the touch guide inside the tank for the gestures.
+
+The tank starts blue. Color changes the jellyfish tissue and persists in the browser. The smaller animal uses a slower pulse, an anchored bell margin, and separation forces on its four folded oral arms.

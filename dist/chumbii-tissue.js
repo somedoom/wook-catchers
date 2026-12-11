@@ -21,7 +21,7 @@ function veil(ctx, pet, arm, index, light) {
     const x = pos('x'), y = pos('y');
     const length = Math.hypot(c.x-b.x,c.y-b.y) || 1;
     const nx = -(c.y-b.y)/length, ny = (c.x-b.x)/length;
-    const twist = f * 12 - pet.age * 1.4 + index;
+    const twist = f * 12 - pet.age * 1.4 + index + pet.roll;
     const ruffle = sin(58*f + index - pet.age*1.5);
     const width = pet.r * (ribbon ? .18 : .019) * (1 - .93*f) * (.86 + .14*ruffle);
     for(let k=0;k<=strips;k++){
@@ -33,10 +33,9 @@ function veil(ctx, pet, arm, index, light) {
   for(let k=0;k<strips;k++){
     const edge=edges[k],other=edges[k+1];
     const gradient=ctx.createLinearGradient(nodes[0].x,nodes[0].y,nodes[last].x+.01,nodes[last].y+.01);
-    const hue=184+index*4+k*5;
-    gradient.addColorStop(0,'hsla('+hue+',87%,86%,.81)');
-    gradient.addColorStop(.46,'hsla('+(hue+18)+',72%,69%,'+(.52+.24*light)+')');
-    gradient.addColorStop(1,'hsla('+(hue+32)+',91%,77%,.16)');
+    gradient.addColorStop(0,pet.tintShade(.60,.81));
+    gradient.addColorStop(.46,pet.tintShade(.12+k*.05,.52+.24*light));
+    gradient.addColorStop(1,pet.tintShade(.40,.16));
     ctx.beginPath();ctx.moveTo(...edge[0]);
     for(const p of edge)ctx.lineTo(...p);
     for(let i=other.length-1;i>=0;i--)ctx.lineTo(...other[i]);
@@ -57,9 +56,9 @@ export function drawTissue(ctx, pet, depth, touch) {
   function vertex(u,a) {
     const z=u*(.93+.018*sin(3*a+time*.3));
     const p=phase-z*z*.95+Math.PI*.5;
-    const polar=(sin(p+3)*.15+.5)*z*Math.PI;
+    const polar=(sin(p+3)*.075+.5)*z*Math.PI;
     const ripple=1+.022*z*z*sin(16*a+time*.31);
-    const radial=r*sin(polar)*(1.3+.30*sin(p))*ripple;
+    const radial=r*sin(polar)*(1.24+.15*sin(p))*ripple;
     return [radial*cos(a),-r*cos(polar)+tilt*radial*sin(a)];
   }
   function curved(start,end,steps,point) {
@@ -80,23 +79,23 @@ export function drawTissue(ctx, pet, depth, touch) {
       const edge=Math.pow(v,4), crown=(1-u)**4;
       const colour=ctx.createLinearGradient(-1.55*r,0,1.55*r,0);
       const alpha=(front?.43:.22)+edge*.2;
-      colour.addColorStop(0,'rgba(92,193,255,'+alpha+')');
-      colour.addColorStop(.22,'rgba(177,239,251,'+(.34+crown*.37)+')');
-      colour.addColorStop(.54,'rgba(112,115,212,'+(.18+edge*.15)+')');
-      colour.addColorStop(.79,'rgba(94,169,203,.31)');
-      colour.addColorStop(1,'rgba(192,242,248,.69)');
+      colour.addColorStop(0,pet.tintShade(.21,alpha));
+      colour.addColorStop(.22,pet.tintShade(.54,.34+crown*.37));
+      colour.addColorStop(.54,pet.tintShade(0,.18+edge*.15));
+      colour.addColorStop(.79,pet.tintShade(.16,.31));
+      colour.addColorStop(1,pet.tintShade(.68,.69));
       ctx.fillStyle=colour;ctx.fill();
     }
     ctx.beginPath();curved(start,start+Math.PI,100,a=>vertex(1,a));
-    ctx.lineWidth=front?.9:.53;ctx.strokeStyle=front?'#b5ebec':'#63819f';ctx.stroke();
+    ctx.lineWidth=front?.9:.53;ctx.strokeStyle=pet.tintShade(front?.7:.18,.85);ctx.stroke();
   }
   wall(false);
   for(let k=0;k<4;k++){
-    const a=k*Math.PI/2+time*.13;
+    const a=k*Math.PI/2+time*.13+pet.roll;
     ctx.save();ctx.translate(r*.34*cos(a),r*(-.32+.17*sin(a)));
     ctx.rotate(.33*sin(a));ctx.scale(1,.55);
     ctx.beginPath();ctx.ellipse(0,0,r*.22,r*.23,a,.65,tau-.65);
-    ctx.strokeStyle='rgba(233,175,230,.7)';ctx.lineWidth=r*.089;ctx.stroke();ctx.restore();
+    ctx.strokeStyle=pet.tintShade(.36,.7);ctx.lineWidth=r*.089;ctx.stroke();ctx.restore();
   }
   wall(true);
   for(let k=0;k<48;k++){

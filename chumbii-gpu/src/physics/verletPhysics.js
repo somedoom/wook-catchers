@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import {Fn, If, Loop, select, uint, instanceIndex, uniform, instancedArray, float, distance, max, sin, cos, vec2, dot, length} from "three/tsl";
+import {Fn, If, Loop, select, uint, instanceIndex, uniform, instancedArray, float, distance, max, min, vec3, vec4, sin, cos, vec2, dot, length} from "three/tsl";
 
 export class VerletPhysics {
     renderer = null;
@@ -56,7 +56,7 @@ export class VerletPhysics {
         console.log(this.vertexCount + " vertices");
         console.log(this.springCount + " springs");
 
-        this.uniforms.dampening = uniform(0.996);
+        this.uniforms.dampening = uniform(0.991);
         this.uniforms.waterTime = uniform(0);
         this.uniforms.camPos = uniform(new THREE.Vector3());
         this.uniforms.mouseRay = uniform(new THREE.Vector3());
@@ -114,6 +114,21 @@ export class VerletPhysics {
         })().compute(this.springCount);
         await this.renderer.computeAsync(initSpringLengths);
 
+        const armIds = instancedArray(new Uint32Array(this.armRows.flat()), 'uvec4');
+        const separation = instancedArray(this.vertexCount,'vec3');
+        this.separateArms = Fn(() => {
+            const ids=armIds.element(instanceIndex);
+            const p=this.positionData.element(ids.x).xyz;
+            const shift=vec3(0).toVar();
+            for(const other of [ids.y,ids.z,ids.w]){
+                const delta=p.sub(this.positionData.element(other).xyz);
+                const d=length(delta);
+                shift.addAssign(delta.div(max(d,.001)).mul(max(0,float(.30).sub(d)).mul(.024)));
+            }
+            separation.element(ids.x).assign(shift);
+        })().compute(this.armRows.length);
+        this.bodyInverse=uniform(new THREE.Matrix4());
+        this.bodyMatrix=uniform(new THREE.Matrix4());
         this.computeSpringForces = Fn(()=>{
             const vertices = this.springVertexData.element(instanceIndex);
             const v0 = this.positionData.element(vertices.x).toVec3();
@@ -123,7 +138,7 @@ export class VerletPhysics {
             const restLength = params.y;
             const delta = (v1 - v0).toVar();
             const dist = delta.length().max(0.000001).toVar();
-            const force = (dist - restLength) * stiffness * delta * 0.5 / dist;
+            const force = ((dist - restLength) + max(0, dist-restLength*1.13)*5) * stiffness * delta * 0.5 / dist;
             this.springForceData.element(instanceIndex).assign(force);
         })().compute(this.springCount);
 
@@ -153,18 +168,32 @@ export class VerletPhysics {
             const current = vec2(sin(position.y * 1.8 + t + position.z),
                 cos(position.x * 1.5 - t * 0.7 + position.z));
             force.xy.addAssign(current * 0.000010);
-            const radius = max(0.2, (9.4 - position.z) * 0.445 * 0.98);
+            const radius = max(0.2, (10.8 - position.z) * 0.445 * 0.98);
             const radial = length(position.xy);
             const normal = position.xy / max(radial, 0.001);
             const penetration = max(0.0, radial - radius);
             If(penetration.greaterThan(0.0), () => {
                 force.xy.subAssign(normal * (max(0.0, dot(force.xy,normal)) * 0.8 + penetration * 0.015));
             });
+            force.addAssign(separation.element(instanceIndex));
+            // The free arms leave through the underside of the dome. A filled
+            // ellipsoid protects the tissue when the animal banks over a tip.
+            const local=this.bodyInverse.mul(vec4(position.xyz.add(force),1)).xyz;
+            const axis=vec3(1.17,.70,1.17), center=vec3(0,.39,0);
+            const q=local.sub(center).div(axis);
+            const qlen=length(q);
+            If(qlen.lessThan(1),()=>{
+                const corrected=center.add(q.div(max(qlen,.001)).mul(axis));
+                force.addAssign(this.bodyMatrix.mul(vec4(corrected.sub(local),0)).xyz);
+            });
+            const predicted=position.xy.add(force.xy);
+            force.xy.subAssign(predicted.mul(max(0,float(1).sub(radius.div(max(length(predicted),.001))))));
+            force.mulAssign(min(1,float(.035).div(max(length(force),.001))));
             this.forceData.element(instanceIndex).assign(force);
 
             If(position.w.greaterThan(0.5), ()=>{
                 //const force = this.forceData.buffer.element(instanceIndex);
-                this.positionData.element(instanceIndex).addAssign(force);
+                this.positionData.element(instanceIndex).xyz.addAssign(force);
             });
         })().compute(this.vertexCount);
 
@@ -193,6 +222,7 @@ export class VerletPhysics {
                 await this.objects[i].update(timePerStep, this.time);
             }
             await this.renderer.computeAsync(this.computeSpringForces);
+            await this.renderer.computeAsync(this.separateArms);
             await this.renderer.computeAsync(this.computeVertexForces);
         }
     }

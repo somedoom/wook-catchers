@@ -74,9 +74,9 @@ export class MedusaOralArms {
         const emissive = float().toVar("medusaOralArmsEmission");
         MedusaOralArms.material.colorNode = Fn(() => {
             const noise = triNoise3D(vec3(uv().mul(2.0), 1.34), 0.0, time).toVar(); //mx_perlin_noise_float(vUv.mul(6));
-            const white = vec3(0.85,0.85,1.0).sub(noise);
-            const orange = vec3(1,0.5,0.1).sub(noise);
-            const red = vec3(1,0.2,0.1).sub(noise);
+            const ice = mix(Medusa.uniforms.tint,vec3(1),0.32).sub(noise);
+            const azure = Medusa.uniforms.tint.sub(noise);
+            const cobalt = Medusa.uniforms.tint.mul(0.64).sub(noise);
 
             const a = uv().x.add(noise.mul(0.3));
             const limit = sin(uv().y.mul(100)).mul(0.03).add(0.3);
@@ -84,15 +84,15 @@ export class MedusaOralArms {
             emissive.assign(value.oneMinus());
             emissive.addAssign(Medusa.uniforms.charge.mul(0.5));
             const color = vec3().toVar("fragmentColor");
-            color.assign(mix(orange, white, value));
+            color.assign(mix(azure, ice, value));
 
             return color;
         })();
 
         MedusaOralArms.material.emissiveNode = Fn(() => {
-            const red = vec3(1,0.2,0.1);
-            const orange = vec3(1,0.5,0.1);
-            return red.mul(emissive.mul(0.5));
+            const cobalt = Medusa.uniforms.tint.mul(0.64);
+            const azure = Medusa.uniforms.tint;
+            return cobalt.mul(emissive.mul(0.5));
         })();
 
         MedusaOralArms.material.mrtNode = mrt( {
@@ -121,12 +121,14 @@ export class MedusaOralArms {
             const springStrength = 0.005;
 
             const azimuth = (i / armsNum) * Math.PI * 2;
-            const offset = new THREE.Vector3(0, 0.05, 0);
+            const offset = new THREE.Vector3(0, -0.66, 0);
             for (let y = 0; y < armsLength; y++) {
                 const armRow = [];
                 for (let x = 0; x < armsWidth; x++) {
-                    offset.x = (Math.random() - 0.5) * 0.1;
-                    const zenith = 0.2 + ((x / (armsWidth - 1) - 0.5) * 2) * (0.05 + (1.0 - y / armsLength) * 0.1);
+                    const pleat = .025*Math.sin(y*.55+i);
+                    offset.x = Math.cos(azimuth)*pleat;
+                    offset.z = -Math.sin(azimuth)*pleat;
+                    const zenith = 0.32 + ((x / (armsWidth - 1) - 0.5) * 2) * (0.05 + (1.0 - y / armsLength) * 0.1);
                     const vertex = physics.addVertex(new THREE.Vector3(), y === 0);
                     bridge.registerVertex(medusaId, vertex, zenith, azimuth, true, offset.clone(), 0, y === 0);
                     armRow.push(vertex);
@@ -156,7 +158,7 @@ export class MedusaOralArms {
 
                     if (y > 5 && (y-3) % 5 === 0) {
                         const v2 = arm[y-5][x];
-                        const lengthFactor = 0.3 + Math.random() * 0.2;
+                        const lengthFactor = 0.68 + Math.random() * 0.10;
                         physics.addSpring(v0, v2, springStrength*0.2, lengthFactor);
                     }
                 }
@@ -166,6 +168,11 @@ export class MedusaOralArms {
         /* ##################################
         create geometry
         #################################### */
+
+        // Separate each sheet from the other three around the same arc length.
+        // Sample before integration so every sheet sees the same positions.
+        physics.armRows = arms.flatMap((arm,i) => arm.slice(1).flatMap((row,y) =>
+            row.map(v => [v.id, ...[1,2,3].map(k => arms[(i+k)%4][y+1][2].id)])));
 
         const armsPositionArray = [];
         const armsVertexIdArray = [];

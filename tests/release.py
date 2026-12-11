@@ -147,6 +147,14 @@ def check_chumbii(page):
         assert 0 <= box["x"] < box["x"] + box["width"] <= width
         def snapshot():
             return page.locator("#petLens").screenshot()
+        slider = page.get_by_role("slider", name="Palette")
+        slider.focus()
+        slider.press("Home")
+        slider.press("ArrowRight")
+        assert slider.input_value() == "1"
+        slider.press("End")
+        assert slider.get_attribute("aria-valuetext") == "Original Aurelia palette"
+        slider.press("Home")
         before = snapshot()
         x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * .5
         page.mouse.click(x, y)

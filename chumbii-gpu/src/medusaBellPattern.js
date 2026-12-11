@@ -3,7 +3,7 @@ import {
     If,
     attribute,
     varying,
-    vec2, vec3,
+    vec3,
     smoothstep,
     uv,
     float,
@@ -99,32 +99,25 @@ export class MedusaBellPattern {
         MedusaBellPattern.colorNode = Fn(() => {
             const value = pattern().toVar();
             const noise = value.z.mul(0.2).toVar();
-            const ice = mix(Medusa.uniforms.tint,vec3(1),0.23) - noise;
-            const azure = Medusa.uniforms.tint - noise;
-            const cobalt = Medusa.uniforms.tint.mul(0.64) - noise;
+            const white = vec3(1,0.7,0.3) - noise;
+            const orange = vec3(1,0.5,0.1) - noise;
+            const red = vec3(1,0.2,0.1) - noise;
 
             //const noise = mx_perlin_noise_float(uv().mul(8)).mul(0.5).add(0.5);
             //value.addAssign(noise.mul(0.5));
 
             MedusaBellPattern.metalness.assign(1.0 - value.x);
-            MedusaBellPattern.emissiveness.assign(cobalt * (1.0 - value.y) * pow(sin(Medusa.uniforms.phase + positionLocal.y) * 0.5 + 0.5, 10) * 2);
-            MedusaBellPattern.emissiveness.addAssign(cobalt * value.y * 0.105);
+            MedusaBellPattern.emissiveness.assign(red * (1.0 - value.y) * pow(sin(Medusa.uniforms.phase + positionLocal.y) * 0.5 + 0.5, 10) * 2);
+            MedusaBellPattern.emissiveness.addAssign(red * value.y * 0.105);
 
-            const color = mix(azure,ice,value.x).toVar("fragmentColor");
-            color.assign(mix(cobalt, color, value.y));
+            const color = mix(orange,white,value.x).toVar("fragmentColor");
+            color.assign(mix(red, color, value.y));
 
             //MedusaBellPattern.emissiveness.addAssign(vec3(0,0,1) * Medusa.uniforms.charge * 0.3);
 
             /*** inner glow **/
-            MedusaBellPattern.emissiveness.addAssign(azure * vEmissive);
+            MedusaBellPattern.emissiveness.addAssign(orange * vEmissive);
 
-            // Four horseshoe-shaped folds show through the clear crown.
-            const fold=vec2(uv().x.abs().sub(.145),uv().y.abs().sub(.145));
-            const arc=length(fold).sub(.078).abs();
-            const opening=smoothstep(-.065,-.022,fold.x.add(fold.y));
-            const tissue=smoothstep(.005,.021,arc).oneMinus().mul(opening);
-            color.assign(mix(color,mix(Medusa.uniforms.tint,vec3(1),.54),tissue.mul(.56)));
-            MedusaBellPattern.emissiveness.addAssign(Medusa.uniforms.tint.mul(tissue).mul(.26));
             return color;
         })();
 

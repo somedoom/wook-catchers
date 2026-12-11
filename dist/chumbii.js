@@ -1,5 +1,5 @@
-import {hatch, swim, trail} from './moon-jelly.js';
-import {drawTissue} from './chumbii-tissue.js';
+import {hatch, trail} from './moon-jelly.js';
+import {bellProfile, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
 const dialog = document.querySelector('#petTank');
@@ -13,28 +13,37 @@ tissue.scale(scale, scale);
 ctx.scale(scale, scale);
 
 const water = makeCurrent();
-const ink = {stir(x, y, dx, dy, radius) {water.feed(x, y, dx, dy, radius, .2);}};
+
 const pet = {x: 120, y: 106, vx: 5, vy: -2, age: 0, phase: .8};
 hatch(pet, 1.47, .8, Math.random);
 const picker=document.querySelector('#petColour');
 try {
-  const saved=localStorage.getItem('chumbii-colour');
-  if(/^#[0-9a-f]{6}$/i.test(saved)) picker.value=saved;
+  const saved=localStorage.getItem('chumbii-palette-angle');
+  if(saved!==null && Number.isFinite(Number(saved))) picker.value=saved;
 } catch {}
-function setColour(){
-  pet.colour=picker.value;
-  const rgb=[1,3,5].map(i=>parseInt(picker.value.slice(i,i+2),16));
-  pet.tintShade=(white,alpha)=>'rgba('+rgb.map(v=>Math.round(v+(255-v)*white)).join(',')+','+alpha+')';
+function setPalette(){
+  pet.paletteAngle=picker.valueAsNumber % 360;
+  const label=pet.paletteAngle ? pet.paletteAngle+'° palette shift' : 'Original Aurelia palette';
+  picker.setAttribute('aria-valuetext',label);
+  picker.title=label;
+  const tissues={bell:[37,75,65],rim:[28,86,59],arms:[14,68,51],fold:[4,64,67]};
+  pet.tintShade=(white,alpha,tissue='bell')=>{
+    const [h,s,l]=tissues[tissue];
+    return 'hsla('+((h+pet.paletteAngle)%360)+','+(s*(1-white))+'%,'+(l+(100-l)*white)+'%,'+alpha+')';
+  };
+  glass.style.backgroundColor='hsl('+((214+pet.paletteAngle)%360)+' 67% 17%)';
 }
-setColour();
-picker.oninput=setColour;
-picker.onchange=()=>{setColour();try{localStorage.setItem('chumbii-colour',picker.value);}catch{}};
+setPalette();
+picker.oninput=setPalette;
+picker.onchange=()=>{setPalette();try{localStorage.setItem('chumbii-palette-angle',picker.value);}catch{}};
 
 pet.bend = .28;
 pet.roll = 0;
-pet.period = 3.7;
+pet.period = 2.95;
 const restRadius = pet.r;
-for (const arm of pet.arms) arm.restStep = arm.step;
+for (const [i,arm] of pet.arms.entries()) {
+  arm.restStep=arm.step*(Math.abs(arm.side)<.39?1:i%3===0?.70:.32);
+}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let depth = .55, target = null, contact = null, glow = 0, ring = null;
 let frame, lastTime, remainder = 0;
@@ -62,18 +71,49 @@ function keepInside(point, radius) {
   }
 }
 
+// Choose a place to explore for several strokes. Keep the course through
+// each glide so his direction changes with the next swimming effort.
+let destination={x:147,y:81}, nextVisit=6, bank=0, beat=0;
+function propel() {
+  if(pet.age>nextVisit){
+    const direction=pet.angle+(Math.random()-.5)*2.5;
+    destination={x:pet.x+66*Math.sin(direction),y:pet.y-66*Math.cos(direction)};
+    keepInside(destination,58);
+    nextVisit=pet.age+5+Math.random()*5;
+  }
+  const previous=pet.swim;
+  pet.swim=(pet.swim+dt/pet.period)%1;
+  if(pet.swim<previous){
+    beat++;
+    pet.period=(contact?3.1:2.6)+.48*Math.sin(beat*1.9)+.31*Math.cos(beat*.73);
+  }
+  const effort=Math.sin(Math.PI*limit(pet.swim/.30,0,1))**2;
+  const refill=Math.sin(Math.PI*limit((pet.swim-.49)/.31,0,1))**2;
+  const angle=Math.atan2(destination.x-pet.x,pet.y-destination.y);
+  const desired=target&&(contact||target.until>pet.age)?0:limit(turnFrom(angle-pet.angle),-1,1);
+  bank+=(desired-bank)*(1-Math.exp(-dt*1.8));
+  pet.angle+=bank*(effort*1.5+.16)*dt;
+  pet.bank=bank;
+  const noticing=pet.age-curiousSince<.34;
+  const push=(effort*94+refill*18)*(noticing?.12:contact?.58:1);
+  const dx=Math.sin(pet.angle),dy=-Math.cos(pet.angle);
+  pet.vx+=dx*push*dt;
+  pet.vy+=dy*push*dt;
+  if(effort>.04) water.feed(pet.x-dx*pet.r*.65,pet.y-dy*pet.r*.65,-dx*49*effort,-dy*49*effort,pet.r*.8,.8);
+}
+
 function step() {
   pet.angle -= poseOffset;
   pet.age += dt;
   const curiosity = pet.age - curiousSince;
   const investigating = curiosity < 4.5;
   const radial = Math.hypot(pet.x - 120, pet.y - 120) / 120;
-  const near = contact ? .86 : investigating ? .7 : .48 + .31 * Math.sin(pet.age * .43) - .25 * radial;
+  const near = contact ? .86 : investigating ? .72 : .50 + .29*Math.sin(pet.age*.26) - .23*radial;
   depth += (near - depth) * dt * 1.6;
   const zoom = .73 + .45 * depth;
   pet.r = restRadius * zoom;
   for (const arm of pet.arms) arm.step = arm.restStep * zoom;
-  swim(pet, dt, pet.age, ink, water);
+  propel();
   if (!twirl && target && (contact || pet.age < target.until)) {
     const dx = target.x - pet.x, dy = target.y - pet.y;
     const distance = Math.hypot(dx, dy);
@@ -92,7 +132,7 @@ function step() {
     pet.vx-=cushion*(pet.x-120)/Math.max(1,radial*120);
     pet.vy-=cushion*(pet.y-120)/Math.max(1,radial*120);
   }
-  const drag = Math.exp(-dt * (contact ? 2.6 : 1.85));
+  const drag = Math.exp(-dt * (contact ? 2.25 : 1.05));
   pet.vx *= drag;
   pet.vy *= drag;
   const speed = Math.hypot(pet.vx,pet.vy);
@@ -115,10 +155,9 @@ function step() {
   pet.angle += poseOffset;
   water.step([], dt);
   // Match the fallback chain roots to the projected margin of the 3D bell.
-  const rimPhase = pet.swim * 2*Math.PI - .93*.93*.95 + Math.PI*.5;
-  const rimPolar = (Math.sin(rimPhase+3)*.075+.5)*.93*Math.PI;
-  pet.span = pet.r*Math.sin(rimPolar)*(1.24+.15*Math.sin(rimPhase));
-  pet.lip = -pet.r*Math.cos(rimPolar);
+  const rim = bellProfile(pet.swim,.93);
+  pet.span = pet.r*rim.radius;
+  pet.lip = -pet.r*rim.height;
   pet.pitch = .32+.20*Math.sin(pet.age*.37);
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
@@ -138,7 +177,7 @@ let drawVolume, loadingVolume, drawing = false, lastVolume = 0;
 async function prepareVolume() {
   if (!navigator.gpu || !await navigator.gpu.requestAdapter()) return;
   const {createTank} = await import('./vendor/chumbii-gpu.js');
-  drawVolume = await createTank(volume, () => ({...pet, depth, glow, finger:contact}));
+  drawVolume = await createTank(volume, () => ({...pet, depth, glow, lean:poseOffset, finger:contact}));
 }
 async function renderVolume(now) {
   drawing = true;

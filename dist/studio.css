@@ -241,4 +241,7 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 #petHelp{position:absolute;right:0;bottom:100%;width:min(280px,78vw);padding:14px;background:#131c21;color:#d2dcde;font-size:14px;line-height:1.55}
 
 .pet-colour{display:flex;align-items:center;gap:.5rem;font-size:14px;color:#b3c2c7}
-#petColour{width:26px;height:26px;border:0;padding:0;background:none;cursor:pointer}
+#petColour{width:clamp(64px,14vw,148px);height:24px;appearance:none;background:transparent;cursor:pointer}
+#petColour::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,#dfaa59,#75b357,#4fb9b5,#7192de,#c472bd,#dfaa59)}
+#petColour::-webkit-slider-thumb{appearance:none;width:12px;height:16px;margin-top:-6px;border:2px solid #e9edee;border-radius:4px;background:#16232a}
+#petColour::-moz-range-track{height:4px;background:linear-gradient(to right,#dfaa59,#75b357,#4fb9b5,#7192de,#c472bd,#dfaa59)}

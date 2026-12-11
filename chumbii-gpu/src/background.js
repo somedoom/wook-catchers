@@ -51,7 +51,7 @@ export class Background {
         value.mulAssign(1.3);
 
         const y = rayDir.y.mul(0.5).add(0.5);
-        const colorTop = vec3(.007, .028, .044);
+        const colorTop = vec3(.1, .4, .9);
         const color = colorTop.mul(y).mul(value).toVar();
 
         const dither = hash23(screenUV).sub(0.5).mul(1.0/255);
@@ -86,8 +86,8 @@ export class Background {
         return vec3(1).mul(lightIntensity);
     })().toVar("waterEnvironment");
 
-    static fogNear = 6;
-    static fogFar = 17;
+    static fogNear = 12;
+    static fogFar = 30;
 
     constructor(renderer) {
 

@@ -113,14 +113,12 @@ export class MedusaBellGeometry {
         material.colorNode = MedusaBellPattern.colorNode;
         material.emissiveNode = MedusaBellPattern.emissiveNode;
         material.metalnessNode = Fn(() => {
-            return float(.035);
+            return MedusaBellPattern.metalness.mul(0.5).add(0.25);
         })()
 
         material.opacityNode = Fn(() => {
             const fog = Background.getFog;
-            const grazing = vNormal.z.abs().oneMinus().pow(1.7);
-            return grazing.mul(.48).add(isOuterSide ? .22 : .14)
-                .add(MedusaBellPattern.metalness.mul(.18)).mul(fog);
+            return MedusaBellPattern.metalness.mul(0.4).add(0.4).add(vEmissive.mul(0.5)).mul(fog);
         })();
 
         material.mrtNode = mrt( {

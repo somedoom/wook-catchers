@@ -31,7 +31,6 @@ export class MedusaTentacles {
         });
 
         const vNormal = varying(vec3(0), "v_normalView");
-        MedusaTentacles.material.colorNode = Medusa.uniforms.tint.mul(.55).add(vec3(.42));
         MedusaTentacles.material.positionNode = Fn(() => {
             const vertexIds = attribute('vertexIds');
             const angle = attribute('angle');

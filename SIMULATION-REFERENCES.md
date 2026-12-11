@@ -27,3 +27,9 @@ The water adaptation and the bundled filter carry their upstream licence notices
 - [Medusae](https://milcktoast.com/medusae/) is a second visual reference for a soft hood and touch forces. Its [repository](https://github.com/milcktoast/particulate-medusae) separates the point repulsor and interpolated physics rendering.
 - [Carino's moon jelly](https://github.com/MiguelCarino/Jellyfish) is a reference for subsurface depth, the four internal horseshoes and a margin that opens after the crown. Its code is AGPL-licensed. Chumbii's GPU asset comes from Aurelia.
 - [Wavefield](https://github.com/niko-dellic/wavefield) suggests a future touch experiment: two successive taps could leave intersecting ripples in the water behind the animal. Keep their contrast low enough to see the tentacle tips.
+
+### Real animals used to refine Chumbii
+
+[Monterey Bay Aquarium’s moon jelly](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly) is the reference for a translucent bell and short marginal fringe. [The sea nettle camera](https://www.montereybayaquarium.org/cams-videos/live-cams/jelly-cam) shows a different silhouette, with long tentacles and folded mouth-arms. The longer strands in the WebGPU tank follow the original Aurelia artwork. His selectable colors and response to petting are character choices.
+
+[Gemmell et al., bell-margin kinematics](https://pmc.ncbi.nlm.nih.gov/articles/PMC4203578/) shows how the flexible lip bends during contraction and refill. The WebGPU tank uses Aurelia’s original pulse and spring-chain solver.

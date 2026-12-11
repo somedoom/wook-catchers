@@ -4,6 +4,18 @@ const tau = Math.PI * 2;
 const {sin, cos, max, min} = Math;
 const clamp = x => max(0, min(1, x));
 
+function smooth(a,b,t){
+  const x=clamp((t-a)/(b-a));
+  return x*x*(3-2*x);
+}
+export function bellProfile(swim,z) {
+  const cycle=(swim+1-z*.055)%1;
+  const squeeze=smooth(0,.24,cycle)*(1-smooth(.27,.83,cycle));
+  const polar=z*Math.PI*(.48+.072*squeeze);
+  return {radius:sin(polar)*(1.36-squeeze*(.13+.24*smooth(.18,1,z))),
+    height:cos(polar)*(.93+.16*squeeze)};
+}
+
 function veil(ctx, pet, arm, index, light) {
   const nodes = arm.nodes;
   const ribbon = Math.abs(arm.side) < .39;
@@ -33,9 +45,9 @@ function veil(ctx, pet, arm, index, light) {
   for(let k=0;k<strips;k++){
     const edge=edges[k],other=edges[k+1];
     const gradient=ctx.createLinearGradient(nodes[0].x,nodes[0].y,nodes[last].x+.01,nodes[last].y+.01);
-    gradient.addColorStop(0,pet.tintShade(.60,.81));
-    gradient.addColorStop(.46,pet.tintShade(.12+k*.05,.52+.24*light));
-    gradient.addColorStop(1,pet.tintShade(.40,.16));
+    gradient.addColorStop(0,pet.tintShade(.35,.81,ribbon?"fold":"rim"));
+    gradient.addColorStop(.46,pet.tintShade(.07+k*.05,.52+.24*light,ribbon?"arms":"rim"));
+    gradient.addColorStop(1,pet.tintShade(.28,.22,"fold"));
     ctx.beginPath();ctx.moveTo(...edge[0]);
     for(const p of edge)ctx.lineTo(...p);
     for(let i=other.length-1;i>=0;i--)ctx.lineTo(...other[i]);
@@ -55,11 +67,9 @@ export function drawTissue(ctx, pet, depth, touch) {
   // time to flare out while the crown has already begun the next stroke.
   function vertex(u,a) {
     const z=u*(.93+.018*sin(3*a+time*.3));
-    const p=phase-z*z*.95+Math.PI*.5;
-    const polar=(sin(p+3)*.075+.5)*z*Math.PI;
-    const ripple=1+.022*z*z*sin(16*a+time*.31);
-    const radial=r*sin(polar)*(1.24+.15*sin(p))*ripple;
-    return [radial*cos(a),-r*cos(polar)+tilt*radial*sin(a)];
+    const profile=bellProfile(pet.swim,z);
+    const radial=r*profile.radius*(1+.018*z*z*sin(16*a+time*.31));
+    return [radial*cos(a),-r*profile.height+tilt*radial*sin(a)];
   }
   function curved(start,end,steps,point) {
     for(let i=0;i<=steps;i++){
@@ -87,7 +97,7 @@ export function drawTissue(ctx, pet, depth, touch) {
       ctx.fillStyle=colour;ctx.fill();
     }
     ctx.beginPath();curved(start,start+Math.PI,100,a=>vertex(1,a));
-    ctx.lineWidth=front?.9:.53;ctx.strokeStyle=pet.tintShade(front?.7:.18,.85);ctx.stroke();
+    ctx.lineWidth=front?.9:.53;ctx.strokeStyle=pet.tintShade(front?.28:.16,.9,"rim");ctx.stroke();
   }
   wall(false);
   for(let k=0;k<4;k++){
@@ -95,7 +105,7 @@ export function drawTissue(ctx, pet, depth, touch) {
     ctx.save();ctx.translate(r*.34*cos(a),r*(-.32+.17*sin(a)));
     ctx.rotate(.33*sin(a));ctx.scale(1,.55);
     ctx.beginPath();ctx.ellipse(0,0,r*.22,r*.23,a,.65,tau-.65);
-    ctx.strokeStyle=pet.tintShade(.36,.7);ctx.lineWidth=r*.089;ctx.stroke();ctx.restore();
+    ctx.strokeStyle=pet.tintShade(.21,.79,"fold");ctx.lineWidth=r*.089;ctx.stroke();ctx.restore();
   }
   wall(true);
   for(let k=0;k<48;k++){

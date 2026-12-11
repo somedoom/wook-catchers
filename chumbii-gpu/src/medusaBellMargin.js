@@ -25,21 +25,45 @@ export class MedusaBellMargin {
                 const pivot = vertexRows[vertexRows.length - 1][x];
                 const zenith = pivot.zenith;
                 const azimuth = pivot.azimuth;
-                const vertex = physics.addVertex(new THREE.Vector3(), true);
+                const vertex = physics.addVertex(new THREE.Vector3(), y === 0);
                 const offset = new THREE.Vector3(Math.sin(azimuth) * y * 0.06, y * -0.06, Math.cos(azimuth) * y * 0.06);
-                offset.multiplyScalar(0.42);
+                offset.multiplyScalar(0.7);
                 //if (y <= 1) { offset.multiplyScalar(0); }
                 vertex.offset = offset.clone();
                 vertex.zenith = zenith;
                 vertex.azimuth = azimuth;
-                bridge.registerVertex(medusaId, vertex, zenith, azimuth, false, offset.clone(), 0, true);
+                bridge.registerVertex(medusaId, vertex, zenith, azimuth, false, offset.clone(), 0, y === 0);
                 row.push(vertex);
 
-
+                //muscle vertex
+                const zeroOffset = new THREE.Vector3(0,0,0);
+                if (y>=1 && y <= 3) {
+                    const muscleVertex = physics.addVertex(new THREE.Vector3(), true);
+                    bridge.registerVertex(medusaId, muscleVertex, zenith, azimuth, false, zeroOffset, -offset.y, true);
+                    physics.addSpring(vertex, muscleVertex, 0.01 / Math.pow(y, 3), 0);
+                }
             }
             row.push(row[0]);
             bellMarginRows.push(row);
         }
+        for (let y = 1; y < bellMarginHeight; y++) {
+            for (let x = 0; x < bellMarginWidth; x++) {
+                const springStrength = 0.002;
+                const v0 = bellMarginRows[y][x];
+                const v1 = bellMarginRows[y-1][x];
+                const v2 = bellMarginRows[y][x+1];
+                const v3 = bellMarginRows[y-1][x+1];
+
+                physics.addSpring(v0, v1, springStrength, 1);
+                physics.addSpring(v0, v2, springStrength, 1);
+                physics.addSpring(v1, v2, springStrength, 1);
+                physics.addSpring(v0, v3, springStrength, 1);
+
+                //this.physics.addSpring(v0, v4, 0.1, 1);
+                //this.physics.addSpring(v0, v4, springStrength, 1);
+            }
+        }
+
         /* ##################################
             create Bell Margin geometry
         #################################### */

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import {pass, mrt, output, float} from 'three/tsl';
+import {pass, mrt, output, float, Fn, vec3, vec4, uniform, fract, mx_rgbtohsv, mx_hsvtorgb, If} from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import {Lights} from './src/lights';
 import {Background} from './src/background';
@@ -22,7 +22,7 @@ export async function createTank(canvas, pose) {
   new Background(renderer);
   scene.environmentNode=Background.envFunction;
   scene.backgroundNode=Background.fogFunction;
-  scene.environmentIntensity=.45;
+  scene.environmentIntensity=.3;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   const lights=new Lights();
   scene.add(lights.object);
@@ -34,23 +34,21 @@ export async function createTank(canvas, pose) {
   const ray=new THREE.Raycaster();
   const pointer=new THREE.Vector2();
   let state=pose();
-  function position(){
-    const model=jelly.transformationObject;
-    Medusa.uniforms.tint.value.set(state.colour);
-    const z=(state.depth-.5)*3.4;
-    const extent=(camera.position.z-z)*Math.tan(Math.PI*camera.fov/360);
-    model.position.set((state.x-120)/120*extent,(120-state.y)/120*extent+.48,z);
-    model.rotation.set(.15+.28*Math.sin(state.age*.48),state.age*.08+state.roll,-state.angle,'ZXY');
+  const model=jelly.transformationObject;
+  const world=new THREE.Vector3();
+  const swim=jelly.updatePosition.bind(jelly);
+  // Keep Aurelia's native swimming displacement and orientation. Track this
+  // one animal with the tank camera instead of recycling it through a school.
+  jelly.updatePosition=(delta,elapsed)=>{
+    model.position.set(0,0,0);
+    swim(delta,elapsed);
+    world.add(model.position);
+    model.position.copy(world);
+    model.rotation.z-=state.lean;
+    model.rotation.y+=state.roll;
     model.updateMatrix();
-    if(physics.bodyMatrix){
-      physics.bodyMatrix.value.copy(model.matrix);
-      physics.bodyInverse.value.copy(model.matrix).invert();
-    }
-    jelly.phase=state.swim*Math.PI*2;
-    jelly.charge=state.glow*.8;
-  }
-  jelly.updatePosition=position;
-  position();
+  };
+  jelly.updatePosition(0,0);
   physics.addObject(jelly);
   physics.addObject(bridge);
   await physics.bake();
@@ -62,14 +60,34 @@ export async function createTank(canvas, pose) {
   const scenePass=pass(scene,camera);
   scenePass.setMRT(mrt({output,bloomIntensity:float(0)}));
   const color=scenePass.getTextureNode();
-  const halo=bloom(color.mul(scenePass.getTextureNode('bloomIntensity').r),.27,.55,.12);
+  const mask=scenePass.getTextureNode('bloomIntensity');
+  const charge=mask.g;
+  const halo=bloom(vec4(color.rgb.mul(mask.r).mul(vec3(charge.mul(-.5).add(1),charge.oneMinus(),1)),1),.4,.8,.001);
   const post=new THREE.PostProcessing(renderer);
-  post.outputNode=color.add(halo);
+  const palette=uniform(0);
+  post.outputColorTransform=false;
+  post.outputNode=Fn(()=>{
+    const amount=mask.r.clamp(0,1).oneMinus().add(charge).clamp(0,1);
+    const original=vec4(color.rgb.add(halo.rgb.mul(amount)),1).renderOutput().toVar();
+    If(palette.notEqual(0),()=>{
+      const hsv=mx_rgbtohsv(original.rgb);
+      original.rgb.assign(mx_hsvtorgb(vec3(fract(hsv.x.add(palette)),hsv.y,hsv.z)));
+    });
+    return original;
+  })();
   return async function draw(dt){
     state=pose();
+    palette.value=state.paletteAngle/360;
+    const distance=10.8-(state.depth-.5)*3.4;
+    const extent=distance*Math.tan(Math.PI*camera.fov/360);
+    camera.position.set(world.x-(state.x-120)/120*extent,
+      world.y-(120-state.y)/120*extent-.48,world.z+distance);
+    camera.updateMatrixWorld();
     pointer.set(state.finger?(state.finger.x-120)/120:5,state.finger?(120-state.finger.y)/120:5);
     ray.setFromCamera(pointer,camera);
     physics.setMouseRay(ray.ray.origin,ray.ray.direction);
+    jelly.updatePointerInteraction(ray.ray);
+    jelly.charge=Math.max(jelly.charge,state.glow*.7);
     await physics.update(dt,state.age);
     await post.renderAsync();
   };

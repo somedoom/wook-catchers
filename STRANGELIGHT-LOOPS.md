@@ -129,4 +129,4 @@ Open **Interaction modes → Chumbii** to visit the single-jellyfish tank. Tap a
 
 Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. He slows as he approaches the glass. Open the touch guide inside the tank for the gestures.
 
-The tank starts blue. Color changes the jellyfish tissue and persists in the browser. The smaller animal uses a slower pulse, an anchored bell margin, and separation forces on its four folded oral arms.
+The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the whole scene, including the glow and water. Both ends of the slider restore the original colors. The browser remembers the setting.

@@ -97,7 +97,6 @@ export class Medusa {
 
     static async initStatic(physics) {
         Medusa.uniforms.matrix = uniform(new THREE.Matrix4());
-        Medusa.uniforms.tint = uniform(new THREE.Color(0x479aff));
         Medusa.uniforms.phase = uniform(0);
         Medusa.uniforms.charge = uniform(0);
 

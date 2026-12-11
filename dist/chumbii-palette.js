@@ -38,3 +38,11 @@ export function rotatePigment(rgb, degrees, tissue) {
   return toRGB(low);
 }
 export const pigments={crown:[1,.7,.3],rim:[1,.5,.1],fold:[1,.2,.1],pearl:[.85,.85,1],underside:[.050,.135,.32]};
+
+const rainbow = [0xff526b,0xff963e,0xffdc63,0x51ed9d,0x3de7ee,0x589bff,0xc28aff];
+export function rainbowBurst(elapsed) {
+  const cycle=elapsed/.64, index=Math.floor(cycle);
+  if (index<0 || index>=rainbow.length) return null;
+  const travel=cycle-index, color=rainbow[index];
+  return {color,css:'#'+color.toString(16).padStart(6,'0'),travel,power:Math.sin(Math.PI*travel)**2};
+}

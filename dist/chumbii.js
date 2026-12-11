@@ -1,6 +1,7 @@
-import {pigments, rotatePigment} from './chumbii-palette.js';
+import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {bellProfile, drawTissue} from './chumbii-tissue.js';
+import {createBellWake} from './chumbii-wake.js';
+import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
 const dialog = document.querySelector('#petTank');
@@ -37,8 +38,10 @@ picker.oninput=setPalette;
 picker.onchange=()=>{setPalette();try{localStorage.setItem('chumbii-palette-angle',picker.value);}catch{}};
 
 pet.bend = .28;
+pet.wake=createBellWake();
+pet.rimDepth=frontRimDepth(pet);
 pet.roll = 0;
-let rollSpeed = 0;
+let rollSpeed = 0, burstStart = -Infinity, lastBellTap = -Infinity;
 pet.spinLight = 0;
 pet.period = 2.95;
 const restRadius = pet.r;
@@ -102,6 +105,7 @@ function propel() {
 function step() {
   pet.angle -= poseOffset;
   pet.age += dt;
+  pet.burst=rainbowBurst(pet.age-burstStart);
   const curiosity = pet.age - curiousSince;
   const investigating = curiosity < 4.5;
   const near = contact ? .86 : investigating ? .72 : .50 + .29*Math.sin(pet.age*.26);
@@ -167,6 +171,8 @@ function step() {
   pet.span = pet.r*rim.radius;
   pet.lip = -pet.r*rim.height;
   pet.pitch = .32+.20*Math.sin(pet.age*.37);
+  pet.rimDepth=frontRimDepth(pet);
+  pet.wake.advance(rim.radius,dt);
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
     const centerArm=Math.abs(arm.side)<.39;
@@ -176,10 +182,19 @@ function step() {
         const root = arm.nodes[0];
         const downX = -Math.sin(pet.angle), downY = Math.cos(pet.angle);
         const depth = (node.x-root.x)*downX + (node.y-root.y)*downY;
-        const clearance = Math.min(.7*pet.r, .34*j*arm.step);
+        const rootDepth=(root.x-pet.x)*downX+(root.y-pet.y)*downY;
+        const t=Math.min(1,j/((arm.nodes.length-1)*.23));
+        const clearance=(pet.rimDepth-rootDepth)*t*t*(3-2*t);
         const correction = Math.max(0,clearance-depth);
         node.x += downX*correction; node.px += downX*correction;
         node.y += downY*correction; node.py += downY*correction;
+        const side=(node.x-pet.x)*downY-(node.y-pet.y)*downX;
+        const speed=pet.wake.at((rootDepth+depth-pet.rimDepth)/pet.r);
+        const coupling=Math.min(1,speed)*(1-Math.exp(-dt*6));
+        const impulse=speed*pet.r*dt;
+        const entrain=limit(side/pet.r,-1,1)*1.6;
+        node.px-=coupling*(impulse*(.85*downX-entrain*downY)-(node.x-node.px));
+        node.py-=coupling*(impulse*(.85*downY+entrain*downX)-(node.y-node.py));
       }
 
     }
@@ -245,6 +260,13 @@ function call(p) {
   ring = {...p, time: pet.age};
   glow = 1;
 }
+function hitsBell(p) {
+  if (drawVolume && !volume.hidden) return drawVolume.hitsBell(p);
+  const dx=p.x-pet.x, dy=p.y-pet.y, c=Math.cos(pet.angle), s=Math.sin(pet.angle);
+  const across=(dx*c+dy*s)/(pet.r*1.34);
+  const along=((-dx*s+dy*c)/pet.r+.32)/.85;
+  return across*across+along*along<=1;
+}
 glass.onpointerdown = event => {
   if (contact || event.button !== 0) return;
   glass.setPointerCapture(event.pointerId);
@@ -252,7 +274,7 @@ glass.onpointerdown = event => {
   const center=withinRadius(pet.x,pet.y,95);
   contact = {...p, id: event.pointerId, time: event.timeStamp, vx: 0, vy: 0};
   Object.assign(contact,{start:event.timeStamp, distance:0, slow:0, movedAt:-Infinity,
-    cx:center.x, cy:center.y, sweep:0, spun:false});
+    cx:center.x, cy:center.y, sweep:0, spun:false, bellTap:hitsBell(p)});
   curiousSince = -Infinity;
   target = {...p,until:pet.age+1};
 };
@@ -284,12 +306,21 @@ glass.onpointermove = event => {
 };
 glass.onlostpointercapture = glass.onpointercancel = glass.onpointerup = event => {
   if (contact?.id !== event.pointerId) return;
-  if(event.type==='pointerup' && contact.distance<5 && event.timeStamp-contact.start<280) invite(position(event));
+  if(event.type==='pointerup' && contact.distance<5 && event.timeStamp-contact.start<280) {
+    if(contact.bellTap && event.timeStamp-lastBellTap<=350) {
+      if(!pet.burst) burstStart=pet.age;
+      lastBellTap=-Infinity;
+    } else {
+      lastBellTap=contact.bellTap ? event.timeStamp : -Infinity;
+      invite(position(event));
+    }
+  }
   else if (event.type === 'pointerup' && !contact.spun && event.timeStamp - contact.time < 130 && Math.hypot(contact.vx, contact.vy) > 85) {
     pet.vx += .12 * contact.vx;
     pet.vy += .12 * contact.vy;
     target = null;
   }
+  if (event.type!=='pointerup' || contact.distance>=5 || event.timeStamp-contact.start>=280) lastBellTap=-Infinity;
   contact = null;
 };
 document.querySelector('#petCall').onclick = () => invite({x: 120, y: 120});
@@ -302,6 +333,8 @@ document.querySelector('#visitChumbii').onclick = () => {
 dialog.onclose = () => {
   cancelAnimationFrame(frame);
   contact = target = null;
+  lastBellTap=burstStart=-Infinity;
+  pet.burst=null;
   remainder = 0;
 };
 if (location.hash === '#chumbii') document.querySelector('#visitChumbii').click();

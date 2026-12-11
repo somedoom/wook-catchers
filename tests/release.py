@@ -140,7 +140,27 @@ def check_audio_collapse(page):
 
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {pigments, rotatePigment} = await import('./chumbii-palette.js');
+        const {createBellWake} = await import('./chumbii-wake.js');
+        const wake = createBellWake();
+        const peaks = [0,0], times = [0,0];
+        for(let frame=0; frame<420; frame++) {
+            const radius = 1-.25*Math.min(1,frame/20);
+            wake.advance(radius,1/60);
+            for (const [j,depth] of [0,1.5].entries()) {
+                const speed=wake.at(depth);
+                if(speed>peaks[j]) {peaks[j]=speed; times[j]=frame;}
+            }
+        }
+        if (!(peaks[0]>peaks[1] && peaks[1]>.1 && times[1]>times[0] && wake.at(1.5)<.01))
+            throw Error('Bell contraction must travel, weaken downstream and settle');
+        const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
+        const colors = new Set();
+        for (let t=0; t<6; t+=1/60) {
+            const burst=rainbowBurst(t);
+            if (burst && burst.power>.5) colors.add(burst.color);
+        }
+        if (colors.size!==7 || rainbowBurst(6)!==null)
+            throw Error('The rainbow must finish after seven distinct bursts');
         const luminance = ([r,g,b]) => .2126*r + .7152*g + .0722*b;
         let previous;
         for (let angle = 0; angle <= 360; angle++) {

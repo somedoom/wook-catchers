@@ -89,7 +89,7 @@ export async function createTank(canvas, pose) {
   const underlight=lights.ambientLight.groundColor;
   const originalUnderlight=underlight.toArray();
   let lastAngle;
-  return async function draw(dt){
+  async function draw(dt){
     state=pose();
     if(lastAngle!==state.paletteAngle){
       lastAngle=state.paletteAngle;
@@ -97,6 +97,11 @@ export async function createTank(canvas, pose) {
         Medusa.uniforms[key].value.fromArray(rotatePigment(rgb,lastAngle,key));
       underlight.fromArray(rotatePigment(originalUnderlight,lastAngle,"underside"));
       filament.fromArray(rotatePigment(originalFilament,lastAngle));
+    }
+    Medusa.uniforms.burstPower.value=state.burst?.power ?? 0;
+    if (state.burst) {
+      Medusa.uniforms.burstTravel.value=state.burst.travel;
+      Medusa.uniforms.burstColor.value.setHex(state.burst.color);
     }
     Medusa.uniforms.spinLight.value=state.spinLight ?? 0;
     Medusa.uniforms.spinPhase.value=state.roll;
@@ -110,7 +115,19 @@ export async function createTank(canvas, pose) {
     physics.setMouseRay(ray.ray.origin,ray.ray.direction);
     jelly.updatePointerInteraction(ray.ray);
     jelly.charge=Math.max(jelly.charge,state.glow*.7);
+    const startTime=physics.time;
     await physics.update(dt,state.age);
+    await jelly.arms.updateFlow(renderer,physics.time-startTime);
     await post.renderAsync();
+  }
+  // Test the visible bell in its current pitch and roll.
+  const bellSpace=new THREE.Matrix4(), inverse=new THREE.Matrix4();
+  const bellCenter=new THREE.Vector3(0,.38/.91,0);
+  draw.hitsBell=({x,y})=>{
+    pointer.set((x-120)/120,(120-y)/120);
+    ray.setFromCamera(pointer,camera);
+    bellSpace.makeScale(1/1.50,1/.91,1/1.50).multiply(inverse.copy(model.matrix).invert());
+    return ray.ray.applyMatrix4(bellSpace).distanceToPoint(bellCenter)<=1;
   };
+  return draw;
 }

@@ -16,12 +16,32 @@ export function bellProfile(swim,z) {
     height:cos(polar)*(.93+.16*squeeze)};
 }
 
+function bellVertex(pet,u,a) {
+  const z=u*(.93+.018*sin(3*a+pet.age*.3));
+  const profile=bellProfile(pet.swim,z);
+  const radial=pet.r*profile.radius*(1+.018*z*z*sin(16*a+pet.age*.31));
+  return [radial*cos(a),-pet.r*profile.height+pet.pitch*radial*sin(a)];
+}
+
+export function frontRimDepth(pet) {
+  let depth=-pet.r;
+  for(let i=0;i<48;i++) depth=max(depth,bellVertex(pet,1,tau*i/48)[1]);
+  return depth+.02*pet.r;
+}
+
 function veil(ctx, pet, arm, index, light) {
   const nodes = arm.nodes;
   const ribbon = Math.abs(arm.side) < .39;
   const strips = ribbon ? 5 : 1;
   const last = nodes.length - 1;
   const steps = last * 5;
+  const downX=-sin(pet.angle), downY=cos(pet.angle);
+  const depthOf=(x,y)=>(x-pet.x)*downX+(y-pet.y)*downY;
+  const rootDepth=depthOf(nodes[0].x,nodes[0].y);
+  function outsideSkirt(x,y,minDepth) {
+    const push=max(0,minDepth-depthOf(x,y));
+    return [x+push*downX,y+push*downY];
+  }
   const edges = Array.from({length: strips + 1}, () => []);
   for (let i = 0; i <= steps; i++) {
     const f = i / steps, j = min(last - 1, Math.floor(f * last));
@@ -40,7 +60,9 @@ function veil(ctx, pet, arm, index, light) {
     for(let k=0;k<=strips;k++){
       const across = 2*k/strips-1;
       const offset = width * (across*(.47+.5*cos(twist)) + .4*sin(twist+across*2.8) + .32*ruffle*across*across);
-      edges[k].push([x+nx*offset,y+ny*offset]);
+      const px=x+nx*offset, py=y+ny*offset;
+      const minDepth=rootDepth+(pet.rimDepth-rootDepth)*smooth(0,.23,f);
+      edges[k].push(ribbon ? outsideSkirt(px,py,minDepth) : [px,py]);
     }
   }
   for(let k=0;k<strips;k++){
@@ -66,24 +88,27 @@ function veil(ctx, pet, arm, index, light) {
     // Short, cupped lips share an edge with the moving oral ribbon.
     const hem = edges[strips];
     for (let lobe=0; lobe<3; lobe++) {
-      const start = 3 + lobe*5;
+      const start = Math.ceil(.24*steps) + lobe*5;
       const length = 9 + (lobe+Math.round(index))%4;
       const lip = [], ridge = [], seam = hem.slice(start,start+length+1);
       for (let j=0; j<=length; j++) {
         const f=j/length, h=hem[start+j], next=hem[start+j+1];
         const dx=next[0]-h[0], dy=next[1]-h[1], len=Math.hypot(dx,dy)||1;
-        const phase = f*16 + index + lobe;
-        const wave = sin(phase-.62*pet.age);
-        const below = ((h[1]-pet.y)*cos(pet.angle)-(h[0]-pet.x)*sin(pet.angle))/pet.r;
-        const swell = sin(Math.PI*f)**.8*smooth(.08,.39,below);
-        const direction = cos(index+pet.roll+.9*lobe+.5*wave);
-        const width = pet.r*(.18+.08*cos(index+lobe))*swell;
-        lip.push([h[0]+width*(-dy*direction+dx*.30*wave)/len,
-          h[1]+width*(dx*direction+dy*.30*wave)/len]);
-        ridge.push([h[0]-dy*width*(.26*direction+.13)/len,h[1]+dx*width*(.26*direction+.13)/len]);
+        const gap=(depthOf(...h)-pet.rimDepth)/pet.r;
+        const pressure=clamp(pet.wake.at(gap)*.65);
+        const wave=sin(f*16+index+lobe);
+        const swell=sin(Math.PI*f)**.8*smooth(0,.3,gap);
+        const direction=cos(index+pet.roll+.9*lobe+.5*wave);
+        const width=pet.r*(.18+.08*cos(index+lobe))*swell;
+        const span=width*(1-.60*pressure);
+        const sweep=width*.62*pressure;
+        lip.push(outsideSkirt(h[0]+(-dy*direction*span+dx*.30*wave*width)/len+downX*sweep,
+          h[1]+(dx*direction*span+dy*.30*wave*width)/len+downY*sweep,pet.rimDepth));
+        ridge.push(outsideSkirt(h[0]-dy*span*(.26*direction+.13)/len,
+          h[1]+dx*span*(.26*direction+.13)/len,pet.rimDepth));
       }
       for (let j=0;j<length;j++) {
-        const angle=j/length*16+index+lobe-.62*pet.age;
+        const angle=j/length*16+index+lobe;
         const face=cos(angle)*.5+.5;
         for (const [inside,outside,pigment] of [[seam,ridge,'underside'],[ridge,lip,'arms']]) {
           ctx.beginPath();ctx.moveTo(...inside[j]);ctx.lineTo(...inside[j+1]);
@@ -93,6 +118,10 @@ function veil(ctx, pet, arm, index, light) {
       }
       ctx.beginPath();ctx.moveTo(...lip[0]);for(const p of lip)ctx.lineTo(...p);
       ctx.lineWidth=.42;ctx.strokeStyle=pet.tintShade(.4,.77,'rim');ctx.stroke();
+      if (pet.burst) {
+        ctx.save();ctx.globalAlpha=pet.burst.power*smooth(.45,.88,pet.burst.travel);
+        ctx.lineWidth=.9;ctx.strokeStyle=pet.burst.css;ctx.stroke();ctx.restore();
+      }
     }
   }
 }
@@ -103,15 +132,10 @@ export function drawTissue(ctx, pet, depth, touch) {
   for (const [i,arm] of pet.arms.entries())
     if (arm.mouthAzimuth===undefined) veil(ctx,pet,arm,i,light);
   ctx.save();ctx.translate(pet.x,pet.y);ctx.rotate(pet.angle);
-  const r=pet.r, tilt=.32+.20*sin(time*.37);
+  const r=pet.r;
   // Aurelia's phase delay increases towards the margin. It gives the skirt
   // time to flare out while the crown has already begun the next stroke.
-  function vertex(u,a) {
-    const z=u*(.93+.018*sin(3*a+time*.3));
-    const profile=bellProfile(pet.swim,z);
-    const radial=r*profile.radius*(1+.018*z*z*sin(16*a+time*.31));
-    return [radial*cos(a),-r*profile.height+tilt*radial*sin(a)];
-  }
+  const vertex=(u,a)=>bellVertex(pet,u,a);
   function curved(start,end,steps,point) {
     for(let i=0;i<=steps;i++){
       const p=point(start+(end-start)*i/steps);
@@ -136,6 +160,11 @@ export function drawTissue(ctx, pet, depth, touch) {
       colour.addColorStop(.79,pet.tintShade(.16,.31));
       colour.addColorStop(1,pet.tintShade(.68,.69));
       ctx.fillStyle=colour;ctx.fill();
+      if (front && pet.burst) {
+        const band=1-smooth(0,.55,Math.abs(v-1.32*pet.burst.travel));
+        ctx.save();ctx.globalCompositeOperation='screen';
+        ctx.globalAlpha=.88*pet.burst.power*band;ctx.fillStyle=pet.burst.css;ctx.fill();ctx.restore();
+      }
     }
     ctx.beginPath();curved(start,start+Math.PI,100,a=>vertex(1,a));
     ctx.lineWidth=front?.9:.53;ctx.strokeStyle=pet.tintShade(front?.28:.16,.9,"rim");ctx.stroke();

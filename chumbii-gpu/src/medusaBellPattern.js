@@ -132,6 +132,9 @@ export class MedusaBellPattern {
                 .mul(Medusa.uniforms.spinLight);
             const glowColor = mix(Medusa.uniforms.rim, Medusa.uniforms.pearl, .27);
             MedusaBellPattern.emissiveness.addAssign(glowColor.mul(light).mul(2.8));
+            const burstBand = smoothstep(0,.55,radius.sub(Medusa.uniforms.burstTravel.mul(1.32)).abs()).oneMinus();
+            MedusaBellPattern.emissiveness.addAssign(Medusa.uniforms.burstColor.mul(Medusa.uniforms.burstPower)
+                .mul(burstBand).mul(canals.add(.52)).mul(2.6));
             return color;
         })();
 

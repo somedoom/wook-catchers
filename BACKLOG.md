@@ -8,6 +8,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices.
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
 
+## December 11, 2026
+
+Ember is a separate browser pet. The Dragon button opens a WebGL sky with a touch-controlled pearl, coiling, spiral flight, slow strokes and a saved scale colour. Check sustained performance on physical phones and tight reversals with the feathered tail in view. The pendant has no dragon mode. Its playback and export formats are unchanged.
+
 ## December 10, 2026
 
 The paint desk has a top loop mixer and Chumbii launcher, two material shelves, four effect banks and a colour palette beneath the pendant. On phones, the bottom toolbar jumps between the canvas, materials, effects, palette and audio.
@@ -48,8 +52,14 @@ Implemented in the browser — loop capture and export, playback blends, Ripple 
 
 The Interaction modes shelf opens a round pendant preview. One moon jelly swims autonomously. Tap to call, hold to draw him closer, drag to stir the tentacles and flick to impart momentum. The tank uses its own clock and canvas, outside the recorded mode bank. Physical pendant behavior is unverified.
 
-Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. The 240 × 240 circular display shows a window into open water. His bell and frills can pass beyond the rim as he swims, then drift back into view. The browser samples the lens at display resolution up to 1536 pixels across. The four mouth fronds shorten in the wake and unwind at different rates. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
+Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and rolls once in the direction of a circle around him. During the roll, light follows the swirl around the bell’s radial canals. The 240 × 240 circular display shows a window into open water. His bell and frills can pass beyond the rim as he swims, then drift back into view. The browser samples at least 1.75 pixels per CSS pixel for fine strands, capped at 1536 pixels across. The four mouth fronds shorten in the wake and unwind at different rates. Water drag carries the last part of a twirl after the glow fades. Open the touch guide inside the tank for the gestures.
 
-The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
+The WebGPU tank starts with Aurelia’s warm palette. Two transmitting walls reveal the inner folds behind the branching canals. A circling touch draws a brighter sweep across the bell and down the fronds as the body banks and rolls. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
+
+The four longest threads start nearest the mouth. Four more start farther along the seams. All 36 rim threads are shorter and paler. A strand brushing a moving ribbon briefly shares its velocity, with less friction as it slips free. The GPU approximates the four ribbons with strips along the seams and pleated edges. This is one-way contact and does not simulate knots. A bounded GPU dispatch keeps the last batch of frond updates inside the frond buffer range. Each filament is drawn through its final spring segment. The middle spans draw toward the moving center of the four fronds. Inward flow fades at different distances along each tentacle so the fishing ends can keep drifting during a reversal. The shoulders round before the rim. The inside of a turn contracts first, then the skirt opens over the slower refill. Eight finer threads attach in pairs along the four mouth fronds and trail beyond the folds. Each center frond gathers slack near the mouth and releases its loose edge later.
+
+### Future music experiment
+
+Let a playing Studio track influence the swim through its existing audio features. Ease one squeeze toward every second or fourth beat. Let mids steer a slow bank and isolated treble hits light the canals. Reserve a full turn for a phrase change with a long cooldown. Give touch priority and ease back to free swim on pause. Keep playback, recording and the pendant mode bank independent of the tank.

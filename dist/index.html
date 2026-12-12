@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=7"><link rel="stylesheet" href="paint-desk.css"><link rel="icon" href="assets/paint-desk/palette.png"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=7"><link rel="stylesheet" href="paint-desk.css"><link rel="icon" href="assets/paint-desk/palette.png"><link rel="stylesheet" href="dragon/desk.css"></head>
 <body class="paint-desk">
 <header class="desk-header">
- <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
+ <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button type="button" id="visitDragon">Dragon</button><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
  <div class="menu-bar"><nav aria-label="Paint desk"><a href="#audio-preview">Canvas</a><a href="#materialShelf">Materials</a><a href="#effectShelf">Effects</a><a href="#paintPalette">Palette</a><a href="#audioTitle">Audio</a></nav><div class="menu-info"><button id="compareDetail">Compare detail</button><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
 </header>
 <main id="studio">
@@ -104,4 +104,6 @@
   <p id="detailNote"></p>
   <p>Tap or drag on either preview. Both show the same sharp touch ripples. This previews the visual trade-off. Actual speed depends on the pendant.</p>
 </dialog>
-<script type="module" src="studio.js?v=paint1"></script></body></html>
+<script type="module" src="studio.js?v=paint1"></script><dialog id="dragonDialog" aria-label="Visit Ember"><iframe title="Ember the celestial dragon"></iframe></dialog>
+<script type="module" src="dragon/launch.js"></script>
+</body></html>

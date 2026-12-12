@@ -1,137 +1,70 @@
 import {
-    Fn,
-    If,
-    attribute,
-    varying,
-    vec3,
-    smoothstep,
-    uv,
-    float,
-    min,
-    mix,
-    cameraPosition,
-    positionWorld,
-    triNoise3D,
-    time,
-    sin,
-    positionLocal,
-    atan,
-    modelWorldMatrixInverse,
-    vec4,
-    cross,
-    dFdx, dFdy, positionView, normalView,length,
-    pow
+    Fn, varying, vec3, smoothstep, uv, float, mix, triNoise3D,
+    sin, cos, atan, pow, fwidth
 } from "three/tsl";
 import {Medusa} from "./medusa";
 
 export class MedusaBellPattern {
     static createColorNode() {
-        MedusaBellPattern.metalness = float(0).toVar("medusaMetalness")
+        MedusaBellPattern.density = float(0).toVar("medusaDensity")
         MedusaBellPattern.emissiveness = vec3(0).toVar("medusaEmissiveness")
-
-        const pattern = Fn(() => {
-            const result = vec3(1).toVar();
-            const vUv = uv() * 0.8;
-            const d = vUv.length();
-
-            /*** lines ***/
-            const azimuth = atan(vUv.x, vUv.y);
-            const a = (((azimuth / Math.PI) * 4) % 0.5 - 0.25).toVar();
-            const noise = triNoise3D(vec3(uv() * 0.6, 1.34), 0.5, time).toVar(); //mx_perlin_noise_float(vUv.mul(6));
-            result.z.assign(noise);
-
-            noise.assign(noise * 3.0 - 1.0);
-
-
-            /*const viewPosdx = dFdx(positionView);
-            const viewPosdy = dFdy(positionView);
-            const adx = dFdx(a.abs()).div(viewPosdx.length());
-            const ady = dFdy(a.abs()).div(viewPosdy.length());
-            const ad = adx.mul(viewPosdx.z.div(viewPosdx.length())).add(ady.mul(viewPosdy.z.div(viewPosdy.length()))).mul(0.2);*/
-
-            //a.assign(a.abs());
-            const lineNoise = noise * 0.1 * (1.0 - smoothstep(0.23, 0.25, a.abs()));
-            a.addAssign(lineNoise);
-            const fade0 = smoothstep(0.2, 0.25, d);
-            a.mulAssign(fade0);
-            const fade1 = 1.0 - smoothstep(0.6, 0.85, d);
-            a.mulAssign(fade1);
-
-            const line = smoothstep(0.02,0.08,a.abs());
-            const lineRed = smoothstep(0.0,0.02,a.abs());
-
-            const fade2 = smoothstep(0.80, 0.96, d + noise * 0.03);
-            const fade2red = smoothstep(0.65, 0.85, d + noise * 0.03);
-            const innerCircle = 1.0 - smoothstep(0.15, 0.2, d);
-
-            const linePattern = line.max(fade2).max(innerCircle);
-            const linePattern2 = lineRed.max(fade2red).max(innerCircle);
-
-            result.x.assign(min(result.x, linePattern));
-            result.y.assign(min(result.y, linePattern2));
-
-            /*** seamCircles ***/
-            /*const ca = attribute('azimuth').div(Math.PI).mul(10).mod(0.5).sub(0.25);
-            const cb = attribute('zenith').sub(1.22).mul(4);
-            const circlesDist = sqrt(ca.mul(ca).add(cb.mul(cb))).add(noise.mul(0.1));
-            const circles = smoothstep(0.18,0.24,circlesDist);
-            /result.assign(min(result,circles));*/
-
-            const circlesFade = 1.0 - smoothstep(0.90, 1.0, d + noise * 0.05);
-            result.x.assign(min(result.x,circlesFade));
-
-            /*** speckles ***/
-            const specklesNoiseRaw = triNoise3D(vec3(uv() * 0.1, 12.34), 0, 0);
-            result.z.assign(noise);
-            const specklesNoise = smoothstep(0.0, 0.4, specklesNoiseRaw);
-            //const specklesNoiseRed = smoothstep(0.05, 0.1, specklesNoiseRaw);
-            const specklesFade = smoothstep(0.7, 0.9, d);
-            const specklesFade2 = 1.0 - smoothstep(0, 0.2, d);
-            const speckles = specklesNoise.max(specklesFade).max(specklesFade2);
-            //const specklesRed = specklesNoiseRed.max(specklesFade).max(specklesFade2);
-            result.x.assign(min(result.x, speckles));
-
-            return result;
-        });
 
         const vEmissive = varying(float(0), "v_MedusaEmissive");
 
         MedusaBellPattern.colorNode = Fn(() => {
-            const value = pattern().toVar();
-            const noise = value.z.mul(0.2).toVar();
-            const white = Medusa.uniforms.crown - noise;
-            const orange = Medusa.uniforms.rim - noise;
-            const red = Medusa.uniforms.fold - noise;
-
-            //const noise = mx_perlin_noise_float(uv().mul(8)).mul(0.5).add(0.5);
-            //value.addAssign(noise.mul(0.5));
-
-            MedusaBellPattern.metalness.assign(1.0 - value.x);
-            MedusaBellPattern.emissiveness.assign(red * (1.0 - value.y) * pow(sin(Medusa.uniforms.phase + positionLocal.y) * 0.5 + 0.5, 8) * 3.3);
-            MedusaBellPattern.emissiveness.addAssign(red * value.y * 0.105);
-
-            const color = mix(orange,white,value.x).toVar("fragmentColor");
-            color.assign(mix(red, color, value.y));
-
-            //MedusaBellPattern.emissiveness.addAssign(vec3(0,0,1) * Medusa.uniforms.charge * 0.3);
-
-            /*** inner glow **/
-            const pulse = sin(Medusa.uniforms.phase + positionLocal.y).mul(.5).add(.5).pow(6);
-            MedusaBellPattern.emissiveness.addAssign(orange * vEmissive);
-            MedusaBellPattern.emissiveness.addAssign(white.max(0).mul(pulse).mul(.32));
-
-            // One sweep of neighboring canals lights up as Chumbii rolls.
-            // Delay the rim relative to the crown so the light winds outward.
+            const {crown, rim, fold, pearl, phase} = Medusa.uniforms;
             const radius = uv().length();
             const angle = atan(uv().x, uv().y.add(.00001));
-            const sweep = angle.sub(Medusa.uniforms.spinPhase).add(radius.mul(1.65));
-            const arc = sweep.cos().mul(.5).add(.5).pow(5);
-            const canals = value.y.oneMinus().mul(.95).add(.14);
-            const lip = smoothstep(.85, .97, radius).mul(.62);
-            const light = arc.mul(canals.add(lip)).mul(smoothstep(.12,.35,radius))
-                .mul(Medusa.uniforms.spinLight);
-            const glowColor = mix(Medusa.uniforms.rim, Medusa.uniforms.pearl, .27);
-            MedusaBellPattern.emissiveness.addAssign(glowColor.mul(light).mul(2.8));
+            // The tissue carries its own fine structure through the turn.
+            // Fix noise to the material so detail never slides over the bell.
+            const cloud = triNoise3D(vec3(uv()*1.6,1.34),0,0);
+            const grain = triNoise3D(vec3(uv()*8.3,3.1),0,0);
+            const ribs = angle * 16.0 + .22 * sin(3.0*angle + phase);
+            const margin = smoothstep(.53,1.23,radius);
+            const groove = pow(.5 - .5 * cos(ribs), 3.0) * margin;
+
+            // Narrow radial canals fork just above the margin. Filter their
+            // width in screen space as the far side turns away from the eye.
+            const winding = angle*8.0 + .16*sin(9.0*radius + angle*3.0) + .35*cloud;
+            const fork = smoothstep(.46,.94,radius)*(.94 + .16*sin(5.0*angle));
+            const lineDist = (sin(winding*.5).abs() - fork*.5).abs()*radius;
+            const aa = fwidth(lineDist).max(.002);
+            const canal = smoothstep(.002, .010+aa, lineDist).oneMinus()
+                * (.009 / (.009 + aa)) * smoothstep(.09,.32,radius)
+                * (1.0 - smoothstep(.91,1.29,radius));
+            const ray = pow(.5 + .5 * cos(ribs + .64*sin(4.0*radius + 5.0*angle) + grain), 19.0)
+                * smoothstep(.18,.58,radius) * (1.0 - smoothstep(.93,1.29,radius));
+            const density = .55*groove + .35*canal + .77*ray;
+            MedusaBellPattern.density.assign(density);
+            const pigment = mix(crown,rim,.16 + .72 * margin);
+            const color = mix(pigment,fold,density)
+                .mul(1.15 - .35*groove - .32*ray - .52*cloud - .51*grain);
+            const pulse = pow(.5 + .5 * sin(phase - radius*1.6), 5);
+            // A diffuse gastric glow sinks into shadow at grazing angles.
+            // Light moves outward in little concentrations along the canals.
+            const core = vEmissive * (1.0 - .55*margin);
+            const fleck = pow(.5 + .5*cos(radius*82.0 + 28.0*grain - phase*3.0), 6);
+            const opal = mix(crown,pearl,.41);
+            const glimmer = canal * (.26 + .62*pulse + .51*fleck);
+            MedusaBellPattern.emissiveness.assign(
+                rim * core * (.93 + .51*pulse) + color * pulse * .16 + opal * glimmer * .5
+                + fold * ray * (.15 + 1.25*pulse) + color * .11
+                + rim * margin * (.055 + .23 * fleck * groove));
+
+            // One sweep of neighboring canals lights up as Chumbii rolls.
+            // The bright front winds out to the margin. A softer arc on
+            // the far side keeps the sweep visible as the bell pitches.
+            const progress = Medusa.uniforms.spinProgress;
+            const sweep = angle.sub(Medusa.uniforms.spinPhase.mul(.72)).add(radius.mul(2.15));
+            const lane = sweep.cos().mul(.5).add(.5);
+            const arc = lane.pow(4).add(lane.oneMinus().pow(7).mul(.46));
+            const canals = canal.mul(1.6).add(.17);
+            const crest = smoothstep(0,.50,radius.sub(progress.mul(2.6)).abs()).oneMinus();
+            const lip = smoothstep(.86,1.21,radius).mul(.53);
+            const light = arc.mul(canals.add(lip).add(crest.mul(.65)))
+                .mul(smoothstep(.10,.34,radius)).mul(Medusa.uniforms.spinLight);
+            const glowColor = mix(Medusa.uniforms.rim, Medusa.uniforms.pearl, .37);
+            MedusaBellPattern.emissiveness.addAssign(glowColor.mul(light).mul(1.9));
             const burstBand = smoothstep(0,.55,radius.sub(Medusa.uniforms.burstTravel.mul(1.32)).abs()).oneMinus();
             MedusaBellPattern.emissiveness.addAssign(Medusa.uniforms.burstColor.mul(Medusa.uniforms.burstPower)
                 .mul(burstBand).mul(canals.add(.52)).mul(2.6));

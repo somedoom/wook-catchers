@@ -1,3 +1,4 @@
+import {marginLength} from '../../dist/chumbii-wake.js';
 import * as THREE from "three/webgpu";
 
 export class MedusaBellMargin {
@@ -26,21 +27,21 @@ export class MedusaBellMargin {
                 const zenith = pivot.zenith;
                 const azimuth = pivot.azimuth;
                 const vertex = physics.addVertex(new THREE.Vector3(), y === 0);
-                const offset = new THREE.Vector3(Math.sin(azimuth) * y * 0.06, y * -0.06, Math.cos(azimuth) * y * 0.06);
-                offset.multiplyScalar(0.7);
-                //if (y <= 1) { offset.multiplyScalar(0); }
+                const length = marginLength * y / (bellMarginHeight - 1);
+                const offset = new THREE.Vector3(0, -length, 0);
+                vertex.waterDrag = .019;
                 vertex.offset = offset.clone();
                 vertex.zenith = zenith;
                 vertex.azimuth = azimuth;
                 bridge.registerVertex(medusaId, vertex, zenith, azimuth, false, offset.clone(), 0, y === 0);
                 row.push(vertex);
 
-                //muscle vertex
-                const zeroOffset = new THREE.Vector3(0,0,0);
-                if (y>=1 && y <= 3) {
+                // Progressively softer support lets the rolled edge yield
+                // under strand tension without a spike at each attachment.
+                if (y > 0) {
                     const muscleVertex = physics.addVertex(new THREE.Vector3(), true);
-                    bridge.registerVertex(medusaId, muscleVertex, zenith, azimuth, false, zeroOffset, -offset.y, true);
-                    physics.addSpring(vertex, muscleVertex, 0.01 / Math.pow(y, 3), 0);
+                    bridge.registerVertex(medusaId, muscleVertex, zenith, azimuth, false, new THREE.Vector3(), length, true);
+                    physics.addSpring(vertex, muscleVertex, .016 / (1 + .06*y*y), 0);
                 }
             }
             row.push(row[0]);
@@ -93,7 +94,7 @@ export class MedusaBellMargin {
 
         const downRowOutside = [];
         const downRowInside = [];
-        const marginDepth = 0.025;
+        const marginDepth = 0.014;
         for (let y = 2; y < bellMarginHeight; y++) {
             const innerRow = []
             const outerRow = []

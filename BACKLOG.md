@@ -8,6 +8,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices.
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
 
+## December 11, 2026
+
+Ember is a separate browser pet. The Dragon button opens a WebGL sky with a touch-controlled pearl, coiling, spiral flight, slow strokes and a saved scale colour. Check sustained performance on physical phones and tight reversals with the feathered tail in view. The pendant has no dragon mode. Its playback and export formats are unchanged.
+
 ## December 10, 2026
 
 The paint desk has a top loop mixer and Chumbii launcher, two material shelves, four effect banks and a colour palette beneath the pendant. On phones, the bottom toolbar jumps between the canvas, materials, effects, palette and audio.

@@ -295,6 +295,55 @@ def check_chumbii(page):
     print("PASS Chumbii tank, gesture sequence, animation and return at two widths", flush=True)
 
 
+def check_dragon(page):
+    page.evaluate("""async () => {
+        const {Flight} = await import('./dragon/flight.js');
+        const f = new Flight();
+        f.call(3.96, 0, true);
+        for(let i=0; i<1250; i++) {
+            if(i>=270 && i<330) f.move(2.9*Math.cos(i*.09), 2.9*Math.sin(i*.09));
+            if(i===330) {
+                if(f.orbit<2) throw Error('No spiral');
+                f.release();
+            }
+            f.step(1/60);
+            const {x,y,z} = f.head;
+            if(!(Math.hypot(x,y)*18/(18-z)<4.28)) throw Error('Head left the sky');
+            if(!f.samples.every(s => Number.isFinite(s.p.length()) && Math.abs(s.q.length()-1)<1e-5))
+                throw Error('Invalid pose');
+        }
+        if(f.orbit || f.held || f.lure) throw Error('Flight did not resume');
+    }""")
+    for width in (1180, 390):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.locator("#visitDragon").click()
+        frame = page.frame_locator("#dragonDialog iframe")
+        glass = frame.locator("canvas[data-ready=true]")
+        glass.wait_for(timeout=15000)
+        box = glass.bounding_box()
+        assert 0 <= box["x"] < box["x"] + box["width"] <= width
+        assert abs(box["width"]-box["height"]) < 1
+        before = glass.screenshot()
+        x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
+        page.mouse.click(x, y)
+        page.mouse.down()
+        page.wait_for_timeout(550)
+        page.mouse.move(x + box["width"]*.38, y, steps=9)
+        page.mouse.up()
+        assert glass.screenshot() != before
+        frame.locator("#call").click()
+        slider = frame.locator("#hue")
+        if width == 390:
+            assert slider.input_value() == "173"
+        slider.fill("173" if width == 1180 else "0")
+        frame.locator("#help").click()
+        frame.locator("#guide button").click()
+        frame.locator("#home").click()
+        page.locator("#dragonDialog").wait_for(state="hidden")
+        assert page.locator("#dragonDialog iframe").get_attribute("src") is None
+    print("PASS Ember flight, gestures, colour memory and return at two widths", flush=True)
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -382,6 +431,7 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
+        check_dragon(page)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6

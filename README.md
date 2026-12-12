@@ -22,6 +22,12 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 Open **Visit Chumbii** in Interaction modes to see the jelly in open water. Lead him to one side, then reverse. The shoulder starts each squeeze. Watch the lip curl under and roll back out as the bell refills. Circle him once in either direction to start a lit roll, then lift your finger and let him coast. The long tentacles gather around the center fronds while their tips finish the previous turn. The center fronds bunch on a squeeze and unfold one by one. Look between the folds for eight fine threads. The longest grow nearest the center. Shorter, paler threads trail from the rim. Drag Palette to recolor the whole animal while the water stays blue. In WebGPU, look for a strand riding a fold briefly before its tip drifts free. Light runs along branching canals and catches the edges of the folds. The pendant simulation and touch coordinates use a 240 × 240 grid.
 
+## Visit Ember
+
+Choose **Dragon** in the title bar, or open the Studio URL with `#dragon` at the end. Tap the sky to summon a pearl. Drag it slowly to lead Ember, hold still to let him coil, or draw a circle around the sky to send a glint down his back as he spirals. Stroke near his face to make him close his eyes. Use **Scales** to change his colours. The browser remembers your choice and either endpoint restores red and gold.
+
+**Studio** takes you back to the paint desk. The dragon requires WebGL 2 and loads only when opened. Like Chumbii, he lives outside the recorded mode bank and does not export to the pendant.
+
 ## Where to pick up
 
 | Area | Entry point |

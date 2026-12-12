@@ -67,3 +67,9 @@ At 5–10.5 s in Grendelkhan’s descending black sea nettle clip, the marginal 
 
 - At 38–43 s in [Gh5046’s Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens-Sea_nettle_(jellyfish).ogv), darker radial lines and overlapping tissue remain legible through the bell. At 12–15 s in [Grendelkhan’s black nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), the lit rim turns while the inner structures stay visible. Comparing the same six simulator hues before and after restoring transmission exposed how much of the inner wall the previous opaque-looking shader hid. The new material reduces reflection separately from transmission.
 - In [Eric Polk’s Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_swimming.webm) at 12.3–14.0 s, a fine line curves with the upper animal’s frill while its far end still stretches left. The footage shows overlapping silhouettes. The simulator interprets this as momentary contact, using relative velocity at a moving strip of tissue. During a 14-second reversal the eight long strands each approached and moved away from the arm seams.
+
+## Ember
+
+The [Crimson Loong](https://github.com/ChetasLua/crimson-loong) demo informed the red and gold silhouette and the pacing of the turns. The reference passages were 19.4–22.9 and 71.8–75.8 seconds. No reusable project licence was evident. Ember uses an original model, animation and sky, with no code or assets from that project.
+
+The renderer uses the local ES modules from [Three.js r175](https://github.com/mrdoob/three.js/tree/r175), distributed under the [MIT licence](dist/vendor/three-LICENSE.txt). The spine samples its recent flight by distance. Banking, turn speed, coil separation and the pearl are authored motion controls.

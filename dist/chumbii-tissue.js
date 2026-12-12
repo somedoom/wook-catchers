@@ -1,5 +1,6 @@
 // Bell surface adapted from Holtsetio's Aurelia (MIT), src/medusaBellFormula.js.
 // Each arm is swept along its own moving chain in screen space.
+import {strokePhase} from './chumbii-wake.js';
 const tau = Math.PI * 2;
 const {sin, cos, max, min} = Math;
 const clamp = x => max(0, min(1, x));
@@ -8,17 +9,19 @@ function smooth(a,b,t){
   const x=clamp((t-a)/(b-a));
   return x*x*(3-2*x);
 }
-export function bellProfile(swim,z) {
-  const cycle=(swim+1-z*.055)%1;
-  const squeeze=smooth(0,.24,cycle)*(1-smooth(.27,.83,cycle));
-  const polar=z*Math.PI*(.48+.072*squeeze);
-  return {radius:sin(polar)*(1.36-squeeze*(.13+.24*smooth(.18,1,z))),
-    height:cos(polar)*(.93+.16*squeeze)};
+export function bellProfile(swim,z,bank=0) {
+  const phase=strokePhase(swim);
+  const edge=smooth(.28,.93,z);
+  const wave=phase-.95*z*z+.23*edge*bank;
+  const opening=cos(wave), rim=sin(wave)*edge;
+  const polar=z*Math.PI*(.515-.106*opening-.035*rim);
+  return {radius:sin(polar)*(1.3+opening*(.19+.11*edge)-.036*rim-.045*edge*bank),
+    height:cos(polar)*(1-.075*cos(phase-.20)+.024*sin(phase))+.055*edge*bank};
 }
 
 function bellVertex(pet,u,a) {
   const z=u*(.93+.018*sin(3*a+pet.age*.3));
-  const profile=bellProfile(pet.swim,z);
+  const profile=bellProfile(pet.swim,z,(pet.bellBank ?? 0)*cos(a));
   const radial=pet.r*profile.radius*(1+.018*z*z*sin(16*a+pet.age*.31));
   return [radial*cos(a),-pet.r*profile.height+pet.pitch*radial*sin(a)];
 }

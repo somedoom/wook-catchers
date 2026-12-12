@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
 import {pass, mrt, output, float, Fn, vec3, vec4} from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
+import {strokePhase} from '../dist/chumbii-wake.js';
 import {pigments, rotatePigment} from '../dist/chumbii-palette.js';
 import {Lights} from './src/lights';
 import {Background} from './src/background';
 import {Plankton} from './src/plankton';
 import {Godrays} from './src/godrays';
 import {Medusa} from './src/medusa';
+import {bellBend} from './src/medusaBellFormula';
 import {MedusaVerletBridge} from './src/medusaVerletBridge';
 import {VerletPhysics} from './src/physics/verletPhysics';
 
@@ -39,7 +41,9 @@ export async function createTank(canvas, pose) {
   const world=new THREE.Vector3();
   const swim=jelly.updatePosition.bind(jelly);
   const up=new THREE.Vector3(), axis=new THREE.Vector3(0,0,1);
-  let steering=0;
+  let steering=0, turnRate=0, bank=0;
+  jelly.swim=state.swim ?? 0;
+  jelly.phase=strokePhase(jelly.swim);
   const previous = new THREE.Quaternion();
   const rotationStep = new THREE.Quaternion();
   // Keep Aurelia's native swimming displacement and orientation. Track this
@@ -53,13 +57,20 @@ export async function createTank(canvas, pose) {
     // Keep that heading while rolling and coasting out of a follow.
     const desired=-(state.angle ?? 0)-Math.atan2(-up.x,up.y);
     const error=Math.atan2(Math.sin(desired-steering),Math.cos(desired-steering));
-    steering+=Math.max(-1.65,Math.min(1.65,error*3))*delta;
+    const targetRate = 1.65 * Math.tanh(error * 1.95);
+    turnRate += (targetRate-turnRate) * (1-Math.exp(-delta*7));
+    steering += turnRate*delta;
     model.position.applyAxisAngle(axis,steering);
     world.add(model.position);
     model.position.copy(world);
     model.rotation.y+=state.roll;
     model.rotateOnWorldAxis(axis,steering);
     model.updateMatrix();
+    // Project the turn into the bell plane after roll. The leading flank
+    // cups first and relaxes over the next part of the glide.
+    bank += (turnRate/1.65-bank)*(1-Math.exp(-delta*4.8));
+    const m = model.matrix.elements;
+    bellBend.value.set((m[1]*m[4]-m[0]*m[5])*bank, (m[9]*m[4]-m[8]*m[5])*bank);
     rotationStep.copy(model.quaternion).multiply(previous.invert());
     physics.setBodyTurn(model.position, rotationStep);
   };
@@ -91,6 +102,8 @@ export async function createTank(canvas, pose) {
   let lastAngle;
   async function draw(dt){
     state=pose();
+    jelly.targetSwim=state.swim;
+    jelly.period=state.period ?? 3;
     if (canvas.width!==state.previewPixels) renderer.setSize(state.previewPixels,state.previewPixels,false);
     if(lastAngle!==state.paletteAngle){
       lastAngle=state.paletteAngle;

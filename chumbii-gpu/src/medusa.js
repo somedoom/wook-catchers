@@ -1,3 +1,4 @@
+import {strokePhase} from '../../dist/chumbii-wake.js';
 import * as THREE from "three/webgpu";
 import {iridescenceIOR, uniform} from "three/tsl";
 
@@ -18,7 +19,9 @@ export class Medusa {
     medusaId = -1;
     noiseSeed = 0;
     time = 0;
-    phase = 0;
+    swim = 0;
+    period = 3;
+    phase = strokePhase(0);
     needsPositionUpdate = true;
     charge = 0;
     static uniforms = {};
@@ -89,7 +92,12 @@ export class Medusa {
 
     async update(delta, elapsed) {
         this.time += delta * (1.0 + noise2D(this.noiseSeed, elapsed*0.1) * 0.1 + this.charge * 0.5);
-        this.phase = ((this.time * 0.2) % 1.0) * Math.PI * 2;
+        // Move the anchors on every solver step. A bounded rate correction
+        // follows Studio's stroke clock across frame drops and cycle wrap.
+        const error = (this.targetSwim ?? this.swim) - this.swim;
+        const correction = Math.tanh((error - Math.round(error))*7);
+        this.swim = (this.swim + delta*(1+.6*correction)/this.period) % 1;
+        this.phase = strokePhase(this.swim);
         this.updatePosition(delta, elapsed);
         //return await this.bridge.update();
     }

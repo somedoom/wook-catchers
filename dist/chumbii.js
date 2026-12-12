@@ -1,6 +1,6 @@
 import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,oralArmLengths} from './chumbii-wake.js';
+import {createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,filamentWake,oralArmLengths} from './chumbii-wake.js';
 import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
@@ -17,7 +17,7 @@ function resizePreview() {
   const width = glass.getBoundingClientRect().width;
   if (!width) return;
   previewDensity = devicePixelRatio;
-  const pixels = Math.min(1536, Math.max(240, Math.round(width * devicePixelRatio)));
+  const pixels = Math.min(1536, Math.max(240, Math.round(width * Math.max(1.75,devicePixelRatio))));
   if (pixels === glass.width) return;
   previewPixels = layer.width = layer.height = glass.width = glass.height = pixels;
   for (const context of [ctx,tissue]) context.setTransform(pixels/240,0,0,pixels/240,0,0);
@@ -78,7 +78,8 @@ for(let i=0;i<filamentCount+centralFilamentCount;i++) {
     const u=restRadius*Math.cos(rimAzimuth), v=step*j;
     const x=(seam?.x ?? pet.x+Math.cos(pet.angle)*u)-Math.sin(pet.angle)*v;
     const y=(seam?.y ?? pet.y+Math.sin(pet.angle)*u)+Math.cos(pet.angle)*v;
-    return {x,y,px:x,py:y};
+    const flow = seam ? null : filamentWake(length*j/segments/restRadius,j/segments,i);
+    return {x,y,px:x,py:y,flow};
   });
   pet.arms.push({seam,rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
 }
@@ -132,6 +133,7 @@ function propel() {
 }
 
 function step() {
+  const previousAngle = pet.angle;
   pet.angle -= poseOffset;
   pet.age += dt;
   pet.burst=rainbowBurst(pet.age-burstStart);
@@ -194,6 +196,8 @@ function step() {
   pet.roll += rollSpeed*1.55*(1-decay);
   rollSpeed *= decay;
   pet.angle += poseOffset;
+  const turn = limit(turnFrom(pet.angle-previousAngle)/(1.65*dt),-1,1);
+  pet.bellBank = (pet.bellBank ?? 0)*Math.exp(-dt*4.8) + turn*(1-Math.exp(-dt*4.8));
   water.step([], dt);
   // Match the fallback chain roots to the projected margin of the 3D bell.
   const rim = bellProfile(pet.swim,.93);
@@ -211,6 +215,23 @@ function step() {
     const centerArm=arm.frond!==undefined;
     for (let j=1;j<arm.nodes.length;j++) {
       const node=arm.nodes[j];
+      if (node.flow?.gather) {
+        // Project the inward current onto the moving ribbon cross-section.
+        const last = central[0].nodes.length-1;
+        const row = node.flow.row * last;
+        const lo = Math.max(0,Math.round(row)-1), hi = Math.min(last,Math.round(row)+1);
+        let x=0, y=0, dx=0, dy=0;
+        for (let i=0; i<oralArmLengths.length; i++) {
+          const a=pet.arms[i].nodes[lo], b=pet.arms[i].nodes[hi];
+          x+=a.x; y+=a.y; dx+=b.x-a.x; dy+=b.y-a.y;
+        }
+        const span=Math.hypot(dx,dy)||1;
+        const side=((x/oralArmLengths.length-node.x)*dy-(y/oralArmLengths.length-node.y)*dx)/span;
+        const pull=Math.sign(side)*limit((Math.abs(side)-.38*pet.r)*2.65,0,3.4*pet.r);
+        const impulse=pull*node.flow.gather*dt*(1-Math.exp(-dt*1.85));
+        node.px-=impulse*dy/span;
+        node.py+=impulse*dx/span;
+      }
       if(centerArm){
         const root = arm.nodes[0];
         const downX = -Math.sin(pet.angle), downY = Math.cos(pet.angle);

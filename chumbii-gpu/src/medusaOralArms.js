@@ -184,8 +184,9 @@ export class MedusaOralArms {
 
     async updateFlow(renderer,dt) {
         const {phase,transformationObject} = this.medusa;
-        // Same muscle radius and phase delay used by getBellPosition.
-        this.wake.advance(1.3+.3*Math.cos(phase-.8),dt);
+        // Circumferential mean of the muscle wave, excluding local bank.
+        const wave = phase-.8;
+        this.wake.advance(1.3+.3*Math.cos(wave)-.036*Math.sin(wave),dt);
         for (const [i,frond] of this.fronds.entries()) {
             frond.advance(this.wake,dt);
             MedusaOralArms.motion.array[i].set(frond.stretch,frond.bend,frond.fold,frond.tipFold);
@@ -291,6 +292,7 @@ export class MedusaOralArms {
 
         // Two fine threads take their attachments from each ribbon. Their
         // solver reads these positions without applying force to the sheet.
+        this.wakeRows = arms[0].map((_,row)=>arms.map(arm=>arm[row][1].id));
         this.filamentSeams = arms.flatMap((arm,i)=>[arm[12+i][1],arm[19+i][3]]);
         const firstId = arms[0][0][0].id;
         const armCount = armsNum*armsLength*armsWidth;

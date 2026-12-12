@@ -5,10 +5,10 @@ import {
     varying,
     vec3,
     transformNormalToView,
-    If, mix, smoothstep, Loop, instancedArray, instanceIndex, uint, cos, sin, float, mrt, vec4
+    If, mix, select, smoothstep, Loop, instancedArray, instanceIndex, uint, cos, sin, float, mrt, vec4
 } from "three/tsl";
 
-import {filamentCount,centralFilamentCount,filamentLength} from '../../dist/chumbii-wake.js';
+import {filamentCount,centralFilamentCount,filamentLength,filamentWake} from '../../dist/chumbii-wake.js';
 import {conf} from "./conf";
 import {Medusa} from "./medusa";
 import {MedusaOralArms} from "./medusaOralArms";
@@ -72,12 +72,16 @@ export class MedusaTentacles {
             }
             const a=guide(vertexIds.x,segment.sub(1)), b=guide(vertexIds.y,segment);
             const c=guide(vertexIds.z,segment.add(1)), d=guide(vertexIds.w,segment.add(2));
-            const chord=c.sub(b);
-            const m0=c.sub(a).mul(.5), m1=d.sub(b).mul(.5);
-            const qa=chord.mul(3).sub(m0.mul(2)).sub(m1);
-            const qb=m0.add(m1).sub(chord.mul(2));
-            const centerline=b.add(m0.add(qa.add(qb.mul(u)).mul(u)).mul(u));
-            const tangent=m0.add(qa.mul(2).add(qb.mul(u).mul(3)).mul(u)).normalize();
+            // A uniform cubic B-spline spreads a bend across three spans.
+            // Extrapolate the missing neighbours so the seam and tip stay exact.
+            const prev = select(vertexIds.x.equal(vertexIds.y), b.mul(2).sub(c), a);
+            const next = select(vertexIds.z.equal(vertexIds.w), c.mul(2).sub(b), d);
+            const start = prev.add(b.mul(4)).add(c).div(6);
+            const slope = c.sub(prev).mul(.5);
+            const quadratic = prev.sub(b.mul(2)).add(c).mul(.5);
+            const cubic = next.sub(prev).add(b.sub(c).mul(3)).div(6);
+            const centerline = start.add(slope.add(quadratic.add(cubic.mul(u)).mul(u)).mul(u));
+            const tangent = slope.add(quadratic.mul(2).add(cubic.mul(u).mul(3)).mul(u)).normalize();
             const across=tangent.cross(vec3(.17,.96,.21)).normalize();
             const normal=across.mul(sin(angle)).add(tangent.cross(across).mul(cos(angle)));
             const position=centerline.add(normal.mul(width)).toVar();
@@ -100,7 +104,8 @@ export class MedusaTentacles {
             const fog = Background.getFog;
             const strand = float(attribute('strand'));
             const density = sin(strand.mul(2.17)).mul(.10).add(.44);
-            return density.mul(fog);
+            const taper = smoothstep(.002,.011,attribute('width')).mul(.54).add(.46);
+            return density.mul(taper).mul(fog);
         })();
         MedusaTentacles.material.mrtNode = mrt( {
             bloomIntensity: Fn(() => {
@@ -120,6 +125,9 @@ export class MedusaTentacles {
         #################################### */
         const tentacleNum = filamentCount+centralFilamentCount;
         const tentacles = [], attachmentQuads = [], proxyIds = [];
+        const wakeParams = [];
+        const rows = this.medusa.arms.wakeRows;
+        const seams = instancedArray(new Uint32Array(rows.flat()), 'uvec4');
         for (let x=0; x<tentacleNum; x++) {
             const col = Math.floor(x*bellMarginWidth/filamentCount);
             const inner = x>=filamentCount;
@@ -153,7 +161,10 @@ export class MedusaTentacles {
                 // The rim carries the sewn end around a turn. Distal
                 // nodes retain the water's frame until tension reaches them.
                 const f = (y-2)/spans;
-                vertex.turnCoupling = .045+.955*Math.exp(-4.8*f);
+                const flow = filamentWake(length*f, f, x);
+                vertex.turnCoupling = inner ? .045+.955*Math.exp(-4.8*f) : flow.carry;
+                const drag = inner ? .51 : .52 + .14*Math.sin(x*1.43) + .20*f*f;
+                wakeParams.push(flow.row*(rows.length-1), inner ? 0 : flow.gather, drag, f);
                 offset.y -= segmentLength;
                 const drift = .13*segmentLength*Math.sin(f*5.2+x*1.7);
                 offset.x += drift*Math.cos(azimuth);
@@ -161,7 +172,7 @@ export class MedusaTentacles {
                 bridge.registerVertex(medusaId, vertex, zenith, azimuth, inner, offset.clone(), 0, false);
                 physics.addSpring(tentacle[y-1], vertex, springStrength, 1);
                 if (tentacle[y-2]!==tentacle[y-1]) {
-                    physics.addSpring(tentacle[y-2], vertex, springStrength, 1);
+                    physics.addSpring(tentacle[y-2], vertex, inner ? springStrength : springStrength*.52, 1);
                 }
                 tentacle.push(vertex);
             }
@@ -199,6 +210,12 @@ export class MedusaTentacles {
         // tension can pull the next span around the skirt on the next step.
         const freeIds = tentacles.flatMap(chain=>chain.slice(3).map(v=>v.id));
         const freeNodes = instancedArray(new Uint32Array(freeIds),'uint');
+        const wakeSamples = instancedArray(new Float32Array(wakeParams), 'vec4');
+        const wakeCenter = row => {
+            const ids = seams.element(row);
+            const point = id => physics.positionData.element(id).xyz;
+            return point(ids.x).add(point(ids.y)).add(point(ids.z)).add(point(ids.w)).mul(.25);
+        };
         this.settleFilaments = Fn(()=>{
             const id = freeNodes.element(instanceIndex);
             const center = Medusa.uniforms.matrix.mul(vec4(0,0,0,1)).xyz;
@@ -220,8 +237,29 @@ export class MedusaTentacles {
             const jet=MedusaOralArms.waterAt(depth.sub(MedusaOralArms.rimDepth.element(0)))
                 .mul(smoothstep(.35,2.4,radial.length()).oneMinus());
             const water=ambient.add(down.mul(jet.mul(.92))).sub(radial.mul(jet).mul(.42));
+            // Pull across the local wake, never along it. The four ribbon
+            // seams preserve the previous heading through a reversal.
+            const sample = wakeSamples.element(instanceIndex);
+            const row = uint(sample.x);
+            const a = wakeCenter(row);
+            const b = wakeCenter(row.add(1).min(uint(rows.length).sub(uint(1))));
+            // Use a longer tangent than a single pleat so free strands
+            // cannot snap sideways when two neighbouring folds meet.
+            const axis = wakeCenter(row.add(3).min(uint(rows.length).sub(uint(1))))
+                .sub(wakeCenter(row.max(uint(2)).sub(uint(2))));
+            const toward = mix(a,b,sample.x.fract()).sub(pos);
+            const across = toward.sub(axis.mul(toward.dot(axis).div(axis.dot(axis).max(.00001))));
+            const distance = across.length().max(.001);
+            const inflow = distance.sub(.38).max(0).mul(jet.mul(.6).add(2.65)).min(3.4);
+            const draw = across.mul(inflow.div(distance)).mul(sample.y);
             const velocity=physics.forceData.element(id).xyz.toVar();
-            velocity.addAssign(water.div(360).sub(velocity).mul(this.medusa.arms.drag).mul(.51));
+            const eddy = vec3(
+                sin(pos.z.mul(1.7).sub(t.mul(.68)).add(pos.y.mul(.89))),
+                cos(pos.x.mul(1.3).add(t.mul(.81)).sub(pos.z.mul(.89))),
+                sin(pos.y.mul(1.4).sub(pos.x.mul(.91)).add(t.mul(.73)))
+            ).mul(smoothstep(.32,1,sample.w)).mul(.36);
+            const flow = water.add(draw).add(eddy);
+            velocity.addAssign(flow.div(360).sub(velocity).mul(this.medusa.arms.drag).mul(sample.z));
             If(push.greaterThan(0),()=>{
                 physics.positionData.element(id).assign(vec4(pos.add(down.mul(push)),1));
                 velocity.subAssign(down.mul(velocity.dot(down).min(0)));
@@ -256,7 +294,7 @@ export class MedusaTentacles {
                 const ids=[-1,0,1,2].map(k=>tentacles[i][2+Math.min(spans,Math.max(0,step+k))].id);
                 const row=[];
                 const caliber=(i<filamentCount ? 1 : .82)*(.91+.14*Math.cos(i*1.93));
-                const width=tentacleRadius*caliber*(1-.80*Math.pow(j/samples,1.1))*Math.min(1,.35+t);
+                const width=tentacleRadius*caliber*(1-.66*Math.pow(j/samples,1.1))*Math.min(1,.35+t);
                 for (let x=0;x<tentacleRadialSegments;x++) {
                     const angle=x*Math.PI*2/tentacleRadialSegments;
                     row.push(addTentacleVertex(ids,angle,width));

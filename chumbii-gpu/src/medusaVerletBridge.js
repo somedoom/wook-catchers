@@ -80,7 +80,7 @@ export class MedusaVerletBridge {
         this.offsetData = instancedArray(offsetArray, 'vec4');
 
         this.medusaTransformData = uniformArray(new Array(this.medusaCount).fill(0).map(() => { return new THREE.Matrix4(); }));
-        this.medusaPhaseData = uniformArray(new Array(this.medusaCount).fill(0));
+        this.medusaPhaseData = uniformArray(this.medusae.map(medusa => medusa.phase));
         this.uniforms.vertexStart = uniform(0, "uint");
         this.uniforms.vertexCount = uniform(this.vertexCount, "uint");
         this.medusae.forEach((medusa, index) => {

@@ -140,7 +140,18 @@ def check_audio_collapse(page):
 
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {createBellWake,createFrond} = await import('./chumbii-wake.js');
+        const {createBellWake,createFrond,strokePhase,filamentWake,filamentCount,filamentLength} = await import('./chumbii-wake.js');
+        const {bellProfile} = await import('./chumbii-tissue.js');
+        const rim = t => bellProfile(t,.93).radius;
+        if (Math.abs(rim(0)-rim(1))>1e-6 || rim(.33)>rim(0)*.76 ||
+            Math.abs(strokePhase(1)-strokePhase(0)-2*Math.PI)>1e-6)
+            throw Error('Bell must squeeze early, then refill continuously across the stroke boundary');
+        for(let i=0;i<filamentCount;i++) {
+            const length=filamentLength(i);
+            const middle=filamentWake(length*.4,.4,i), tip=filamentWake(length,1,i);
+            if (middle.gather<.45 || tip.gather!==0 || tip.carry>.05)
+                throw Error('Fishing ends must be free of the central pull and trail through turns');
+        }
         const wake = createBellWake();
         const peaks = [0,0], times = [0,0];
         for(let frame=0; frame<420; frame++) {
@@ -245,7 +256,7 @@ def check_chumbii(page):
         assert snapshot() != before
         assert abs(box["width"]-box["height"]) < 1
         assert glass.evaluate("""c => c.width===c.height && c.width===Math.max(240,
-            Math.min(1536,Math.round(c.getBoundingClientRect().width*devicePixelRatio)))""")
+            Math.min(1536,Math.round(c.getBoundingClientRect().width*Math.max(1.75,devicePixelRatio))))""")
         if page.locator("#petVolume").is_visible():
             page.wait_for_function("petVolume.width===petGlass.width && petVolume.height===petGlass.height")
         assert glass.evaluate("""c=>{

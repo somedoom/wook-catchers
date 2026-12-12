@@ -58,6 +58,26 @@ export function createFrond(index) {
   };
 }
 
+// The muscle shortens quickly, then the bell coasts as it fills. The
+// continuous phase also drives the displaced water and the glow.
+export function strokePhase(swim) {
+  const angle = swim * Math.PI * 2;
+  return .8 + angle + .58 * (1 - Math.cos(angle)) + .20 * Math.sin(angle);
+}
+
+// The wake curves with the mouth-arms. Sample farther down their seams as
+// distance from the rim increases, then release the fishing ends to the water.
+export function filamentWake(distance, fraction, strand) {
+  const start = .32 + .10 * Math.sin(strand * 1.87);
+  const release = Math.max(0, Math.min(1, (fraction - start) / (.98 - start)));
+  const loose = release * release * (3 - 2 * release);
+  return {
+    row: Math.min(.99, (distance + .95) / 5.65),
+    gather: (1 - loose) * (1 - Math.exp(-distance * 2)) * (.92 + .18 * Math.cos(strand * 2.39)),
+    carry: Math.exp(-distance * (1.36 + .24 * Math.sin(strand * 1.81)))
+  };
+}
+
 // Interleave long fishing tentacles with shorter threads around the rim.
 // Length is expressed in the same body-space units as the GPU bell.
 export const filamentCount=36;

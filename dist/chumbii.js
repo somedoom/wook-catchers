@@ -1,7 +1,7 @@
 import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
-import {createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,filamentWake,oralArmLengths} from './chumbii-wake.js';
-import {bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
+import {spinStroke,rollDecay,marginLength,createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,filamentWake,oralArmLengths} from './chumbii-wake.js';
+import {bellVertex, bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
 const dialog = document.querySelector('#petTank');
@@ -69,7 +69,7 @@ pet.arms.forEach((arm,i)=>{
 for(let i=0;i<filamentCount+centralFilamentCount;i++) {
   const innerIndex=i-filamentCount;
   const parent=innerIndex<0 ? null : pet.arms[Math.floor(innerIndex/2)];
-  const seam=parent?.nodes[Math.round((innerIndex%2===0 ? .32 : .5)*(parent.nodes.length-1))];
+  const seam=parent?.nodes[Math.round((innerIndex%2===0 ? .27 : .35)*(parent.nodes.length-1))];
   const rimAzimuth=i*2*Math.PI/filamentCount;
   const length=filamentLength(i)*restRadius;
   const segments=Math.ceil(length/(restRadius*.3));
@@ -81,7 +81,7 @@ for(let i=0;i<filamentCount+centralFilamentCount;i++) {
     const flow = seam ? null : filamentWake(length*j/segments/restRadius,j/segments,i);
     return {x,y,px:x,py:y,flow};
   });
-  pet.arms.push({seam,rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
+  pet.arms.push({seam,outer:!parent,rimAzimuth,phase:rimAzimuth*2.39,nodes,step,restStep:step});
 }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let depth = .55, target = null, contact = null, glow = 0, ring = null;
@@ -139,7 +139,10 @@ function step() {
   pet.burst=rainbowBurst(pet.age-burstStart);
   const curiosity = pet.age - curiousSince;
   const investigating = curiosity < 4.5;
-  const near = contact ? .86 : investigating ? .72 : .50 + .29*Math.sin(pet.age*.26);
+  const spin = twirl && spinStroke(pet.age-twirl.start,twirl.sign);
+  const driftDepth=.50 + .29*Math.sin(pet.age*.26);
+  const near = spin ? Math.min(.96,twirl.depth + spin.lift) :
+    contact ? .86 : investigating ? .72 : driftDepth;
   depth += (near - depth) * dt * 1.6;
   const zoom = .73 + .45 * depth;
   pet.r = restRadius * zoom;
@@ -169,6 +172,13 @@ function step() {
       nextVisit=pet.age+4;
     }
   }
+  if (spin) {
+    // Sweep across the current and glide back along a wider arc. Give
+    // the turn room near the display edge without snapping to the center.
+    const inward=spin.light*limit((radius-46)/48,0,1)*.54;
+    pet.vx+=(Math.cos(pet.angle)*spin.sway*25+(120-pet.x)*inward)*dt;
+    pet.vy+=(Math.sin(pet.angle)*spin.sway*25+(120-pet.y)*inward)*dt;
+  }
   const drag = Math.exp(-dt * (contact ? 2.25 : 1.05));
   pet.vx *= drag;
   pet.vy *= drag;
@@ -181,34 +191,41 @@ function step() {
   const affection = stroking ? limit(turnFrom(Math.atan2(contact.x-pet.x,pet.y-contact.y)-pet.angle),-.42,.42) : 0;
   lean += (affection-lean)*(1-Math.exp(-dt*(stroking?3.4:2.5)));
   poseOffset = lean + (investigating ? .13*Math.sin(3*curiosity)*Math.sin(Math.PI*curiosity/4.5) : 0);
-  if(twirl){
-    const f = limit((pet.age-twirl.start)/4.4,0,1);
-    // A shallow rolling arc lets the tips follow without winding the chains around the bell.
-    poseOffset += twirl.sign*.42*Math.sin(2*Math.PI*f)*Math.sin(Math.PI*f);
-    // The gesture supplies torque for a short stroke. Water drag acts
-    // throughout, so angular velocity carries through the gesture release.
-    const stroke = limit((pet.age-twirl.start)/2.4,0,1);
-    rollSpeed += twirl.sign * (4*Math.PI/(2.4*1.55)) * Math.sin(Math.PI*stroke)**2 * dt;
-    pet.spinLight = Math.sin(Math.PI*f)**2;
-    if (f===1) {twirl=null;pet.spinLight=0;}
+  pet.spinLight=spin?.light ?? 0;
+  pet.spinPitch=spin?.pitch ?? 0;
+  pet.spinProgress=spin?.progress ?? 0;
+  if (spin) {
+    poseOffset+=spin.bank;
+    rollSpeed+=spin.torque*dt;
+    if (spin.progress===1) twirl=null;
   }
-  const decay = Math.exp(-dt/1.55);
-  pet.roll += rollSpeed*1.55*(1-decay);
+  const decay = Math.exp(-dt/rollDecay);
+  pet.roll += rollSpeed*rollDecay*(1-decay);
   rollSpeed *= decay;
   pet.angle += poseOffset;
   const turn = limit(turnFrom(pet.angle-previousAngle)/(1.65*dt),-1,1);
   pet.bellBank = (pet.bellBank ?? 0)*Math.exp(-dt*4.8) + turn*(1-Math.exp(-dt*4.8));
   water.step([], dt);
   // Match the fallback chain roots to the projected margin of the 3D bell.
-  const rim = bellProfile(pet.swim,.93);
+  const rim = bellProfile(pet.swim,1+marginLength);
   pet.span = pet.r*rim.radius;
   pet.lip = -pet.r*rim.height;
-  pet.pitch = .32+.20*Math.sin(pet.age*.37);
+  pet.pitch = .32+.20*Math.sin(pet.age*.37)-.55*pet.spinPitch;
   pet.rimDepth=frontRimDepth(pet);
   pet.wake.advance(rim.radius,dt);
   for (const arm of pet.arms) {
     if (!arm.frond) continue;
     arm.frond.advance(pet.wake,dt);
+  }
+  // The free edge can face inward even as the shoulder expands. Use
+  // each local hem point for the outer roots, leaving oral seams intact.
+  const c=Math.cos(pet.angle), s=Math.sin(pet.angle);
+  for (const arm of pet.arms) {
+    if (!arm.outer) continue;
+    const [x,y]=bellVertex(pet,1,arm.rimAzimuth+pet.roll);
+    arm.seam ??= {};
+    arm.seam.x=pet.x+c*x-s*y;
+    arm.seam.y=pet.y+s*x+c*y;
   }
   trail(pet, dt, pet.age, null, water, []);
   for (const arm of pet.arms) {
@@ -287,7 +304,7 @@ function paint(now) {
   if(!volume.hidden){frame=requestAnimationFrame(paint);return;}
   ctx.clearRect(0,0,240,240);
   tissue.clearRect(0,0,240,240);
-  drawTissue(tissue, pet, depth, glow);
+  drawTissue(tissue, pet);
   ctx.globalAlpha = .66 + .30 * depth + .04 * glow;
   ctx.drawImage(layer,0,0,240,240);
   ctx.globalAlpha = 1;
@@ -351,7 +368,7 @@ glass.onpointermove = event => {
   if(radius>12 && previous>12 && radius<100 && Math.abs(arc)<.85) contact.sweep+=arc;
   else contact.sweep=0;
   if(!contact.spun && !twirl && Math.abs(contact.sweep)>Math.PI*1.6){
-    twirl={sign:Math.sign(contact.sweep),start:pet.age};
+    twirl={sign:Math.sign(contact.sweep),start:pet.age,depth};
     contact.spun=true;
     glow=.6;
   }

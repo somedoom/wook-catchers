@@ -1,6 +1,6 @@
 // Bell surface adapted from Holtsetio's Aurelia (MIT), src/medusaBellFormula.js.
 // Each arm is swept along its own moving chain in screen space.
-import {strokePhase} from './chumbii-wake.js';
+import {strokePhase, bellMeridian, marginLength} from './chumbii-wake.js';
 const tau = Math.PI * 2;
 const {sin, cos, max, min} = Math;
 const clamp = x => max(0, min(1, x));
@@ -10,19 +10,16 @@ function smooth(a,b,t){
   return x*x*(3-2*x);
 }
 export function bellProfile(swim,z,bank=0) {
-  const phase=strokePhase(swim);
-  const edge=smooth(.28,.93,z);
-  const wave=phase-.95*z*z+.23*edge*bank;
-  const opening=cos(wave), rim=sin(wave)*edge;
-  const polar=z*Math.PI*(.515-.106*opening-.035*rim);
-  return {radius:sin(polar)*(1.3+opening*(.19+.11*edge)-.036*rim-.045*edge*bank),
-    height:cos(polar)*(1-.075*cos(phase-.20)+.024*sin(phase))+.055*edge*bank};
+  return bellMeridian(strokePhase(swim),z,bank);
 }
 
-function bellVertex(pet,u,a) {
-  const z=u*(.93+.018*sin(3*a+pet.age*.3));
-  const profile=bellProfile(pet.swim,z,(pet.bellBank ?? 0)*cos(a));
-  const radial=pet.r*profile.radius*(1+.018*z*z*sin(16*a+pet.age*.31));
+export function bellVertex(pet,u,a) {
+  const z=u*(1+marginLength);
+  const phase=strokePhase(pet.swim);
+  const ripple=.08*sin(2*a+phase)+.045*sin(3*a-phase);
+  const lag=.13*sin(a+phase)+.055*sin(5*a-phase);
+  const profile=bellMeridian(phase,z,(pet.bellBank ?? 0)*cos(a),ripple,lag);
+  const radial=pet.r*profile.radius*(1+.018*u*u*cos(16*a+.22*sin(3*a+phase)));
   return [radial*cos(a),-pet.r*profile.height+pet.pitch*radial*sin(a)];
 }
 
@@ -59,7 +56,7 @@ function veil(ctx, pet, arm, index, light) {
     const tip = clamp((f-.64)/.36);
     const twist = index + pet.roll + f*7.8 - .65*pet.age + .32*f*sin(f*9-pet.age*.94+index) + tip*tip*(3.4+2.6*(arm.frond?.bend ?? 0));
     const ruffle = sin(58*f + index - pet.age*1.5);
-    const width = pet.r * (ribbon ? .19 : .019) * (ribbon ? 1-.67*tip : 1-.93*f) * (.86 + .14*ruffle);
+    const width = pet.r * (ribbon ? .19 : arm.outer ? .014 : .018) * (ribbon ? 1-.67*tip : 1-.93*f) * (.86 + .14*ruffle);
     for(let k=0;k<=strips;k++){
       const across = 2*k/strips-1;
       const offset = width * (across*(.47+.5*cos(twist)) + .4*sin(twist+across*2.8) + .32*ruffle*across*across);
@@ -72,19 +69,31 @@ function veil(ctx, pet, arm, index, light) {
       edges[k].push(outsideSkirt(px,py,clearance-drop));
     }
   }
+  if (pet.spinLight>.001) {
+    const path=edges[strips];
+    const wave=pet.spinProgress*(ribbon?2.19:1.83)-(ribbon?.66:.68)+.06*sin(index*2.39);
+    ctx.save();ctx.globalCompositeOperation='screen';
+    ctx.strokeStyle=pet.tintShade(.52,.83,'rim');
+    ctx.lineWidth=ribbon?1.1:.48;
+    for(let j=1;j<path.length;j++){
+      ctx.globalAlpha=pet.spinLight*(1-smooth(0,.21,Math.abs(j/steps-wave)));
+      ctx.beginPath();ctx.moveTo(...path[j-1]);ctx.lineTo(...path[j]);ctx.stroke();
+    }
+    ctx.restore();
+  }
   for(let k=0;k<strips;k++){
     const edge=edges[k],other=edges[k+1];
     const gradient=ctx.createLinearGradient(nodes[0].x,nodes[0].y,nodes[last].x+.01,nodes[last].y+.01);
-    gradient.addColorStop(0,pet.tintShade(.41,.52,ribbon?"fold":"rim"));
+    gradient.addColorStop(0,pet.tintShade(arm.outer?.62:.41,arm.outer?.38:.52,ribbon?"fold":"rim"));
     const midTone = ribbon ? (k<2 ? "underside" : "arms") : "rim";
-    gradient.addColorStop(.46,pet.tintShade(.12+k*.04,.43+.15*light,midTone));
+    gradient.addColorStop(.46,pet.tintShade(arm.outer?.48:.12+k*.04,arm.outer?.32:.43+.15*light,midTone));
     gradient.addColorStop(1,pet.tintShade(.28,.22,"fold"));
     ctx.beginPath();ctx.moveTo(...edge[0]);
     for(const p of edge)ctx.lineTo(...p);
     for(let i=other.length-1;i>=0;i--)ctx.lineTo(...other[i]);
     ctx.closePath();ctx.fillStyle=gradient;ctx.fill();
     ctx.beginPath();ctx.moveTo(...edge[0]);for(const p of edge)ctx.lineTo(...p);
-    ctx.lineWidth=ribbon?.24:.32;ctx.strokeStyle=gradient;ctx.stroke();
+    ctx.lineWidth=ribbon?.24:arm.outer?.23:.32;ctx.strokeStyle=gradient;ctx.stroke();
     if (ribbon && k===strips-1) {
       ctx.beginPath();ctx.moveTo(...other[0]);
       for (const p of other) ctx.lineTo(...p);
@@ -135,15 +144,13 @@ function veil(ctx, pet, arm, index, light) {
   }
 }
 
-export function drawTissue(ctx, pet, depth, touch) {
+export function drawTissue(ctx, pet) {
   const phase=pet.swim*tau, time=pet.age;
   const light=.5+.5*cos(phase);
   for (const [i,arm] of pet.arms.entries())
     if (arm.mouthAzimuth===undefined) veil(ctx,pet,arm,i,light);
   ctx.save();ctx.translate(pet.x,pet.y);ctx.rotate(pet.angle);
   const r=pet.r;
-  // Aurelia's phase delay increases towards the margin. It gives the skirt
-  // time to flare out while the crown has already begun the next stroke.
   const vertex=(u,a)=>bellVertex(pet,u,a);
   function curved(start,end,steps,point) {
     for(let i=0;i<=steps;i++){
@@ -164,10 +171,10 @@ export function drawTissue(ctx, pet, depth, touch) {
       const colour=ctx.createLinearGradient(-1.55*r,0,1.55*r,0);
       const alpha=(front?.43:.22)+edge*.2;
       colour.addColorStop(0,pet.tintShade(.21,alpha));
-      colour.addColorStop(.22,pet.tintShade(.54,.34+crown*.37));
+      colour.addColorStop(.22,pet.tintShade(.31,.32+crown*.29));
       colour.addColorStop(.54,pet.tintShade(0,.18+edge*.22,front?"bell":"underside"));
       colour.addColorStop(.79,pet.tintShade(.16,.31));
-      colour.addColorStop(1,pet.tintShade(.68,.69));
+      colour.addColorStop(1,pet.tintShade(.36,.55));
       ctx.fillStyle=colour;ctx.fill();
       if (front && pet.burst) {
         const band=1-smooth(0,.55,Math.abs(v-1.32*pet.burst.travel));
@@ -221,8 +228,5 @@ export function drawTissue(ctx, pet, depth, touch) {
     }
     ctx.restore();
   }
-  // Specular crescent follows the contracting crown.
-  ctx.beginPath();curved(.15,.65,30,u=>vertex(u,2.99-.35*u));
-  ctx.lineWidth=.7+depth*.4;ctx.strokeStyle='rgba(229,255,255,'+(.5+.35*touch)+')';ctx.stroke();
   ctx.restore();
 }

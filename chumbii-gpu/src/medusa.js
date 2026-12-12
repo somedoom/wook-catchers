@@ -111,6 +111,8 @@ export class Medusa {
         Medusa.uniforms.burstTravel = uniform(0);
         Medusa.uniforms.spinLight = uniform(0);
         Medusa.uniforms.spinPhase = uniform(0);
+        Medusa.uniforms.spinProgress = uniform(0);
+        Medusa.uniforms.threadRadius = uniform(0);
         Medusa.uniforms.phase = uniform(0);
         Medusa.uniforms.charge = uniform(0);
 

@@ -65,6 +65,48 @@ export function strokePhase(swim) {
   return .8 + angle + .58 * (1 - Math.cos(angle)) + .20 * Math.sin(angle);
 }
 
+// A finger circle loads the turn, then a stronger stroke releases it.
+// Integrated torque divided by drag gives one full revolution including
+// the coast. Opposite directions share the same timing and light path.
+export const rollDecay = 1.55;
+export function spinStroke(seconds,sign) {
+  const f=Math.max(0,Math.min(1,seconds/4.4));
+  const pulse=(start,width)=>Math.sin(Math.PI*Math.max(0,Math.min(1,(seconds-start)/width)))**2;
+  const load=pulse(0,.72), drive=pulse(.32,1.85), glide=pulse(1.30,3.10);
+  const torque=sign*4*Math.PI/rollDecay*(1.045*drive/1.85-.045*load/.72);
+  return {
+    torque, progress:f, light:Math.sin(Math.PI*f)**2,
+    bank:sign*(.57*drive-.39*glide-.13*load),
+    pitch:.19*load-.44*drive+.34*glide,
+    lift:.19*pulse(.48,3.45),
+    sway:sign*(drive-glide*.64)
+  };
+}
+
+// Mean meridian of the bell in body units. The shoulder ends at z=1.
+// The margin continues along a bending arc, with its length measured
+// along the tissue. Mirror the GPU muscle targets for Canvas and the jet.
+export const marginLength = .336;
+export function bellMeridian(phase,z,bank=0,ripple=0,lag=0) {
+  const u=Math.min(z,1), t=Math.max(0,(u-.28)/.72);
+  const edge=t*t*(3-2*t), local=phase+edge*(.23*bank-ripple);
+  const c=Math.cos(local-.47), s=Math.sin(local-.47);
+  const polar=u*(1.43-.14*c+.06*s);
+  let radius=Math.sin(polar)*(1.38+.125*Math.cos(local-.23)-.04*edge*bank);
+  let height=Math.cos(polar)*(.82-.092*Math.cos(phase+.42))+.055*edge*bank;
+  if (z>1) {
+    const f=(z-1)/marginLength;
+    const start=.20+.22*c-.08*s;
+    const roll=Math.tanh(1.9*Math.cos(local-1.04-(.26+lag)*f));
+    const sweep=f*(1.52*roll-.22-start);
+    const mid=start+.5*sweep;
+    const chord=(z-1)*(1-sweep*sweep/24+sweep**4/1920);
+    radius+=chord*Math.sin(mid);
+    height-=chord*Math.cos(mid);
+  }
+  return {radius,height};
+}
+
 // The wake curves with the mouth-arms. Sample farther down their seams as
 // distance from the rim increases, then release the fishing ends to the water.
 export function filamentWake(distance, fraction, strand) {
@@ -78,13 +120,13 @@ export function filamentWake(distance, fraction, strand) {
   };
 }
 
-// Interleave long fishing tentacles with shorter threads around the rim.
-// Length is expressed in the same body-space units as the GPU bell.
+// One long thread on the inside seam of each mouth-arm, one shorter
+// thread on its outer fold. Even the longest rim thread ends before them.
 export const filamentCount=36;
 export const centralFilamentCount=8;
 export function filamentLength(i) {
-  if (i>=filamentCount) return 5.85+1.35*Math.sin((i-filamentCount)*2.18+.45);
-  return [8.1,4.1,6.7][i%3]+.8*Math.sin(i*2.39+.4)+.38*Math.sin(i*.91);
+  if (i>=filamentCount) return [9.7,7.05,8.25,6.45,9.05,7.35,8.6,6.75][i-filamentCount];
+  return [5.25,3.5,4.42][i%3]+.48*Math.sin(i*2.39+.4)+.24*Math.sin(i*.91);
 }
 
 export const oralArmLengths = [5.7,4.75,6.45,5.25];

@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
-import {Fn, instanceIndex, uniform, If, uniformArray, abs, instancedArray, normalize} from "three/tsl";
-import {getBellPosition} from "./medusaBellFormula";
+import {Fn, instanceIndex, uniform, If, uniformArray, instancedArray} from "three/tsl";
+import {getBellPosition, marginOffset} from "./medusaBellFormula";
 
 export class MedusaVerletBridge {
     physics = null;
@@ -106,10 +106,8 @@ export class MedusaVerletBridge {
 
                 const position = getBellPosition(phase, zenith, azimuth, bottomFactor).toVar();
 
-                If(abs(directionalOffset).greaterThan(0.0), () => {
-                    const p1 = getBellPosition(phase, zenith + 0.001, azimuth, bottomFactor);
-                    const dir = normalize(p1 - position);
-                    offset.assign(dir * directionalOffset);
+                If(directionalOffset.greaterThan(0.0), () => {
+                    offset.assign(marginOffset(phase, azimuth, directionalOffset));
                 });
                 const result = (medusaTransform * (position + offset)).xyz;
                 this.physics.positionData.element(vertexId).xyz.assign(result);

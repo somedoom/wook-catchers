@@ -63,7 +63,10 @@ export async function createTank(canvas, pose) {
     model.position.applyAxisAngle(axis,steering);
     world.add(model.position);
     model.position.copy(world);
-    model.rotation.y+=state.roll;
+    // Pitch the swim axis before rolling around it. The skirt, fronds
+    // and filaments inherit the same change of basis at every substep.
+    model.rotateX(state.spinPitch ?? 0);
+    model.rotateY(state.roll);
     model.rotateOnWorldAxis(axis,steering);
     model.updateMatrix();
     // Project the turn into the bell plane after roll. The leading flank
@@ -119,8 +122,10 @@ export async function createTank(canvas, pose) {
     }
     Medusa.uniforms.spinLight.value=state.spinLight ?? 0;
     Medusa.uniforms.spinPhase.value=state.roll;
+    Medusa.uniforms.spinProgress.value=state.spinProgress ?? 0;
     const distance=10.8-(state.depth-.5)*3.4;
     const extent=distance*tangent;
+    Medusa.uniforms.threadRadius.value=Math.min(.012,1.5*extent/state.previewPixels);
     camera.position.set(world.x-(state.x-120)/120*extent,
       world.y-(120-state.y)/120*extent-.48,world.z+distance);
     camera.updateMatrixWorld();
@@ -134,6 +139,7 @@ export async function createTank(canvas, pose) {
     await physics.update(dt,state.age);
     await jelly.arms.updateFlow(renderer,physics.time-startTime);
     await renderer.computeAsync(jelly.tentacles.measureExits);
+    await renderer.computeAsync(jelly.tentacles.sampleTrail);
     await renderer.computeAsync(jelly.tentacles.settleFilaments);
     await post.renderAsync();
   }

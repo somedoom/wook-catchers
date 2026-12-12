@@ -140,9 +140,16 @@ def check_audio_collapse(page):
 
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {createBellWake,createFrond,strokePhase,filamentWake,filamentCount,filamentLength} = await import('./chumbii-wake.js');
+        const {createBellWake,createFrond,strokePhase,marginLength,spinStroke,rollDecay,filamentWake,filamentCount,centralFilamentCount,filamentLength} = await import('./chumbii-wake.js');
         const {bellProfile} = await import('./chumbii-tissue.js');
-        const rim = t => bellProfile(t,.93).radius;
+        const rim = t => bellProfile(t,1+marginLength).radius;
+        const shoulder = t => bellProfile(t,1).radius;
+        // The lip curls inside, then stays there through early refill.
+        // A uniformly scaled dome cannot pass these checks.
+        if (!(rim(0)>shoulder(0)+.12 && rim(.33)<shoulder(.33)-.12 &&
+              shoulder(.58)>shoulder(.33)+.09 && rim(.58)<shoulder(.58)-.08 &&
+              rim(.9)>shoulder(.9)+.12))
+            throw Error('The lip must tuck under the shoulder and roll out late in refill');
         if (Math.abs(rim(0)-rim(1))>1e-6 || rim(.33)>rim(0)*.76 ||
             Math.abs(strokePhase(1)-strokePhase(0)-2*Math.PI)>1e-6)
             throw Error('Bell must squeeze early, then refill continuously across the stroke boundary');
@@ -151,6 +158,23 @@ def check_chumbii(page):
             const middle=filamentWake(length*.4,.4,i), tip=filamentWake(length,1,i);
             if (middle.gather<.45 || tip.gather!==0 || tip.carry>.05)
                 throw Error('Fishing ends must be free of the central pull and trail through turns');
+        }
+        const outer=Array.from({length:filamentCount},(_,i)=>filamentLength(i));
+        const inner=Array.from({length:centralFilamentCount},(_,i)=>filamentLength(i+filamentCount));
+        if (!(Math.max(...outer)<Math.min(...inner) &&
+            Math.max(...inner.filter((_,i)=>i%2))<Math.min(...inner.filter((_,i)=>!(i%2)))))
+            throw Error('Thread lengths must increase from rim to outer fold to central seam');
+        for (const sign of [-1,1]) {
+            let speed=0, angle=0;
+            const decay=Math.exp(-1/(60*rollDecay));
+            for(let frame=1;frame<=264;frame++){
+                const spin=spinStroke(frame/60,sign);
+                speed+=spin.torque/60;
+                angle+=speed*rollDecay*(1-decay);
+                speed*=decay;
+            }
+            if (sign*speed<.1 || Math.abs(angle+speed*rollDecay-sign*2*Math.PI)>.001)
+                throw Error('Spin must coast into a single complete turn in either direction');
         }
         const wake = createBellWake();
         const peaks = [0,0], times = [0,0];

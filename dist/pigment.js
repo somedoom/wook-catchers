@@ -1,6 +1,7 @@
 // An optical height field joins adjacent deposits into a single continuous surface.
 // Pigment identity and thickness survive mode changes independently of the backdrop.
 import {blendTint,tintNow} from './material-colour.js';
+import {makeReefLayer} from './reef.js';
 import {materials} from './visuals.js';
 const S=240,N=S*S,{min,max,sqrt,cos,sin,abs,floor,hypot,atan2,round}=Math;
 // Reference depth, environment reflection and specular strength by material ID.
@@ -69,6 +70,7 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
  }
 }
 export function makePigment(){
+ const drawReef=makeReefLayer();
  const workHeight=new Float32Array(N),workIds=new Uint8Array(N),finish=new Float32Array(N);
  const radiusMap=new Float32Array(N),angleMap=new Float32Array(N);
  for(let i=0;i<N;i++){const x=i%S-120,y=floor(i/S)-120;radiusMap[i]=hypot(x,y);angleMap[i]=atan2(y,x);}
@@ -198,7 +200,9 @@ export function makePigment(){
    }
    out[i*4+3]=255*(mat===17?cap(h*.48):cap(h*1.65));
   }
-  ctx.putImageData(image,0,0);return c;
+  ctx.putImageData(image,0,0);
+  drawReef(ctx,physics.bodies,workIds,out);
+  return c;
  }
  return {shade,ids:workIds,rgba:out};
 }

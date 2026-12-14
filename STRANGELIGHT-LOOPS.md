@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Koi and Anemones, version 10
+
+Takes selecting Koi (material 19) or Anemones (20) keep the version 9 command layout and six-byte colour trailer. Koi spacing is 42 display pixels and Anemones spacing is 32, scaled by brush size. Seed each placement as in the existing material solver. Each simulation shuffles its own Natural coat deck on the first natural koi and after each set of 16. Reset clears the deck. Palette fish use the active palette and stroke phase, with markings offset along that same track. See `dist/koi-coats.js` and `dist/reef.js` for the seeded markings and motion. Pendant playback requires firmware implementing version 10.
+
+The shelves omit modes 1, 2, 8, 10, 11 and 12 and materials 0, 1, 3 and 8 in addition to previously hidden tools. Their historic IDs remain reserved. Audio visualizers use a separate set of controls.
+
 ## Mirror tile grids, version 9
 
 Takes with a mirror grid command use the version 8 layout and colour trailer. Opcode 21 stores the number of tiles per side (1 to 6) in A. B and C are zero. Start with 2 × 2, restore that grid on reset and retain it across mode changes. Reflect alternate rows and columns of the full material layer. Use the same grid for touch response. The grid is independent of the fold count. Unchanged 2 × 2 takes retain their previous format. Hardware playback of custom grids requires opcode 21 support.

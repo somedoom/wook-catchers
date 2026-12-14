@@ -12,9 +12,43 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 
 
+class StudioServer(ThreadingHTTPServer):
+    # Chrome opens several connections while importing the module graph.
+    # macOS may reset a queued request with the default backlog of five.
+    request_queue_size = 64
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+
+def check_koi(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {koiColours}=await import('./koi-coats.js');
+      const sim=makeMaterialPhysics();
+      function emit(seed,tint=0){
+        sim.emit(19,120,120,.62,seed,{dx:0,dy:0,scale:1,tint});
+        sim.release();
+        return sim.bodies.at(-1);
+      }
+      const sample=()=>Array.from({length:32},(_,i)=>emit(i+57).coat.name);
+      const school=sample();
+      if(new Set(school.slice(0,16)).size!==16||new Set(school.slice(16)).size!==16||
+          school[15]===school[16])throw Error('Repeated natural coat');
+      sim.clear();
+      if(String(school)!==String(sample()))throw Error('Unstable coat sequence');
+      const palette={colours:[0x227766,0x552277,0x33dd99],elapsed:0};
+      palette.ramp=palette.colours.flatMap(c=>Array(256).fill(c));
+      const fish=emit(144,{offset:0,palette}),marks=fish.marks;
+      if(marks.length<4||String(koiColours(fish))!=='#227766,#552277,#33dd99')
+        throw Error('Custom coat colours');
+      palette.elapsed=1;
+      sim.advance(.1);
+      if(fish.marks!==marks||String(koiColours(fish))!=='#552277,#33dd99,#227766')
+        throw Error('Colour cycling changed koi markings');
+    }""")
 
 
 def check_mirrors(page):
@@ -251,12 +285,12 @@ def smoke(url):
         q = page.locator
         q(".material").first.wait_for()
         assert q("#touchMode").count() == 0
-        assert q("#materialCount").inner_text() == "12"
+        assert q("#materialCount").inner_text() == "10"
         shelf = q(".material").all_inner_texts()
         q("#matNext").click()
         shelf += q(".material").all_inner_texts()
-        assert shelf == ["Slime bucket","Honey spoon","Soap bubbles","Liquid chrome","Glitter",
-                         "Ink drop","Lava","Ferrofluid","Moss gel","Plasma","Sea foam","Moon jellies"], shelf
+        assert shelf == ["Soap bubbles","Koi","Anemones","Glitter","Ink drop",
+                         "Lava","Moss gel","Plasma","Sea foam","Moon jellies"], shelf
         q("#matPrev").click()
         q("#materialColour").select_option("custom")
         q(".save-palette input").fill("Release test")
@@ -268,15 +302,22 @@ def smoke(url):
         assert "Loaded" in q(".palette-status").inner_text()
         q("#materialColour").select_option("natural")
         screen = q("#screen")
-        for mode in range(21):
-            q("#reset").click()
-            if mode < 20:
-                q(".bank").nth(mode//5).click()
-                q("#modes button").nth(mode%5).click()
-            assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
-                .data.some((v,i)=>i%4!==3 && v>0)"""), mode
+        assert q("#modeCount").inner_text() == "15"
+        assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"
+        banks = [["Kaleidoscope", "Prism bloom", "Crystal cave", "Solar flare"],
+                 ["Vortex", "Lava lamp", "Mirror tiles", "Pixel melt"],
+                 ["Particle iris", "Glass eye", "Feline gaze", "Compound eye", "Stardust eye", "Oracle eye"]]
+        for index, names in enumerate(banks):
+            q(".bank").nth(index).click()
+            assert q("#modes button").all_inner_texts() == names
+            for mode in names:
+                page.get_by_role("button", name=mode, exact=True).click()
+                assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
+                    .data.some((v,i)=>i%4!==3 && v>0)"""), mode
+        q("#reset").click()
+        assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
+            .data.some((v,i)=>i%4!==3 && v>0)""")
         q("#play").click()
-        q(".material").nth(2).click()
         screen.click()
         page.wait_for_timeout(100)
         assert not errors, errors
@@ -301,6 +342,21 @@ def smoke(url):
         assert data[:5] == b"WOOK\x07" and 19 in data[36::4], data[:12]
         q("#stop").click()
         q("#reset").click()
+        q("#play").click()
+        for name in ["Koi", "Anemones"]:
+            page.get_by_role("button", name=name, exact=True).click()
+            screen.click()
+            page.wait_for_timeout(240)
+            assert screen.evaluate("""c=>c.getContext('2d').getImageData(0,0,240,240)
+                .data.some((v,i)=>i%4!==3 && v>50)"""), name
+            q("#reset").click()
+        q("#stop").click()
+        with page.expect_download() as download:
+            q("#export").click()
+        data = Path(download.value.path()).read_bytes()
+        assert data[:5] == b"WOOK\x0a"
+        assert all(bytes([4, i, 0, 0]) in data[36:] for i in [19, 20])
+        q("#stop").click()
         q("#matNext").click()
         q(".material").last.click()
         q("#play").click()
@@ -326,6 +382,7 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
+        check_koi(page)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6
@@ -338,8 +395,9 @@ def smoke(url):
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         page.goto(url+"touchback.html")
-        assert q("#playbackModes article").count() == 21
-        assert q("#playbackModes dd").count() == 63
+        assert q("#playbackModes article").count() == 15
+        assert q("#playbackModes dd").count() == 45
+        assert q("#materialGestures dt").all_inner_texts() == shelf
         assert not errors, errors
         browser.close()
         print("PASS shelf, saved palettes, black starts, bubble pop export, audio, mobile and guide", flush=True)
@@ -347,7 +405,7 @@ def smoke(url):
 
 if __name__ == "__main__":
     handler = partial(QuietHandler, directory=str(root/"dist"))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with StudioServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
         smoke(url)

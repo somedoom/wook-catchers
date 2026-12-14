@@ -21,7 +21,9 @@ const traits=[
  [ .38,0,.17], // velvet
  [1.21,-.38,.94], // confetti
  [ .91,.77,.28], // foam
- [ .78,.62,.45] // Moon jellies
+ [ .78,.62,.45], // Moon jellies
+ [1.23,.07,.76], // Koi
+ [ .53,.16,.47] // Anemones
 ];
 export const response=id=>traits[id]??[1,0,0];
 const size=240,step=6,n=size/step;

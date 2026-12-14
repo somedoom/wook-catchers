@@ -4,6 +4,8 @@ import {tintNow} from './material-colour.js';
 import {mixContact} from './contact.js';
 import {makeCurrent} from './current.js';
 import {JELLY,hatch,swim,trail} from './moon-jelly.js';
+import {KOI,ANEMONE,seedReef,swimKoi,bendPolyp,school} from './reef.js';
+import {makeCoats} from './koi-coats.js';
 import {makeInk} from './ink.js';
 const {sin, cos, min, max, hypot, abs, atan2, exp, sqrt} = Math, TAU = 2 * Math.PI;
 const SLIME=0, CHROME=3, GLITTER=4, INK=5, LAVA=6, ICE=7, FERRO=8, DUST=9,
@@ -12,7 +14,7 @@ const clamp = (v, a, b) => max(a, min(b, v));
 const specs = [];
 // Inverse response times to a moving medium, in material shelf order.
 // Honey, bubble films and ink have dedicated integrators.
-const coupling=[3.4,0,0,2.6,7.6,0,4.5,1.3,5,6,3.8,2.4,1.65,9,11,0,6.8,5.6,3.65];
+const coupling=[3.4,0,0,2.6,7.6,0,4.5,1.3,5,6,3.8,2.4,1.65,9,11,0,6.8,5.6,3.65,4.3,5.1];
 function species(id, count, radius, scatter, gravity, drag, bounce, shape, depth) {
   specs[id] = {count, radius, scatter, gravity, drag, bounce, shape, depth};
 }
@@ -32,10 +34,13 @@ species(VELVET,8,1.2,7,0,0,0,'haze',4);
 species(CONFETTI,3,4.2,12,58,1.05,.3,'flake',3);
 species(FOAM,3,6.4,8,-17,2.1,.1,'film',5);
 species(JELLY,1,18,0,0,1.12,.12,'bell',0);
+species(KOI,1,10,0,0,0,.1,'fish',0);
+species(ANEMONE,1,8,0,0,0,.1,'polyp',0);
 const soft = m => m===SLIME||m===LAVA||m===WAX||m===FOAM;
 const solid = m => m===ICE||m===PEARL;
 
 export function makeMaterialBodies() {
+  const coats=makeCoats();
   const bodies=[], ink=makeInk(), grid=new Map();
   let tip=null, clock=0;
   const current=makeCurrent(), counts=new Uint16Array(specs.length);
@@ -52,6 +57,14 @@ export function makeMaterialBodies() {
   function emit(mat,x,y,pressure,rand,{dx,dy,scale,speed=0,tint=0,site}) {
     if(mat===INK){ink.emit(x,y,pressure,scale,rand,tint);return;}
     const s=specs[mat];
+    if((mat===KOI||mat===ANEMONE)&&!site){
+      if(tip?.alive&&tip.mat===mat&&hypot(tip.ax-x,tip.ay-y)<scale*17){
+        if(mat===ANEMONE){tip.flash=1;return;}
+        if(tip.age<.6)return;
+      }
+      const group=bodies.filter(b=>b.mat===mat&&b.alive);
+      if(group.length>=24)group[0].alive=false;
+    }
     if(mat===JELLY&&!site){
       if(tip?.mat===JELLY&&tip.alive&&tip.age<.54&&hypot(tip.x-x,tip.y-y)<scale*32)return;
       const school=bodies.filter(b=>b.mat===JELLY);
@@ -65,6 +78,10 @@ export function makeMaterialBodies() {
       const b={site,mat,tint,x:px,y:py,ax:px,ay:py,r,vx:dx*1.1+cos(phi)*launch,vy:dy*1.1+sin(phi)*launch,
         angle:mat===VELVET?-.9+(rand()-.5)*.65:phi, spin, phase:rand()*TAU, age:0,
         warmth:.79+rand()*.21, rest:0, link:null, alive:true, aspect:.83+.38*rand()};
+      if(mat===KOI||mat===ANEMONE){
+        seedReef(b,rand,scale,dx,dy,coats);
+        tip=b;
+      }
       if(mat===JELLY){hatch(b,scale,pressure,rand);tip=b;}
       if(mat===VELVET){b.rest=b.angle;b.vx=b.vy=0;}
       if(mat===SLIME){
@@ -131,6 +148,18 @@ export function makeMaterialBodies() {
       }
     }
     switch(m){
+      case KOI:
+        swimKoi(b,dt);
+        break;
+      case ANEMONE:
+        bendPolyp(b,dt);
+        // The foot is tethered while the crown follows the moving medium.
+        if(!b.site){
+          fx+=(b.ax-b.x)*45;
+          fy+=(b.ay-b.y)*45;
+        }
+        drag=5;
+        break;
       case JELLY:swim(b,dt,clock,ink,current);break;
       case SLIME: // Creep towards the floor while the stretched network relaxes.
         // Thick lobes sag faster and pull a neck behind them.
@@ -201,6 +230,7 @@ export function makeMaterialBodies() {
     if(!same&&!(solid(a.mat)&&solid(b.mat)))return mixContact(a,b,dx,dy,d,dt);
     if(a.mat===VELVET||b.mat===VELVET)return;
     const nx=d?dx/d:1,ny=d?dy/d:0;
+    if(same&&a.mat===KOI)school(a,b,dx,dy,d);
     if(same&&a.mat===PLASMA&&d<36){
       const sign=cos(a.phase)*cos(b.phase)>0?-1:1;
       const k=sign*.28*(1-d/36);a.vx+=nx*k;a.vy+=ny*k;b.vx-=nx*k;b.vy-=ny*k;
@@ -324,7 +354,7 @@ export function makeMaterialBodies() {
     }
     const charges=[];
     for(const b of bodies){
-      if(b.mat===JELLY)continue;
+      if(b.mat===JELLY||b.mat===KOI||b.mat===ANEMONE)continue;
       const m=b.mat,s=specs[m];
       let r=b.r,aspect=b.aspect,depth=s.depth;
       b.colour=tintNow(b.tint);
@@ -406,5 +436,5 @@ export function makeMaterialBodies() {
     }
     return !!bodies.length||hasInk;
   }
-  return {bodies,emit,stir,advance,paint,release(){tip=null;},clear(){bodies.length=0;grid.clear();tip=null;clock=0;ink.clear();current.clear();}};
+  return {bodies,emit,stir,advance,paint,release(){tip=null;},clear(){bodies.length=0;grid.clear();tip=null;clock=0;ink.clear();current.clear();coats.reset();}};
 }

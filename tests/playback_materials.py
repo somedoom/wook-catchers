@@ -6,8 +6,10 @@ with sync_playwright() as w:
  p.locator('#play').click();s=p.locator('#screen');s.scroll_into_view_if_needed();box=s.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
  for m in [1,2,4]:
   p.locator('.material').nth(m).click();p.mouse.move(x-32,y-8);p.mouse.down();p.mouse.move(x+25,y+18,steps=6);p.mouse.up()
- for m in range(20):
-  p.locator('.bank').nth(m//5).click();p.locator('#modes button').nth(m%5).click();p.mouse.click(x+20,y);p.wait_for_timeout(105)
+ for bank in p.locator('.bank').all():
+  bank.click()
+  for button in p.locator('#modes button').all():
+   button.click();p.mouse.click(x+20,y);p.wait_for_timeout(145)
  p.locator('#stop').click();p.wait_for_function("document.querySelector('#live').textContent.includes('PLAYBACK')")
  assert p.locator('#touchMode').count()==0
  modes=p.evaluate("""async()=> (await import('./touch-controls.js')).liveModes.map(m=>m.playback)""")
@@ -20,7 +22,7 @@ with sync_playwright() as w:
  seen=p.evaluate("""async()=>{
   const names=new Set();
   const end=performance.now()+45000;
-  while(performance.now()<end && names.size<21){
+  while(performance.now()<end && names.size<15){
    const mode=document.querySelector('#touchHint').textContent;
    const hint=document.querySelector('#gesture');
    if(mode!=='Kaleidoscope' && (hint.hidden || hint.textContent!==mode))
@@ -32,7 +34,7 @@ with sync_playwright() as w:
  }""")
  p.mouse.up()
  print('Modes during sustained touch',seen,flush=True)
- assert len(seen)==21,seen
+ assert len(seen)==15,seen
  assert not errs,errs
  print(p.evaluate("""async modes=>{
  const {createPlaybackTouch}=await import('./playback-touch.js'),{response}=await import('./material-touch.js');
@@ -103,9 +105,9 @@ with sync_playwright() as w:
   }
   return [left,right];
  };
- const samples=Array.from({length:19},(_,id)=>signature(response(id)));
+ const samples=Array.from({length:21},(_,id)=>signature(response(id)));
  const count=new Set(samples.map(String)).size;
- if(count!==19)throw Error('Indistinguishable material responses '+count);
+ if(count!==21)throw Error('Indistinguishable material responses '+count);
  const pair=signature(mixed);
  if(pair[0]!==samples[1][0]||pair[1]!==samples[2][1]){
   // The mixed map quantizes each physical property to a byte.

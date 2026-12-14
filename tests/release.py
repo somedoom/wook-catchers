@@ -37,28 +37,45 @@ def check_kaleidoscope(page):
       const render=(count,properties=false)=>warp(brush.canvas,0,1.5,count,
         {x:151,y:104,dx:0,dy:0},properties);
       const pixels=c=>c.getContext('2d').getImageData(0,0,240,240).data;
-      const at=(104*240+151)*4;
       if(pixels(render(4)).some(Boolean))throw Error('Kaleidoscope empty frame');
-      brush.fillStyle='#fc4020';brush.fillRect(146,99,10,10);
-      brush.fillStyle='#20aaff';brush.fillRect(86,125,10,10);
-      const pattern=pixels(render(4));
-      if(pattern[at]!==252||pattern[at+1]!==64||pattern[at+2]!==32||pattern[at+3]!==255)
-        throw Error('Four folds obscured a stroke');
-      const map=pixels(render(4,true));
-      if(map[at]!==252||!warp.pick({x:151,y:104},(x,y)=>x===151&&y===104))
-        throw Error('Foreground touch drifted');
+      // An asymmetric school exposes any unfurled foreground or partial mirror.
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const sim=makeMaterialPhysics(),paint=makePigment();
+      sim.emit(19,186,103,.6,12,{dx:-1,dy:0,scale:1.2});
+      sim.release();sim.advance(.1);
+      brush.drawImage(paint.shade(new ImageData(240,240),1,sim,4),0,0);
+      const raw=pixels(brush.canvas);
+      function verify(data,count,playback=false){
+        let visible=0,contrast=0;
+        for(let y=0;y<240;y++)for(let x=0;x<240;x++){
+          const i=(y*240+x)*4,mirror=(y*240+239-x)*4,flip=((239-y)*240+x)*4;
+          if(data[i]>95)visible++;
+          if(data[i]>data[i+2]+35)contrast++;
+          for(let c=0;c<4;c++){
+            const tolerance=playback?2:0;
+            if(Math.abs(data[i+c]-data[mirror+c])>tolerance||Math.abs(data[i+c]-data[flip+c])>tolerance)
+              throw Error('Unmirrored pixel at '+[x,y,count,playback]);
+          }
+        }
+        if(visible<200||contrast<20)throw Error('Missing koi or coat colour '+[visible,contrast]);
+      }
       for(const count of foldCounts){
-        const data=pixels(render(count));
-        if(!data.some((v,i)=>i%4===3&&v>45&&v<210&&Math.floor(i/960)<96))
-          throw Error('Missing reflections at '+count);
+        const pattern=pixels(render(count)),map=pixels(render(count,true));
+        verify(pattern,count);
+        if(pattern.some((v,i)=>i%4===3&&v!==map[i]))throw Error('Touch mask drift');
+        const i=pattern.findIndex((v,i)=>i%4===3&&v>240)>>2;
+        const pick=x=>warp.pick({x,y:Math.floor(i/240)},(sx,sy)=>sy*240+sx);
+        const at=pick(i%240);
+        if(!at||pick(239-i%240)!==at||!raw[4*at+3])throw Error('Mirrors target different fish');
       }
       frame.fillStyle='black';frame.fillRect(0,0,240,240);
       frame.drawImage(render(4),0,0);
       const touch=createPlaybackTouch(replay);
-      touch.reset('kaleidoscope');touch.draw(frame,100,16,6,true);
-      if(pixels(replay.canvas)[at]<155)throw Error('Refolded playback buried the stroke');
+      touch.reset('kaleidoscope');touch.draw(frame,100,16,6,true,null,null,null,{fold:4});
+      verify(pixels(replay.canvas),6,true);
     }""")
-    print("PASS clear four-fold foreground, mirror coverage, tap mapping and refolded playback", flush=True)
+    print("PASS folded koi colour and symmetry, shared tap targets and refolded playback", flush=True)
 
 
 def check_plasma_and_moss(page):

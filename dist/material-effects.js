@@ -172,8 +172,8 @@ export function createMaterialEffects(){
     break;
    }
    case 6:{
-    sx+=9*sin(y*.042+t*.56)+5*cos(x*.035+y*.02);
-    sy+=13*cos(x*.048-t*.52)+6*sin(y*.06+t*.43);break;
+    sx+=3.2*sin(y*.032+t*.56)+1.7*cos(x*.035+y*.02);
+    sy+=4*cos(x*.038-t*.52)+2*sin(y*.04+t*.43);break;
    }
    case 7:{
     sx=mirrorAxis(x+.5,tileSide)*SIZE-.5;

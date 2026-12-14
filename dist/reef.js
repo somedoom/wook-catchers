@@ -1,5 +1,5 @@
 // Reef bodies share the brush seed, contact grid and fixed simulation step.
-import {tintNow} from './material-colour.js';
+import {drawPolyp,growPolyp} from './anemones.js';
 import {drawCoat,koiColours,markKoi} from './koi-coats.js';
 
 export const KOI=19, ANEMONE=20;
@@ -7,7 +7,7 @@ const {abs,atan2,cos,exp,hypot,min,max,PI,sin}=Math;
 const TAU=2*PI;
 const clamp=(x,lo,hi)=>max(lo,min(hi,x));
 
-export function seedReef(b,random,scale,dx,dy,coats){
+export function seedReef(b,random,scale,dx,dy,coats,polyps){
   const size=scale*(b.site ? .65 : 1)*(.84+.32*random());
   b.r=(b.mat===KOI?10:8)*size;
   b.size=size;
@@ -21,11 +21,7 @@ export function seedReef(b,random,scale,dx,dy,coats){
     b.speed=19+random()*15;
     markKoi(b,random,coats);
   }else{
-    b.bendX=b.bendY=b.flash=0;
-    b.arms=Array.from({length:b.site?12:21},(_,i)=>({
-      angle:i*2.39996323, length:(i%2?12:20)*(.77+.4*random()),
-      curl:random()-.5, phase:random()*TAU
-    }));
+    growPolyp(b,random,polyps);
   }
 }
 
@@ -59,14 +55,6 @@ export function swimKoi(b,dt){
   const gain=1-exp(-dt*3.1);
   b.vx+=(cruise*cos(b.angle)-b.vx)*gain;
   b.vy+=(cruise*sin(b.angle)-b.vy)*gain;
-}
-
-export function bendPolyp(b,dt){
-  const gain=1-exp(-dt*5);
-  b.bendX+=(clamp(b.vx*.38,-12,12)-b.bendX)*gain;
-  b.bendY+=(clamp(b.vy*.38,-12,12)-b.bendY)*gain;
-  b.flash=max(b.flash*exp(-dt*2.4),min(1,hypot(b.vx,b.vy)/35));
-  b.beat+=dt*(1.7+.13*sin(b.phase)+b.flash);
 }
 
 function oval(ctx,x,y,w,h,fill,angle=0){
@@ -125,40 +113,6 @@ function koi(ctx,b){
   }
 }
 
-function anemone(ctx,b){
-  const tint=tintNow(b.tint);
-  const accent=tint?'#'+(tint&0xffffff).toString(16).padStart(6,'0'):
-    sin(b.phase)>0?'#ab5bff':'#ff4284';
-  const open=.19+.81*(1-exp(-b.age*3.6));
-  ctx.scale(open,open);
-  ctx.lineCap='round';
-  const arms=b.arms;
-  const glow=ctx.createRadialGradient(0,0,2,0,0,21);
-  glow.addColorStop(0,accent+'bb');glow.addColorStop(1,accent+'00');
-  ctx.fillStyle=glow;ctx.fillRect(-21,-21,42,42);
-  for(const arm of arms){
-    const phase=b.beat+arm.phase;
-    const a=arm.angle+.15*sin(phase);
-    const length=arm.length*(.95+.09*cos(phase*1.4));
-    const sweep=.28*sin(phase)+arm.curl;
-    const x=length*cos(a+sweep)+b.bendX, y=length*sin(a+sweep)+b.bendY;
-    const short=arm.length<15;
-    ctx.beginPath();ctx.moveTo(0,0);
-    ctx.bezierCurveTo(9*cos(a),9*sin(a),length*.85*cos(a-sweep*.4)+b.bendX*.55,
-      length*.85*sin(a-sweep*.4)+b.bendY*.55,x,y);
-    ctx.lineWidth=short?3.1:2.5;ctx.strokeStyle='#381b58';ctx.stroke();
-    ctx.lineWidth=short?2.3:1.8;ctx.strokeStyle=accent;ctx.stroke();
-    ctx.lineWidth=.7;ctx.strokeStyle=short?'#fffadba6':'#eeeaff59';ctx.stroke();
-    const radius=1.25+.28*cos(phase)+b.flash*.75;
-    oval(ctx,x,y,radius+.45,radius+.45,accent);
-    oval(ctx,x,y,radius,radius,short?'#ffe9a9':'#9bfff1');
-    oval(ctx,x-.25,y-.25,.64,.64,'white');
-  }
-  oval(ctx,0,0,5.2,4.6,accent);
-  oval(ctx,0,0,3.7,3.3,'#ffe48b');
-  oval(ctx,0,0,2.6,2.2,'#50234b');
-}
-
 // Composite before the soap optics and mode projection. A separate mask keeps
 // the touch response identifiable even against fully opaque underlying ink.
 export function makeReefLayer(){
@@ -173,7 +127,7 @@ export function makeReefLayer(){
         if(b.mat!==mat)continue;
         ctx.save();ctx.translate(b.x,b.y);ctx.scale(b.size,b.size);
         if(mat===KOI)koi(ctx,b);
-        else anemone(ctx,b);
+        else drawPolyp(ctx,b);
         ctx.restore();
       }
       target.drawImage(canvas,0,0);

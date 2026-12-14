@@ -2,6 +2,12 @@
 
 The pendant preview has a 240 × 240 pixel canvas. A material retains its own state when the artist switches modes. The table records which reference informed each design decision and where the studio uses an approximation.
 
+## Anemones and lava
+
+The eight stylised forms adapt the disc, tentacle density and markings from the [Singapore shore comparison](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/cfbiglong.htm), [tiger](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/tiger.htm), [corkscrew](https://wildsingapore.com/wildfacts/cnidaria/actiniaria/doreensis.htm), [carpet](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/haddoni.htm), [rock flower](https://sta.uwi.edu/fst/lifesciences/sites/default/files/lifesciences/documents/ogatt/Phymanthus_crucifer%20-%20Red%20Beaded%20Anemone.pdf), [giant green](https://www.aquariumofpacific.org/onlinelearningcenter/species/green_sea_anemone), [plumose](https://publications.gc.ca/collections/collection_2025/mpo-dfo/fs97-6/Fs97-6-3740-eng.pdf#page=122) and [Red Sea identification photographs](https://link.springer.com/article/10.1186/s41200-021-00216-6). Local spring motion and contact glow exaggerate touch at pendant scale.
+
+The [Kīlauea field guide](https://www.soest.hawaii.edu/earthsciences_archive/resources/docs/Field_Guide_2025_chapman.pdf#page=20) informed the incandescent seams in the cooling surface. Lava lamp uses a separate wax treatment and a recirculating flow.
+
 ## Koi coats
 
 The [ZNA Northwest identification guide](https://nwkg.org/koi-identification/) and [Japan Koi Malaysia variety guide](https://japankoimalaysia.com/varieties/) informed the placement of head marks, dark saddles, dorsal scales and reticulation. The simulator draws each fish procedurally at pendant scale.

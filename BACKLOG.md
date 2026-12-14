@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 13, 2026
 
+Anemones rotate through eight seeded forms and react to brushing, passing Koi and hot Lava. Lava uses a continuous heat and density field. Free play forms cooling crust and Lava lamp circulates molten lobes. Material IDs 6 and 20 retain their recorded meanings.
+
 Prism Bloom contracts during capture. Fresh strokes fill the outer ring after 1.5 seconds. A continuous stroke starts another ring after 3.2 seconds. Stop holds the last arrangement for editing, and replay follows the captured sequence.
 
 The Studio, Motion and Eyes banks omit Oil paint, Ripple pool, Neon weave, Spiral shell, Aurora and Moire silk. Soap bubbles is the default. Slime bucket, Honey spoon, Ferrofluid and Liquid chrome have left the shelf. The legacy IDs stay reserved.

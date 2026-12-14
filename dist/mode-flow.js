@@ -33,8 +33,17 @@ export function makeModeFlow(){
         vx=u*pulse;vy=v*pulse;break;
       }
       case 6:{ // Two convection cells meet in a rising central column.
-        const a=u*.029+.35*sin(t),b=v*.019;
-        vx=39*sin(a)*sin(b);vy=-63*cos(a)*cos(b);break;
+        // The rising column fans out at the top. Returning cells carry
+        // cooler material down both sides and converge near the floor.
+        const a=u*.043+.56*sin(t*.67),b=v*.014;
+        vx=-55*sin(a)*sin(b);vy=-73*cos(a)*cos(b);
+        if(gesture.held){
+          const dx=gesture.x-x,dy=gesture.y-y;
+          const grip=exp(-(dx*dx+dy*dy)/1350);
+          vx+=grip*(dx*1.3+gesture.dx*4);
+          vy+=grip*(dy*1.3+gesture.dy*4-45);
+        }
+        break;
       }
       case 7: // The reflected panes share a rocking gravity vector.
         vx=51*cos(t*1.6);vy=39*sin(t*1.6);break;

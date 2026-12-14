@@ -691,8 +691,12 @@ function addMaterial(x,y,pressure,motion){
   const magnification=mode===17?(fine?2.1:1.45):fine?1.45:1.12;
   motion={...motion,scale:Math.min(2.5,motion.scale*magnification)};
  }
- physics.emit(mat,p.x,p.y,pressure,seed,motion);
- if(mode===4)bloom.brush?.emit(mat,p.x,p.y,pressure,seed,motion);
+ let deposit=physics.emit(mat,p.x,p.y,pressure,seed,motion);
+ if(mode===4)deposit=bloom.brush?.emit(mat,p.x,p.y,pressure,seed,motion);
+ if(deposit?.form&&!isParticleEye(mode)){
+  const hint=deposit.form.name+' · Tap the centre to draw it in. Sweep past to bend the tips.';
+  if($('materialNote').textContent!==hint)$('materialNote').textContent=hint;
+ }
  if(mode===9)meltDeposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
  irisParticles.add(mat,p.x,p.y,seed,motion,isParticleEye(mode));
 }
@@ -763,7 +767,7 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
   if(previous)bloom.brush?.stir(p.x,p.y,dx,dy,scale);
  }
  if(previous)(isEye(mode)?eyeStir:physics.stir)(p.x,p.y,dx,dy,mode===1?scale*1.5:scale);
- settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):mat===19||mat===20?4200:0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
+ settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):mat===19||mat===20?4200:mat===6?5600:0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
  if(!previous){
   brushDistance=0;addMaterial(p.x,p.y,pressure,motion);
  }else if(distance>0){
@@ -907,7 +911,7 @@ function drawMaterial(){
   gesture.bloom=bloom.current;
  }
  const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
- const layer=pigment.shade(studioLight,flowTime+phase,source,fold);
+ const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode);
  const properties=state==='recording'||mode===9 ? pigment : null;
  const raw=liquidOptics(layer,source,studioLight,beatAt(gesture.now),properties);
  if(mode===4){

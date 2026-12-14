@@ -302,6 +302,7 @@ def smoke(url):
         assert "Loaded" in q(".palette-status").inner_text()
         q("#materialColour").select_option("natural")
         screen = q("#screen")
+        check_koi(page)
         assert q("#modeCount").inner_text() == "15"
         assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"
         banks = [["Kaleidoscope", "Prism bloom", "Crystal cave", "Solar flare"],
@@ -382,7 +383,6 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
-        check_koi(page)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6

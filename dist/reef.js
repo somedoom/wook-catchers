@@ -1,5 +1,5 @@
 // Reef bodies share the brush seed, contact grid and fixed simulation step.
-import {drawPolyp,growPolyp} from './anemones.js';
+import {growPolyp} from './anemones.js';
 import {drawCoat,koiColours,markKoi} from './koi-coats.js';
 
 export const KOI=19, ANEMONE=20;
@@ -61,7 +61,7 @@ function oval(ctx,x,y,w,h,fill,angle=0){
   ctx.beginPath();ctx.ellipse(x,y,w,h,angle,0,TAU);ctx.fillStyle=fill;ctx.fill();
 }
 
-function koi(ctx,b){
+export function koi(ctx,b){
   const colours=koiColours(b);
   ctx.rotate(b.angle);
   const stroke=sin(b.beat);
@@ -111,33 +111,4 @@ function koi(ctx,b){
     oval(ctx,9,side*3.4,1.15,1.04,'#141414');
     oval(ctx,9.4,side*3.1,.4,.4,'#fff');
   }
-}
-
-// Composite before the soap optics and mode projection. A separate mask keeps
-// the touch response identifiable even against fully opaque underlying ink.
-export function makeReefLayer(){
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=240;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  return function draw(target,bodies,ids,pixels){
-    for(const mat of [ANEMONE,KOI]){
-      if(!bodies.some(b=>b.mat===mat))continue;
-      ctx.clearRect(0,0,240,240);
-      for(const b of bodies){
-        if(b.mat!==mat)continue;
-        ctx.save();ctx.translate(b.x,b.y);ctx.scale(b.size,b.size);
-        if(mat===KOI)koi(ctx,b);
-        else drawPolyp(ctx,b);
-        ctx.restore();
-      }
-      target.drawImage(canvas,0,0);
-      const mask=ctx.getImageData(0,0,240,240).data;
-      for(let i=3;i<mask.length;i+=4){
-        if(mask[i]>0){
-          if(mask[i]>pixels[i]*.45)ids[i>>2]=mat;
-          pixels[i]+=mask[i]*(1-pixels[i]/255);
-        }
-      }
-    }
-  };
 }

@@ -997,7 +997,7 @@ function record(now){
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
  const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
- const pose=mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
+ const pose=mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose};
  const response=!hasPaint?null:mode===9?meltResponse():captureResponse(pigment,(target,layer)=>{
   if(mode===4){

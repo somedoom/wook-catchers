@@ -1,4 +1,4 @@
-import {FREE_PLAY, foldCounts, liveBanks, liveModes, modesPerBank, playbackModes, touchTuning} from './touch-controls.js';
+import {FREE_PLAY, foldCounts, liveBanks, liveModes, visibleModes, playbackModes, touchTuning} from './touch-controls.js';
 import {materials, materialNotes, shelfIds} from './visuals.js';
 
 function element(tag, text) {
@@ -14,7 +14,8 @@ function definition(list, term, description) {
 }
 
 const playback = document.getElementById('playbackModes');
-for (const {name, playback: key} of liveModes) {
+for (const id of visibleModes) {
+ const {name, playback: key} = liveModes[id];
  const {tap, drag, hold} = playbackModes[key];
  const card = element('article');
  const title = element('h3', name);
@@ -33,10 +34,11 @@ for (const {name, playback: key} of liveModes) {
 
 const live = document.getElementById('liveModes');
 live.append(element('h3', liveModes[FREE_PLAY].name), element('p', liveModes[FREE_PLAY].instructions));
-liveBanks.forEach((bank, index) => {
+liveBanks.forEach(({name:bank, ids}) => {
  const list = element('dl');
  list.className = 'touch-list';
- for (const {name, instructions} of liveModes.slice(index * modesPerBank, (index + 1) * modesPerBank)) {
+ for (const id of ids) {
+  const {name, instructions} = liveModes[id];
   definition(list, name, instructions);
  }
  live.append(element('h3', bank), list);

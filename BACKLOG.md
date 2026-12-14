@@ -2,7 +2,13 @@
 
 ## Shared release checks
 
-Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices. All 19 material IDs retain their original positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
+Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 15 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
+
+## December 13, 2026
+
+The Studio, Motion and Eyes banks omit Oil paint, Ripple pool, Neon weave, Spiral shell, Aurora and Moire silk. Soap bubbles is the default. Slime bucket, Honey spoon, Ferrofluid and Liquid chrome have left the shelf. The legacy IDs stay reserved.
+
+Koi and Anemones use the shared flow and contact simulation. Natural cycles through a shuffled set of 16 koi varieties. Rainbow and Custom colour individual fish with moving palette tracks and persistent blotch shapes. A take selecting either new tool uses loop version 10.
 
 ## Studio design rule
 

@@ -2,6 +2,10 @@
 
 The pendant preview has a 240 × 240 pixel canvas. A material retains its own state when the artist switches modes. The table records which reference informed each design decision and where the studio uses an approximation.
 
+## Koi coats
+
+The [ZNA Northwest identification guide](https://nwkg.org/koi-identification/) and [Japan Koi Malaysia variety guide](https://japankoimalaysia.com/varieties/) informed the placement of head marks, dark saddles, dorsal scales and reticulation. The simulator draws each fish procedurally at pendant scale.
+
 | Studio feature | Decision and behaviour | Reference |
 | --- | --- | --- |
 | Ripple pool and Vortex | Propagate taps through a damped height field with a reflecting circular boundary. Use its slope to push material. Stirring sets the direction of a Lamb–Oseen vortex, whose angular speed varies across the dish. | [Evan Wallace’s water solver](https://github.com/evanw/webgl-water/blob/master/water.js) · [Vortex velocity profiles](https://doi.org/10.1007/s00348-012-1435-9) |

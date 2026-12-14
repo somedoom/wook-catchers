@@ -5,8 +5,13 @@ export const mirrorGrids = [1, 2, 3, 4, 5, 6];
 export const defaultGrid = 2;
 export const eyeGesture = 'Tap to wince · drag to guide gaze';
 export const FREE_PLAY = 20;
-export const modesPerBank = 5;
-export const liveBanks = ['Studio', 'Motion', 'Light', 'Eyes'];
+// Only the shelves are curated. Array positions below remain the recorded IDs.
+export const liveBanks = [
+ {name:'Studio', ids:[0,4,13,14]},
+ {name:'Motion', ids:[3,6,7,9]},
+ {name:'Eyes', ids:[5,15,16,17,18,19]}
+];
+export const visibleModes = [...liveBanks.flatMap(bank=>bank.ids), FREE_PLAY];
 export const liveModes = [
  {name:'Kaleidoscope', playback:'kaleidoscope', folds:true, instructions:'Draw a stroke to repeat it around the center. Sweep along the rim to twist the pattern. Change Folds to vary the repeats.'},
  {name:'Oil paint', playback:'oil', hint:'Drag to smear', instructions:'Drag through existing paint to pull and smear it in the direction of the stroke.'},
@@ -28,13 +33,12 @@ export const liveModes = [
  {name:'Compound eye', playback:'compound', instructions:'Tap to blink the whole array. Drag to aim the little lenses together.'},
  {name:'Stardust eye', playback:'stardust', instructions:'Tap to scatter nearby dust and make the eye wince. Drag to steer its gaze.'},
  {name:'Oracle eye', playback:'oracle', instructions:'Tap to make the center eye wince. Drag to guide its gaze while the surrounding rings rotate.'},
- {name:'Free play', playback:'free', instructions:'Tap, drag, or hold to work the selected material in the unfolded canvas. Try holding Honey spoon to pour a thread, or sweep through Soap bubbles to push them.'}
+ {name:'Free play', playback:'free', instructions:'Tap, drag, or hold to work the selected material in the unfolded canvas. Draw a school of Koi through Anemones to watch their arms bend in the wake.'}
 ];
 
 export const rippleHoldDelay = 300;
 export const irisHoldDelay = 250;
 export const touchTuning = [
- {id:'waveStrength', name:'Ripple strength', min:25, max:200, initial:100, instructions:'Changes the intensity of ripples during playback, including rings, wakes, and swells.'},
  {id:'irisScatter', name:'Iris scatter', min:0, max:200, initial:100, instructions:'Changes how far the grains scatter in live Particle iris.'}
 ];
 

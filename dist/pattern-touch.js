@@ -147,10 +147,20 @@ export function makePatternTouch(output, sample) {
       const fan=(1+cos(a-aim))*.5;
       let twist=0, scale=1;
       if (mode==='bloom') {
-       const whorl=max(-1,min(1,(r-(pose?.inner??38))/9));
-       const petal=.5+.5*whorl*cos(8*(a-phase));
+       let angle=phase;
+       let whorl=max(-1,min(1,(r-38)/9));
+       if(pose?.rings){
+        const rings=pose.rings;
+        let i=rings.length-1;
+        while(i>0 && r<rings[i].inner)i--;
+        angle=rings[i].phase;
+        const seam=rings[i].inner || rings[i].outer*.43;
+        whorl=min(1,(r-seam)/6);
+        if(i===0)whorl=max(-1,whorl);
+       }
+       const petal=.5+.5*whorl*cos(8*(a-angle));
        scale-=(hold*(.15+.13*petal)+pulse*fan**4*(.24+.23*petal))*(1-.84*q**4);
-       twist=turn*.65+dx*.36+dy*(q-.5)*.9+hold*.07*sin(8*(a-phase));
+       twist=turn*.65+dx*.36+dy*(q-.5)*.9+hold*.07*whorl*sin(8*(a-angle));
       } else if (mode==='shell') {
        const front=pulse ? pulse*exp(-((Math.log((r+8)/(max(35,at)+8))+age*2.6)**2)/.17) : 0;
        twist=front*.72+hold*1.55*(1-q)+turn*.72+dx*(1.35-q);

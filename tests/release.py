@@ -273,6 +273,51 @@ def check_chumbii(page):
     print("PASS Chumbii tank, gesture sequence, animation and return at two widths", flush=True)
 
 
+def check_bloom(page):
+    q = page.locator
+    screen = q("#screen")
+    q("#reset").click()
+    q(".bank").first.click()
+    page.get_by_role("button", name="Prism bloom", exact=True).click()
+    q("#play").click()
+    page.get_by_role("button", name="Lava", exact=True).click()
+    screen.click()
+
+    def bands():
+        return screen.evaluate("""canvas=>{
+          const data=canvas.getContext('2d').getImageData(0,0,240,240).data;
+          let inside=0, outside=0;
+          for(let i=0;i<data.length;i+=4){
+            if(data[i]+data[i+1]+data[i+2]<32)continue;
+            const r=Math.hypot((i/4)%240-120, Math.floor(i/960)-120);
+            if(r<72)inside++;
+            if(r>92)outside++;
+          }
+          return [inside,outside];
+        }""")
+
+    page.wait_for_timeout(180)
+    assert bands()[1]>20, "Prism Bloom did not open"
+    page.wait_for_timeout(2100)
+    inside, outside = bands()
+    assert inside>20 and outside==0, (inside, outside)
+    page.get_by_role("button", name="Glitter", exact=True).click()
+    screen.click()
+    page.wait_for_timeout(160)
+    inside, outside = bands()
+    assert inside>20 and outside>10, (inside, outside)
+    q("#stop").click()
+    q("#touchHint").wait_for()
+    assert q("#touchHint").inner_text()=="Prism bloom"
+    q("#replay").click()
+    page.wait_for_timeout(180)
+    frozen = screen.evaluate("c=>c.toDataURL()")
+    page.wait_for_timeout(550)
+    assert screen.evaluate("c=>c.toDataURL()")==frozen
+    q("#reset").click()
+    assert bands()==[0,0]
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -302,6 +347,8 @@ def smoke(url):
         assert "Loaded" in q(".palette-status").inner_text()
         q("#materialColour").select_option("natural")
         screen = q("#screen")
+        check_bloom(page)
+        page.reload()
         check_koi(page)
         assert q("#modeCount").inner_text() == "15"
         assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"

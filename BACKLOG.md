@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 15 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## December 14, 2026
+
+Restored Chumbii from the December 11 preview at `68bec65`, including the rolling bell and long threads between the fronds. The user locked this version. The shared release checks compare the WebGPU sources and bundle, Canvas renderer, motion dependencies and tank markup and styles with the saved snapshot. See [the lock instructions](AGENTS.md#chumbii-edits).
+
 ## December 13, 2026
 
 Kaleidoscope folds every material through the moving mirrors. Koi markings remain visible at four folds with no separate foreground. Mirrored touches share a source, and playback reshapes a recorded wedge when Folds changes. The recording format stays the same.

@@ -321,7 +321,42 @@ def check_audio_collapse(page):
 
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {createBellWake,createFrond} = await import('./chumbii-wake.js');
+        const {createBellWake,createFrond,strokePhase,marginLength,spinStroke,rollDecay,filamentWake,filamentCount,centralFilamentCount,filamentLength} = await import('./chumbii-wake.js');
+        const {bellProfile} = await import('./chumbii-tissue.js');
+        const rim = t => bellProfile(t,1+marginLength).radius;
+        const shoulder = t => bellProfile(t,1).radius;
+        // The lip curls inside, then stays there through early refill.
+        // A uniformly scaled dome cannot pass these checks.
+        if (!(rim(0)>shoulder(0)+.12 && rim(.33)<shoulder(.33)-.12 &&
+              shoulder(.58)>shoulder(.33)+.09 && rim(.58)<shoulder(.58)-.08 &&
+              rim(.9)>shoulder(.9)+.12))
+            throw Error('The lip must tuck under the shoulder and roll out late in refill');
+        if (Math.abs(rim(0)-rim(1))>1e-6 || rim(.33)>rim(0)*.76 ||
+            Math.abs(strokePhase(1)-strokePhase(0)-2*Math.PI)>1e-6)
+            throw Error('Bell must squeeze early, then refill continuously across the stroke boundary');
+        for(let i=0;i<filamentCount;i++) {
+            const length=filamentLength(i);
+            const middle=filamentWake(length*.4,.4,i), tip=filamentWake(length,1,i);
+            if (middle.gather<.45 || tip.gather!==0 || tip.carry>.05)
+                throw Error('Fishing ends must be free of the central pull and trail through turns');
+        }
+        const outer=Array.from({length:filamentCount},(_,i)=>filamentLength(i));
+        const inner=Array.from({length:centralFilamentCount},(_,i)=>filamentLength(i+filamentCount));
+        if (!(Math.max(...outer)<Math.min(...inner) &&
+            Math.max(...inner.filter((_,i)=>i%2))<Math.min(...inner.filter((_,i)=>!(i%2)))))
+            throw Error('Thread lengths must increase from rim to outer fold to central seam');
+        for (const sign of [-1,1]) {
+            let speed=0, angle=0;
+            const decay=Math.exp(-1/(60*rollDecay));
+            for(let frame=1;frame<=264;frame++){
+                const spin=spinStroke(frame/60,sign);
+                speed+=spin.torque/60;
+                angle+=speed*rollDecay*(1-decay);
+                speed*=decay;
+            }
+            if (sign*speed<.1 || Math.abs(angle+speed*rollDecay-sign*2*Math.PI)>.001)
+                throw Error('Spin must coast into a single complete turn in either direction');
+        }
         const wake = createBellWake();
         const peaks = [0,0], times = [0,0];
         for(let frame=0; frame<420; frame++) {
@@ -344,6 +379,27 @@ def check_chumbii(page):
         if (arms.some((arm,j)=>arm.stretch>resting[j].stretch-.19) ||
             Math.max(...arms.map(a=>a.bend))-Math.min(...arms.map(a=>a.bend))<.75)
             throw Error('The jet must shorten each frond while their ends bend independently');
+        // Once the jet stops, a fold near the mouth opens before its free lip.
+        const release=arms.map(()=>({mouth:null,tip:null}));
+        for (let frame=0;frame<120;frame++) arms.forEach((arm,j)=>{
+            arm.advance({at:()=>0},1/60);
+            if (arm.fold<.5) release[j].mouth ??= frame;
+            if (arm.tipFold<.5) release[j].tip ??= frame;
+        });
+        const lips=release.map(r=>r.tip);
+        if (release.some(r=>r.mouth===null || r.tip===null || r.tip<=r.mouth)
+            || Math.max(...lips)-Math.min(...lips)<12)
+            throw Error('Free lips must release later and at different times across the four fronds');
+        const {trail} = await import('./moon-jelly.js');
+        const seam = {x:5, y:9};
+        const nodes = Array.from({length:24}, (_,i)=>({x:5, y:9+i, px:5, py:9+i}));
+        const strand = {nodes,seam,step:1,rimAzimuth:0};
+        const animal = {arms:[strand], x:0, y:0, r:1, angle:0, roll:0, span:1, pitch:0, lip:0};
+        seam.x += 4;
+        trail(animal,1/60,0,null,null,[]);
+        if (nodes[0].x!==seam.x || nodes[0].y!==seam.y ||
+            Math.abs(nodes.at(-1).x-5)>.1 || !nodes.every(n=>Number.isFinite(n.x+n.y)))
+            throw Error('A middle filament must follow its moving seam while the tip trails behind');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {
@@ -405,7 +461,7 @@ def check_chumbii(page):
         assert snapshot() != before
         assert abs(box["width"]-box["height"]) < 1
         assert glass.evaluate("""c => c.width===c.height && c.width===Math.max(240,
-            Math.min(1536,Math.round(c.getBoundingClientRect().width*devicePixelRatio)))""")
+            Math.min(1536,Math.round(c.getBoundingClientRect().width*Math.max(1.75,devicePixelRatio))))""")
         if page.locator("#petVolume").is_visible():
             page.wait_for_function("petVolume.width===petGlass.width && petVolume.height===petGlass.height")
         assert glass.evaluate("""c=>{
@@ -601,6 +657,8 @@ def smoke(url):
 
 
 if __name__ == "__main__":
+    from check_chumbii_lock import check_chumbii_lock
+    check_chumbii_lock()
     handler = partial(QuietHandler, directory=str(root/"dist"))
     with StudioServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()

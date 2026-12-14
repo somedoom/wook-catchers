@@ -23,6 +23,44 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_kaleidoscope(page):
+    page.evaluate("""async()=>{
+      const {createMaterialEffects}=await import('./material-effects.js');
+      const {createPlaybackTouch}=await import('./playback-touch.js');
+      const {foldCounts}=await import('./touch-controls.js');
+      const warp=createMaterialEffects();
+      function surface(){
+        const c=document.createElement('canvas');c.width=c.height=240;
+        return c.getContext('2d',{willReadFrequently:true});
+      }
+      const brush=surface(),frame=surface(),replay=surface();
+      const render=(count,properties=false)=>warp(brush.canvas,0,1.5,count,
+        {x:151,y:104,dx:0,dy:0},properties);
+      const pixels=c=>c.getContext('2d').getImageData(0,0,240,240).data;
+      const at=(104*240+151)*4;
+      if(pixels(render(4)).some(Boolean))throw Error('Kaleidoscope empty frame');
+      brush.fillStyle='#fc4020';brush.fillRect(146,99,10,10);
+      brush.fillStyle='#20aaff';brush.fillRect(86,125,10,10);
+      const pattern=pixels(render(4));
+      if(pattern[at]!==252||pattern[at+1]!==64||pattern[at+2]!==32||pattern[at+3]!==255)
+        throw Error('Four folds obscured a stroke');
+      const map=pixels(render(4,true));
+      if(map[at]!==252||!warp.pick({x:151,y:104},(x,y)=>x===151&&y===104))
+        throw Error('Foreground touch drifted');
+      for(const count of foldCounts){
+        const data=pixels(render(count));
+        if(!data.some((v,i)=>i%4===3&&v>45&&v<210&&Math.floor(i/960)<96))
+          throw Error('Missing reflections at '+count);
+      }
+      frame.fillStyle='black';frame.fillRect(0,0,240,240);
+      frame.drawImage(render(4),0,0);
+      const touch=createPlaybackTouch(replay);
+      touch.reset('kaleidoscope');touch.draw(frame,100,16,6,true);
+      if(pixels(replay.canvas)[at]<155)throw Error('Refolded playback buried the stroke');
+    }""")
+    print("PASS clear four-fold foreground, mirror coverage, tap mapping and refolded playback", flush=True)
+
+
 def check_plasma_and_moss(page):
     page.evaluate("""async()=>{
       const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -442,6 +480,7 @@ def smoke(url):
         check_bloom(page)
         page.reload()
         check_koi(page)
+        check_kaleidoscope(page)
         check_plasma_and_moss(page)
         check_anemones_and_lava(page)
         assert q("#modeCount").inner_text() == "15"

@@ -2,7 +2,7 @@ import {makePatternTouch,isPattern} from './pattern-touch.js';
 import {makeMaterialTouch} from './material-touch.js';
 import {createSpecialEyeTouch} from './special-eye-touch.js';
 import {createIrisTouch} from './iris-touch.js';
-import {drawFolded} from './symmetry.js';
+import {drawFolded,foldDetail} from './symmetry.js';
 import {rippleHoldDelay} from './touch-controls.js';
 
 const size = 240, center = size / 2, tau = 2 * Math.PI;
@@ -209,7 +209,9 @@ export function createPlaybackTouch(output) {
   const bloom = mode === 'kaleidoscope'
    ? waves.reduce((total, wave) => total + .19 * wave.gain * Math.min(1, (now - wave.now) / 85), 0) : 0;
   const sector = tau / count;
-  const amount=holdFolds?1:fold;
+  // Recorded frames already contain reflections. Keep the underlying
+  // stroke readable while a hold or a new fold count reflects them again.
+  const amount=(holdFolds?1:fold)*(.49+.23*foldDetail(count));
   let mirrorData;
   if(mode==='kaleidoscope'&&amount>.008){
    drawFolded(mirrorCtx,source.canvas,count);
@@ -234,7 +236,7 @@ export function createPlaybackTouch(output) {
      sy = center + r * Math.sin(rotated);
      if (mirrorData) {
       samplePixel(data, dest, index, sx, sy, 1);
-      samplePixel(mirrorData, dest, index, center + r * Math.cos(mirrored), center + r * Math.sin(mirrored), amount);
+      samplePixel(mirrorData, dest, index, center + r * Math.cos(mirrored), center + r * Math.sin(mirrored), amount*(.4+.6*radial/center));
       continue;
      }
     } else {

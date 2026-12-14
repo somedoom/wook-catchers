@@ -13,7 +13,7 @@ export const liveBanks = [
 ];
 export const visibleModes = [...liveBanks.flatMap(bank=>bank.ids), FREE_PLAY];
 export const liveModes = [
- {name:'Kaleidoscope', playback:'kaleidoscope', folds:true, instructions:'Draw a stroke to repeat it around the center. Sweep along the rim to twist the pattern. Change Folds to vary the repeats.'},
+ {name:'Kaleidoscope', playback:'kaleidoscope', folds:true, instructions:'Draw to see the material in front of its reflections. Choose 4 folds for the clearest view, or raise Folds for a tighter pattern. Sweep the rim to twist it.'},
  {name:'Oil paint', playback:'oil', hint:'Drag to smear', instructions:'Drag through existing paint to pull and smear it in the direction of the stroke.'},
  {name:'Ripple pool', playback:'ripple', hint:'Tap for ripples', instructions:'Tap to send rings outward. Drag to launch a trail of ripples as you paint.'},
  {name:'Vortex', playback:'vortex', hint:'Stir to swirl', instructions:'Press or drag off-center to pull the swirl toward your touch. Release and the center drifts back.'},

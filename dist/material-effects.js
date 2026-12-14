@@ -1,4 +1,4 @@
-import {mirrorAxis,drawFolded} from './symmetry.js';
+import {mirrorAxis,drawFolded,foldDetail} from './symmetry.js';
 // Remap the colour and coverage of the material together.
 // All coordinates are display pixels, including the gesture origin and pull vector.
 const {sin,cos,abs,hypot,atan2,floor,min,max,PI}=Math;
@@ -10,6 +10,9 @@ function surface(){
 export function createMaterialEffects(){
  const source=surface(),output=surface(),symmetric=surface(),result=output.createImageData(SIZE,SIZE);
  const facet=output.createImageData(SIZE,SIZE);
+ const falloff=symmetric.createRadialGradient(CENTER,CENTER,0,CENTER,CENTER,CENTER);
+ falloff.addColorStop(0,'rgba(0,0,0,.4)');
+ falloff.addColorStop(1,'black');
  // A bright reflection of every sector keeps sparse marks visible. Lay
  // moving mirrored facets over it in depth order so unrelated RGB maxima
  // can't turn a dense mixture into a flat white disc.
@@ -56,6 +59,9 @@ export function createMaterialEffects(){
      return hit(dx+CENTER,dy+CENTER);
    }
    if(lastMode!==0)return lookup(p.x,p.y);
+   // The unwarped film is in front of its reflections.
+   const front=hit(p.x,p.y);
+   if(front)return front;
    const period=TAU/lastFold,wedge=abs(a-period*Math.round(a/period));
    const ray=wedge+.32*lastTime+.012*r;
    function at(angle){return lookup(CENTER+r*cos(angle),CENTER+r*sin(angle));}
@@ -120,6 +126,8 @@ export function createMaterialEffects(){
   const data=source.getImageData(0,0,SIZE,SIZE).data,out=result.data;
   if(mode===1)brushDirections(data,gesture);
   const lace=mode===0?foldProfile(data):0;
+  const detail=foldDetail(fold);
+  const twist=.54+.46*detail;
   const shape=[4,10,11,13].includes(mode)?footprint(data):null;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
   const pitch=.195+.055*steer;
@@ -135,9 +143,10 @@ export function createMaterialEffects(){
    switch(mode){
    case 0:{ // Counter-rotate concentric bands inside the mirrored rosette.
     const seam=.5+.5*cos(fold*a);
-    const angle=a+.46*sin(r*.044-t*.68)+.15*sin(2*a+t*.27);
+    const angle=a+twist*(.46*sin(r*.044-t*.68)+.15*sin(2*a+t*.27));
     const lobe=.5+.5*cos(fold*a+.85*sin(r*.075-t));
-    const radius=r*(.67+(.49-.41*lace)*lobe+.16*lace*cos(2*fold*a+r*.07+t)+.11*sin(r*.081-t*1.3));
+    const stretch=(.49-.41*lace)*lobe+.16*lace*cos(2*fold*a+r*.07+t)+.11*sin(r*.081-t*1.3);
+    const radius=r*(1+twist*(stretch-.33));
     brightness=.82+.33*seam;
     sx=CENTER+radius*cos(angle);sy=CENTER+radius*sin(angle);break;
    }
@@ -270,6 +279,17 @@ export function createMaterialEffects(){
   if(mode===0){
    drawFolded(symmetric,output.canvas,fold);
    facets(fold,t);
+   // Keep the live brush in focus. Fade the mirrors towards the hub,
+   // where every sector overlaps. The touch map takes this same path.
+   symmetric.save();
+   symmetric.globalCompositeOperation='destination-in';
+   symmetric.globalAlpha=.78+.16*detail;
+   symmetric.fillStyle=falloff;
+   symmetric.fillRect(0,0,SIZE,SIZE);
+   symmetric.globalCompositeOperation='source-over';
+   symmetric.globalAlpha=1-.22*detail;
+   symmetric.drawImage(layer,0,0);
+   symmetric.restore();
    return symmetric.canvas;
   }
   return output.canvas;

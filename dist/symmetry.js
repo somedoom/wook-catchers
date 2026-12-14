@@ -1,3 +1,6 @@
+// Four folds give the clearest view. Above twelve, keep the full twist.
+export const foldDetail=count=>Math.min(1,Math.max(0,(count-4)/8));
+
 // Make a dihedral image from every painted sector. Folding the finished layer
 // keeps asymmetric brush marks and local distortions inside the chosen symmetry.
 export function drawFolded(ctx, image, count){

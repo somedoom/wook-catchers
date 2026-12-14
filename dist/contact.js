@@ -27,7 +27,11 @@ function discharge(charge,b,d){
   const conductive=b.mat===CHROME||b.mat===FERRO||b.mat===GLITTER;
   const radius=b.r+(conductive?42:19);
   if(d>=radius)return;
-  const attraction=conductive?4.5:1.4;
+  if(b.mat===MOSS){
+    b.charge=max(b.charge,1-d/radius);
+    b.press=max(b.press,b.charge*.42);
+  }
+  const attraction=conductive?1.25:.32;
   const gain=attraction*(1-d/radius)/max(d,1);
   const x=(b.x-charge.x)*gain,y=(b.y-charge.y)*gain;
   charge.vx+=x;charge.vy+=y;

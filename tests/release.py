@@ -23,6 +23,49 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_plasma_and_moss(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const sim=makeMaterialPhysics(),layer=makePigment(),bg=new ImageData(240,240);
+      const drop=(mat,x,y,seed=21)=>sim.emit(mat,x,y,.6,seed,{dx:0,dy:0,scale:1});
+      const render=()=>layer.shade(bg,0,sim,10).getContext('2d').getImageData(0,0,240,240).data;
+      const advance=n=>{for(let i=0;i<n;i++)sim.advance(.1);};
+      drop(13,120,120);advance(5);
+      const first=render();
+      if(!layer.ids.some((id,i)=>id===13&&layer.rgba[4*i+3]>60&&Math.abs(i%240-120)>24))
+        throw Error('Single tap has no plasma streamers');
+      advance(3);
+      const rendered=render();
+      if(first.every((v,i)=>v===rendered[i]))throw Error('Static plasma');
+      drop(13,120,120);
+      if(sim.bodies.length!==1||sim.bodies[0].power!==1)throw Error('Hold did not recharge');
+      drop(13,165,120,22);
+      if(sim.bodies[1].previous!==sim.bodies[0])throw Error('Stroke lost its link');
+      for(let i=0;i<40;i++)drop(13,45+i%6*30,34+Math.floor(i/6)*28,200+i);
+      advance(2);
+      if(sim.bodies.length>18||sim.bodies.some(b=>b.previous&&!b.previous.alive))
+        throw Error('Retired pole retained');
+      sim.clear();
+      if(render().some(Boolean))throw Error('Residual discharge');
+      drop(10,120,130);sim.release();advance(15);
+      const stems=sim.bodies.slice();
+      const height=()=>stems.reduce((sum,b)=>sum+b.ay-b.y,0);
+      const open=height();
+      for(let j=0;j<6;j++){drop(10,120,130);advance(1);}
+      if(sim.bodies.length!==stems.length||height()>.8*open)throw Error('Moss did not compress');
+      sim.release();advance(16);
+      if(height()<open*.82)throw Error('Moss did not recover');
+      drop(13,stems[0].x+8,stems[0].y);
+      advance(1);render();
+      if(!stems.some(b=>b.charge>0)||!sim.bodies.at(-1).arc)throw Error('No moss discharge');
+      for(const mat of [10,13]){
+        if(!layer.ids.some((id,i)=>id===mat&&layer.rgba[4*i+3]>100))throw Error('Missing touch mask');
+      }
+    }""")
+    print("PASS plasma reach, motion, recharge, links, moss compression, recovery and mixed touch", flush=True)
+
+
 def check_anemones_and_lava(page):
     page.evaluate("""async()=>{
       const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -399,6 +442,7 @@ def smoke(url):
         check_bloom(page)
         page.reload()
         check_koi(page)
+        check_plasma_and_moss(page)
         check_anemones_and_lava(page)
         assert q("#modeCount").inner_text() == "15"
         assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"

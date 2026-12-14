@@ -2,6 +2,10 @@
 
 The pendant preview has a 240 × 240 pixel canvas. A material retains its own state when the artist switches modes. The table records which reference informed each design decision and where the studio uses an approximation.
 
+## Plasma and Moss gel
+
+The [Institute for Plasma Research demonstration](https://www.ipr.res.in/outreach/documents/Science%20kit%20english%20booklet.pdf#page=7) informed the violet channels and pink tips. This is a stylised brush with moving, branching curves between simulated charges. The [University of Auckland moss photographs](https://www.nzplants.auckland.ac.nz/en/about/mosses/reproduction/the-sporophyte.html) informed the low leafy cushion and taller capsule stalks. The gel, spring recoil and glow on contact are artistic choices.
+
 ## Anemones and lava
 
 The eight stylised forms adapt the disc, tentacle density and markings from the [Singapore shore comparison](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/cfbiglong.htm), [tiger](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/tiger.htm), [corkscrew](https://wildsingapore.com/wildfacts/cnidaria/actiniaria/doreensis.htm), [carpet](https://www.wildsingapore.com/wildfacts/cnidaria/actiniaria/haddoni.htm), [rock flower](https://sta.uwi.edu/fst/lifesciences/sites/default/files/lifesciences/documents/ogatt/Phymanthus_crucifer%20-%20Red%20Beaded%20Anemone.pdf), [giant green](https://www.aquariumofpacific.org/onlinelearningcenter/species/green_sea_anemone), [plumose](https://publications.gc.ca/collections/collection_2025/mpo-dfo/fs97-6/Fs97-6-3740-eng.pdf#page=122) and [Red Sea identification photographs](https://link.springer.com/article/10.1186/s41200-021-00216-6). Local spring motion and contact glow exaggerate touch at pendant scale.

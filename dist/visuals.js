@@ -19,15 +19,15 @@ export const materialNotes=[
  'Scatter foil and catch its flashes as it tumbles.','Drop ink into water. Drag across the sinking plume to curl its wisps.',
  'Pour a molten trail. Drag through the cooling crust to open glowing seams.','Flick shards against the rim to spin and ricochet.',
  'Drag a magnetic field through the fluid. Chrome and plasma draw out long spikes.','Scatter a constellation and sweep its grains into orbit.',
- 'Press a mound of moss gel and watch it spring back.','Let warm wax run and set. Rub it to soften it again.',
- 'Roll pearls down the glass and knock them together.','Move charged points to stretch and reconnect their arcs.',
+ 'Plant a cushion of moss. Press again to flatten its shoots, then let go.','Let warm wax run and set. Rub it to soften it again.',
+ 'Roll pearls down the glass and knock them together.','Tap for a plasma bloom. Hold to charge it or drag to connect new arcs.',
  'Blow a cloud of pollen and disturb its drifting grains.','Brush across the pile to turn the nap and catch the light.',
  'Toss scraps and watch them flutter edge-on.','Build a raft of foam. Pull it apart as its films drain.',
  'Tap to release a jelly. Drag to guide the current. Tap tempo to pulse their glow to music.',
  'Drag to release a school. Natural varies each koi. A palette colours its markings.',
  'Plant eight different forms. Tap an anemone again to make it curl inward.'
 ];
-export const brushSpacing=[5.5,4.8,14,8,10,8,9,13,6,10,9,7,15,12,9,5.5,11,10,56,42,32];
+export const brushSpacing=[5.5,4.8,14,8,10,8,9,13,6,10,14,7,15,37,9,5.5,11,10,56,42,32];
 const {sin,cos,abs,hypot,floor,atan2,PI,min,max}=Math, TAU=PI*2;
 const stops=['110e36','482588','e83e92','ff7641','ffe291','78f6d1','159cb9','293d91','160e34'];
 const palette=Array.from({length:256},(_,i)=>{

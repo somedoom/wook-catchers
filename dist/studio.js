@@ -767,7 +767,7 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
   if(previous)bloom.brush?.stir(p.x,p.y,dx,dy,scale);
  }
  if(previous)(isEye(mode)?eyeStir:physics.stir)(p.x,p.y,dx,dy,mode===1?scale*1.5:scale);
- settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):mat===19||mat===20?4200:mat===6?5600:0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
+ settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):mat===19||mat===20||mat===10||mat===13?4200:mat===6?5600:0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
  if(!previous){
   brushDistance=0;addMaterial(p.x,p.y,pressure,motion);
  }else if(distance>0){

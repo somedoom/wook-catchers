@@ -28,10 +28,10 @@ species(LAVA,2,6.7,5,0,0,0,'molten',0);
 species(ICE,2,9,8,45,.48,.52,'facet',8);
 species(FERRO,3,5.3,10,3,3.3,.08,'dome',8);
 species(DUST,5,2.2,19,0,.7,.05,'facet',4);
-species(MOSS,4,4.2,7,0,3,.02,'haze',6);
+species(MOSS,5,3.6,7,0,4.2,.02,'haze',5);
 species(WAX,2,6.6,5,62,1.5,.02,'dome',7);
 species(PEARL,1,7,3,76,.38,.70,'dome',10);
-species(PLASMA,4,2,13,0,1.8,.08,'dome',5);
+species(PLASMA,1,4,0,0,3.1,.08,'charge',0);
 species(POLLEN,6,2.2,16,-19,1.4,.1,'dome',3);
 species(VELVET,8,1.2,7,0,0,0,'haze',4);
 species(CONFETTI,3,4.2,12,58,1.05,.3,'flake',3);
@@ -60,6 +60,25 @@ export function makeMaterialBodies() {
   function emit(mat,x,y,pressure,rand,{dx,dy,scale,speed=0,tint=0,site}) {
     if(mat===INK){ink.emit(x,y,pressure,scale,rand,tint);return;}
     const s=specs[mat];
+    if(mat===PLASMA&&!site){
+      // A stationary finger energises a pole. A long sweep leaves new poles.
+      const poles=bodies.filter(b=>b.alive&&b.mat===PLASMA);
+      const close=poles.find(b=>hypot(x-b.x,y-b.y)<15*scale);
+      if(close){
+        close.power=1;close.focusX=x;close.focusY=y;tip=close;
+        return;
+      }
+      if(poles.length>=18)poles[0].alive=false;
+    }
+    if(mat===MOSS&&!site){
+      let planted=false;
+      for(const b of bodies)if(b.mat===MOSS){
+        const press=1-min(hypot(x-b.ax,y-b.ay),hypot(x-b.x,y-b.y))/(scale*22);
+        if(press>0)b.press=max(press,b.press);
+        if(hypot(x-b.ax,y-b.ay)<scale*6)planted=true;
+      }
+      if(planted)return;
+    }
     if(mat===ANEMONE&&!site){
       // Tapping a planted crown makes it withdraw instead of stacking a clone.
       const crown=bodies.find(b=>b.mat===ANEMONE&&b.alive&&hypot(x-b.x,y-b.y)<b.r);
@@ -105,7 +124,21 @@ export function makeMaterialBodies() {
         tip=b;
       }
       if(mat===FERRO){b.ax=x;b.ay=y;b.field=1;}
-      if(mat===DUST||mat===PLASMA){b.ax=x;b.ay=y;}
+      if(mat===DUST){b.ax=x;b.ay=y;}
+      if(mat===PLASMA){
+        b.density=0;
+        b.size=scale*(site ? .42 : 1);
+        b.power=site?0:1;b.focusX=x;b.focusY=y;
+        if(tip?.mat===PLASMA&&tip.alive)b.previous=tip;
+        tip=b;
+      }
+      if(mat===MOSS){
+        b.size=scale*(site ? .63 : 1);
+        b.reach=(12+rand()*17)*b.size;
+        b.lean=(rand()-.5)*25*b.size;
+        b.press=b.squash=b.rate=b.charge=0;
+        b.capsule=rand()<.16;
+      }
       if(bodies.length>=440)retire();
       bodies.push(b);
       if(mat===ANEMONE)return b;
@@ -126,6 +159,11 @@ export function makeMaterialBodies() {
       if(b.mat===ANEMONE&&hypot(b.x-x,b.y-y)<38*b.size+15*size){
         disturbPolyp(b,x,y,dx,dy,12*size/b.size);
       }
+      if(b.mat===PLASMA&&!b.site){
+        const pull=1-hypot(x-b.x,y-b.y)/(90*b.size);
+        if(pull>0){b.focusX=x;b.focusY=y;b.power=max(b.power,sqrt(pull));}
+      }
+      if(b.mat===MOSS)b.press=max(b.press,w);
       if(!w)continue;
       if(b.mat===VELVET){
         const heading=atan2(dy,dx), turn=atan2(sin(heading-b.rest),cos(heading-b.rest));
@@ -195,24 +233,28 @@ export function makeMaterialBodies() {
         lavaForce(b,dt,clock,flow?.mode===6);
         return;
       case ICE: b.angle+=b.spin*dt;b.spin*=exp(-.65*dt);break;
-      case DUST: case PLASMA: {
+      case DUST: {
         const dx=b.ax-b.x,dy=b.ay-b.y;
-        if(m===DUST){
-          const d=max(1,hypot(dx,dy)),w=1.6+1.3*sin(a);
-          const band=12+14*(1+sin(a*3));
-          fx+=dx*(d-band)*6/d-dy*w;fy+=dy*(d-band)*6/d+dx*w;break;
-        }
-        const radius=max(6,hypot(dx,dy)),orbit=58;
-        fx+=dx*1.9-dy*orbit/radius;
-        fy+=dy*1.9+dx*orbit/radius;
-        fx+=12*sin(clock*3.1+a);fy+=15*cos(clock*2.7+a);
+        const d=max(1,hypot(dx,dy)),w=1.6+1.3*sin(a);
+        const band=12+14*(1+sin(a*3));
+        fx+=dx*(d-band)*6/d-dy*w;fy+=dy*(d-band)*6/d+dx*w;break;
+      }
+      case PLASMA:
+        b.power*=exp(-dt*2.7);
+        fx+=(b.ax-b.x)*6+34*sin(clock*2.2+a);
+        fy+=(b.ay-b.y)*6+27*cos(clock*1.6+a);
+        break;
+      case MOSS: {
+        // Anchored stalk and a faster compression spring for the leaf crown.
+        b.press*=exp(-dt*4);
+        b.rate+=(115*(b.press-b.squash)-10*b.rate)*dt;
+        b.squash+=b.rate*dt;b.charge*=exp(-dt*3);
+        const growth=(1-exp(-b.age*2.45))*(1-.72*b.squash);
+        const sway=sin(clock*1.8+a)+.8*sin(clock*1.4+b.ax*.056);
+        fx+=(b.ax+(b.lean+2.7*b.size*sway)*growth-b.x)*43;
+        fy+=(b.ay-growth*b.reach-b.y)*43;
         break;
       }
-      case MOSS:
-        const growth=1-exp(-b.age*1.85);
-        fx+=(b.ax+cos(a)*growth*14-b.x)*23;
-        fy+=(b.ay-growth*(12+9*sin(a))-b.y)*23;
-        b.warmth+=dt*.32;break;
       case WAX:
         b.warmth=max(0,b.warmth-dt*(.22+1/(12+b.r)));
         drag+=12*(1-b.warmth)**2;fy*=b.warmth*(.38+1.18*cos(a)**4);
@@ -317,7 +359,10 @@ export function makeMaterialBodies() {
     ink.advance(dt,flow,mixed?current:null);clock+=dt;
     grid.clear();
     for(const b of bodies){
-      if(b.mat===PLASMA)b.arc=null;
+      if(b.mat===PLASMA){
+        b.arc=null;
+        if(!b.previous?.alive)b.previous=null;
+      }
       if(flow){
         if(b.mat===VELVET){
           const current=flow.sample(b.x,b.y),speed=hypot(current.x,current.y);
@@ -352,6 +397,14 @@ export function makeMaterialBodies() {
       if(!grid.has(key))grid.set(key,[]);
       grid.get(key).push(b);
     }
+    const poles=bodies.filter(b=>b.mat===PLASMA);
+    for(const pole of poles){
+      let density=0;
+      for(const other of poles)if(other!==pole){
+        density+=max(0,1-hypot(other.x-pole.x,other.y-pole.y)/(112*pole.size));
+      }
+      pole.density+=(density-pole.density)*(1-exp(-dt*6));
+    }
     let flakes;
     for(let i=bodies.length-1;i>=0;i--){
       const b=bodies[i];
@@ -374,12 +427,17 @@ export function makeMaterialBodies() {
     function dab(b,x,y,r,depth,angle=b.angle,aspect=1,shape=specs[b.mat].shape){
       deposit(height,ids,finish,b.mat,x,y,r,depth,angle,aspect,shape,b.mat===VELVET?angle:b.phase,tints,b.colour);
     }
-    const charges=[];
+
     for(const b of bodies){
-      if(b.mat===JELLY||b.mat===KOI||b.mat===ANEMONE||b.mat===LAVA)continue;
+      if(b.mat===JELLY||b.mat===KOI||b.mat===ANEMONE||b.mat===LAVA||b.mat===PLASMA)continue;
       const m=b.mat,s=specs[m];
       let r=b.r,aspect=b.aspect,depth=s.depth;
       b.colour=tintNow(b.tint);
+      if(m===MOSS){
+        const swell=.68+.35*(1-exp(-b.age*2));
+        dab(b,b.ax,b.ay,r*3.36*swell,depth,b.squash*.2,1.13+.43*b.squash);
+        continue;
+      }
       if(m===FERRO){
         const length=r*(1.65+1.1*b.field+.52*sin(b.phase+clock*2.4));
         const vx=cos(b.angle),vy=sin(b.angle);
@@ -407,14 +465,6 @@ export function makeMaterialBodies() {
       if(m===GLITTER||m===CONFETTI)aspect=(m===GLITTER?.65:1.35)+.8*abs(cos(b.angle+b.phase));
       if(m===ICE)aspect=.55+.27*(1+sin(b.phase));
       if(m===PEARL)aspect=1;
-      if(m===MOSS){
-        const length=hypot(b.ax-b.x,b.ay-b.y),angle=atan2(b.y-b.ay,b.x-b.ax);
-        for(let i=0;i<length;i+=2){
-          const u=i/length;
-          dab(b,b.ax+cos(angle)*i,b.ay+sin(angle)*i,r*(.50-.24*u),depth*.68,angle,1.3);
-        }
-        r*=.35+.85*(1-exp(-b.age*2.4));aspect=1.55;depth*=.9+.18*sin(b.phase);
-      }
       if(m===WAX){
         const trail=min(32,max(0,b.y-b.ay));
         for(let j=3;j<trail;j+=3)dab(b,b.x+(b.ax-b.x)*j/trail,b.y-j,r*.56,depth*.68,Math.PI/2,1.6);
@@ -426,22 +476,6 @@ export function makeMaterialBodies() {
         const flash=.5+.5*cos(clock*3+b.phase);
         r*=.9+.7*flash;
         if(flash>.86)dab(b,b.x,b.y,r*1.4,depth,b.angle+Math.PI/2,2.5,'facet');
-      }
-      if(m===PLASMA){
-        let nearest=b.arc?.target,dist=b.arc?.distance??42;
-        for(const a of charges){
-          const d=hypot(a.x-b.x,a.y-b.y);
-          if(!b.arc&&d<dist){dist=d;nearest=a;}
-        }
-        if(nearest){
-          const dx=nearest.x-b.x,dy=nearest.y-b.y,n=Math.ceil(dist/1.25);
-          const pulse=sin(clock*9+b.phase);
-          for(let j=1;j<n;j++){
-            const u=j/n,k=sin(Math.PI*u)*(sin(u*18+clock*6+b.phase)+.55*sin(u*37-clock*9))*2.1;
-            dab(b,b.x+u*dx-dy*k/max(1,dist),b.y+u*dy+dx*k/max(1,dist),max(.8,r*.48),3.3+pulse);
-          }
-        }
-        charges.push(b);
       }
       if(m===VELVET){
         dab(b,b.x,b.y,r*2.6,1.1,b.angle,1.48,'haze');

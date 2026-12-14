@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 13, 2026
 
+Plasma (13) grows branching streamers, links charges along a drag and excites nearby Moss gel (10). The gel supports rooted spring shoots with leaves, droplets and capsules. Both tools retain their palette tracks and touch masks.
+
 Anemones rotate through eight seeded forms and react to brushing, passing Koi and hot Lava. Lava uses a continuous heat and density field. Free play forms cooling crust and Lava lamp circulates molten lobes. Material IDs 6 and 20 retain their recorded meanings.
 
 Prism Bloom contracts during capture. Fresh strokes fill the outer ring after 1.5 seconds. A continuous stroke starts another ring after 3.2 seconds. Stop holds the last arrangement for editing, and replay follows the captured sequence.

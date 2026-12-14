@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 13, 2026
 
+Kaleidoscope keeps the original material visible over the turning facets. Four folds give the clearest view. Mirrors get stronger toward the rim and at higher fold counts. Playback limits repeated reflections during touch and refolding. The fold options and recording format are unchanged.
+
 Plasma (13) grows branching streamers, links charges along a drag and excites nearby Moss gel (10). The gel supports rooted spring shoots with leaves, droplets and capsules. Both tools retain their palette tracks and touch masks.
 
 Anemones rotate through eight seeded forms and react to brushing, passing Koi and hot Lava. Lava uses a continuous heat and density field. Free play forms cooling crust and Lava lamp circulates molten lobes. Material IDs 6 and 20 retain their recorded meanings.

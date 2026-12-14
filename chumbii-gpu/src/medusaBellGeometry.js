@@ -12,7 +12,6 @@ import {
 import {Medusa} from "./medusa";
 import {Background} from "./background";
 import {getBellPosition} from "./medusaBellFormula";
-import {conf} from "./conf";
 import {MedusaBellPattern} from "./medusaBellPattern";
 
 export class MedusaBellGeometry {
@@ -41,13 +40,12 @@ export class MedusaBellGeometry {
     }
 
     static _createMaterial(physics, isOuterSide) {
-        const { roughness, metalness, transmission, color, iridescence, iridescenceIOR, clearcoat, clearcoatRoughness } = conf;
+        // Let light through both walls. Diffuse the reflection separately
+        // so the thin skirt can transmit detail without a polished highlight.
         const material = new THREE.MeshPhysicalNodeMaterial({
-            roughness, metalness, transmission, iridescence, iridescenceIOR,
-            opacity:0.7,
-            transparent: true,
+            transparent: true, transmission: isOuterSide ? .70 : .35,
+            roughness: .54, metalness: 0, specularIntensity: .18, ior: 1.12
         });
-
         const vNormal = varying(vec3(0), "v_normalView");
         const vEmissive = varying(float(0), "v_MedusaEmissive");
 
@@ -103,33 +101,25 @@ export class MedusaBellGeometry {
             vNormal.assign(transformNormalToView(normal));
             return position;
         })();
-        //MedusaBellGeometry.material.normalNode = normalMap(texture(Medusa.normalMap), Medusa.uniforms.normalMapScale); //transformNormalToView(vNormal);
-        //MedusaBellGeometry.material.normalNode = vNormal.normalize();
 
-        if (!isOuterSide) {
-            material.envNode = Fn(() => { return 0; })();
-        }
-
-        material.colorNode = MedusaBellPattern.colorNode;
-        material.emissiveNode = MedusaBellPattern.emissiveNode;
-        if (!isOuterSide) {
-            const underside = Medusa.uniforms.underside;
-            material.colorNode = MedusaBellPattern.colorNode.mix(underside, .62);
-            material.emissiveNode = MedusaBellPattern.emissiveNode.mul(.62).add(underside.mul(.42));
-            material.transmission = .34;
-        }
-        material.metalnessNode = Fn(() => {
-            return MedusaBellPattern.metalness.mul(0.5).add(0.25);
-        })()
-
-        material.opacityNode = Fn(() => {
-            const fog = Background.getFog;
-            return MedusaBellPattern.metalness.mul(0.4).add(0.4).add(vEmissive.mul(0.5)).mul(fog);
-        })();
+        const facing = vNormal.normalize().z.abs();
+        const edge = facing.oneMinus().pow(2);
+        const tissue = MedusaBellPattern.colorNode;
+        const light = MedusaBellPattern.emissiveNode;
+        const underside = Medusa.uniforms.underside;
+        const density = MedusaBellPattern.density;
+        material.normalNode = vNormal.normalize();
+        material.colorNode = isOuterSide ? tissue : tissue.mix(underside, .68);
+        material.emissiveNode = isOuterSide ? light : light.mul(.27).add(underside.mul(.31));
+        // Preserve clear windows between the radial folds. The optical
+        // path length grows at a tangent, especially at the rolled lip.
+        material.opacityNode = density.mul(.37).add(isOuterSide ? .34 : .36)
+            .add(edge.mul(.41)).add(vEmissive.mul(.19)).clamp(0,.88).mul(Background.getFog);
 
         material.mrtNode = mrt( {
             bloomIntensity: Fn(() => {
-                const glowIntensity = Background.getFog * (1.0 + Medusa.uniforms.charge * 2);
+                const response = Medusa.uniforms.spinLight.max(Medusa.uniforms.burstPower);
+                const glowIntensity = Background.getFog * (.29 + response + Medusa.uniforms.charge * 2);
                 const charge = Medusa.uniforms.charge;
                 return vec4(glowIntensity, charge, 0, 1);
             })()

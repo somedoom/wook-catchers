@@ -1,5 +1,6 @@
+import {computeRange} from './computeRange';
 import * as THREE from "three/webgpu";
-import {Fn, If, Loop, select, uint, instanceIndex, uniform, instancedArray, float, distance, max, smoothstep, vec4} from "three/tsl";
+import {If, Loop, select, uint, instanceIndex, uniform, instancedArray, distance, smoothstep, vec4} from "three/tsl";
 
 export class VerletPhysics {
     renderer = null;
@@ -56,7 +57,7 @@ export class VerletPhysics {
         console.log(this.vertexCount + " vertices");
         console.log(this.springCount + " springs");
 
-        this.uniforms.dampening = uniform(0.998);
+        const damping = instancedArray(Float32Array.from(this.vertices,v=>1-(v.waterDrag ?? .002)), "float");
         this.uniforms.bodyCenter = uniform(new THREE.Vector3());
         this.uniforms.bodyTurn = uniform(new THREE.Vector4(0,0,0,1));
         this.uniforms.camPos = uniform(new THREE.Vector3());
@@ -82,6 +83,7 @@ export class VerletPhysics {
             }
         });
         this.positionData = instancedArray(positionArray, "vec4");
+        const turnCoupling = instancedArray(Float32Array.from(this.vertices,v=>v.turnCoupling ?? 1),'float');
         this.forceData = instancedArray(this.vertexCount, "vec3");
         this.influencerPtrData = instancedArray(influencerPtrArray, "uvec2");
         this.influencerData = instancedArray(influencerArray, "int");
@@ -104,48 +106,48 @@ export class VerletPhysics {
             await this.objects[i].bake();
         }
 
-        const initSpringLengths = Fn(()=>{
+        const initSpringLengths = computeRange(this.springCount, () => {
             const vertices = this.springVertexData.element(instanceIndex);
             const v0 = this.positionData.element(vertices.x).xyz;
             const v1 = this.positionData.element(vertices.y).xyz;
             const params = this.springParamsData.element(instanceIndex);
             const restLengthFactor = params.z;
             const restLength = params.y;
-            restLength.assign(distance(v0, v1) * restLengthFactor);
-        })().compute(this.springCount);
+            restLength.assign(distance(v0, v1).mul(restLengthFactor));
+        });
         await this.renderer.computeAsync(initSpringLengths);
 
-        this.computeSpringForces = Fn(()=>{
+        this.computeSpringForces = computeRange(this.springCount, () => {
             const vertices = this.springVertexData.element(instanceIndex);
             const v0 = this.positionData.element(vertices.x).toVec3();
             const v1 = this.positionData.element(vertices.y).toVec3();
             const params = this.springParamsData.element(instanceIndex);
             const stiffness = params.x;
             const restLength = params.y;
-            const delta = (v1 - v0).toVar();
+            const delta = v1.sub(v0).toVar();
             const dist = delta.length().max(0.000001).toVar();
-            const force = (dist - restLength) * stiffness * delta * 0.5 / dist;
+            const force = dist.sub(restLength).mul(stiffness).mul(delta).mul(.5).div(dist);
             this.springForceData.element(instanceIndex).assign(force);
-        })().compute(this.springCount);
+        });
 
-        this.computeVertexForces = Fn(()=>{
+        this.computeVertexForces = computeRange(this.vertexCount, () => {
             const influencerPtr = this.influencerPtrData.element(instanceIndex).toVar();
             const ptrStart = influencerPtr.x.toVar();
             const ptrEnd = ptrStart.add(influencerPtr.y).toVar();
             const force = this.forceData.element(instanceIndex).toVar();
-            force.mulAssign(this.uniforms.dampening);
+            force.mulAssign(damping.element(instanceIndex));
             Loop({ start: ptrStart, end: ptrEnd,  type: 'uint', condition: '<' }, ({ i })=>{
                 const springPtr = this.influencerData.element(i);
-                const springForce = this.springForceData.element(uint(springPtr.abs()) - uint(1));
+                const springForce = this.springForceData.element(uint(springPtr.abs()).sub(uint(1)));
                 const factor = select(springPtr.greaterThan(0), 1.0, -1.0);
-                force.addAssign(springForce * factor);
+                force.addAssign(springForce.mul(factor));
             });
 
             const position = this.positionData.element(instanceIndex).toVar();
-            const projectedMousePos = this.uniforms.camPos + this.uniforms.mouseRay * distance(this.uniforms.camPos, position.xyz);
-            const delta = (position.xyz - projectedMousePos).toVar();
-            const deltaLength = delta.length();
-            const mouseForce = max(0.0, 1.0 - 0.7 * deltaLength) * (delta / deltaLength) * 0.00002;
+            const projectedMousePos = this.uniforms.camPos.add(this.uniforms.mouseRay.mul(distance(this.uniforms.camPos, position.xyz)));
+            const delta = position.xyz.sub(projectedMousePos).toVar();
+            const deltaLength = delta.length().max(.000001);
+            const mouseForce = deltaLength.mul(.7).oneMinus().max(0).mul(delta.div(deltaLength)).mul(.00002);
             force.addAssign(mouseForce);
 
             this.forceData.element(instanceIndex).assign(force);
@@ -159,9 +161,9 @@ export class VerletPhysics {
                 const cross = q.xyz.cross(relative).mul(2);
                 const rotated = cross.mul(q.w).add(q.xyz.cross(cross));
                 const carry = smoothstep(.55,4.1,relative.length()).mul(-.45).add(.90);
-                this.positionData.element(instanceIndex).addAssign(vec4(force.add(rotated.mul(carry)),0));
+                this.positionData.element(instanceIndex).addAssign(vec4(force.add(rotated.mul(carry).mul(turnCoupling.element(instanceIndex))),0));
             });
-        })().compute(this.vertexCount);
+        });
 
         this.isBaked = true;
     }

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ember · Wook Studio</title>
+<style>
+:root{color-scheme:dark;--dial:min(95vw,calc(100dvh - 158px),930px);--paper:#f8e7c6}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;color:var(--paper);background:radial-gradient(ellipse at 46% 48%,#302332 0,#120f18 60%,#090910);font:14px/1.5 system-ui,-apple-system,sans-serif}
+main{width:max(var(--dial),min(340px,97vw));padding:4px 0;text-align:center}
+header,footer{display:flex;align-items:center;justify-content:space-between;margin:auto;width:min(93%,580px);height:59px;position:relative}
+h1{position:absolute;left:50%;transform:translateX(-50%);font:normal 33px Georgia,serif;letter-spacing:-1.2px;margin:0}
+button,a{display:inline-flex;align-items:center;gap:7px;color:#dbc9b9;background:transparent;border:0;font:inherit;text-decoration:none;cursor:pointer;min-height:44px;padding:0 4px}
+button:hover,a:hover{color:white}svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+canvas{width:var(--dial);margin:auto;display:block;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px #ffc29638,0 10px 55px #0004}
+:focus-visible{outline:2px solid #ffca75;outline-offset:3px}
+#call i{width:11px;height:11px;border-radius:50%;background:#fff0ad;box-shadow:0 0 10px #ffaf4e}
+label{display:flex;align-items:center;gap:12px;color:#dbc9b9}
+input{width:clamp(87px,24vw,205px);cursor:pointer;height:36px;margin:0;appearance:none;background:linear-gradient(90deg,#db4b30,#f4d059,#75b66d,#5fbfc5,#6571b4,#c775c3,#db4b30) center/100% 4px no-repeat}
+input::-webkit-slider-thumb{appearance:none;height:15px;width:15px;background:#191325;border:2px solid #f8e7c6;border-radius:50%}
+input::-moz-range-thumb{height:12px;width:12px;background:#191325;border:2px solid #f8e7c6;border-radius:50%}
+#hint{margin:0;color:#baa9ae;min-height:23px;font-size:13px}
+dialog{max-width:min(355px,90vw);border:1px solid #695249;background:#1d171f;color:#ecded0;padding:22px;text-align:left}
+dialog::backdrop{background:#08040bc2}dialog p{margin:0 0 14px}dialog form{text-align:right}dialog button{color:#ffce85}
+#warning{max-width:320px;margin:24px auto}
+@media(max-height:480px) and (orientation:landscape){:root{--dial:min(95dvh,58vw)}main{display:grid;width:100vw;grid-template-columns:60% 40%;grid-template-rows:1fr auto 1fr;align-items:center}canvas{grid-area:1/1/4/2}header,footer{flex-wrap:wrap;height:auto;justify-content:center;gap:0 12px}header{align-self:end}h1{position:static;transform:none;order:-1;width:100%}#hint{align-self:start;margin:6px 18px}}
+</style>
+</head>
+<body>
+<main>
+<header><a id="home" href="../"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 4l-6 6 6 6M3 10h14"/></svg>Studio</a><h1>Ember</h1><button id="help">Gestures</button></header>
+<canvas width="900" height="900" aria-label="Ember, a celestial dragon" aria-describedby="hint" tabindex="0"></canvas>
+<p id="warning" hidden>Ember needs WebGL 2. Please enable hardware acceleration or use another browser.</p>
+<footer><button id="call"><i aria-hidden="true"></i>Call Ember</button><label>Scales <input type="range" min="0" max="360" value="0" id="hue"></label></footer>
+<p id="hint">Drag the pearl or hold still to draw a coil.</p>
+<dialog id="guide"><p><strong>Tap</strong> to call Ember to a pearl of light. Drag it slowly and he’ll follow.</p><p><strong>Hold still</strong> to invite him to curl around the pearl. A slow stroke near his face makes him close his eyes.</p><p><strong>Circle the sky</strong> to send him into a faster spiral. Lift your finger and watch his tail finish the turn.</p><p>Press Space on the sky to call him. Either end of the Scales slider restores his red and gold.</p><form method="dialog"><button>Got it</button></form></dialog>
+</main>
+<script type="module">
+const guide=document.querySelector('#guide');
+document.querySelector('#help').onclick=()=>guide.showModal();
+if(parent!==window){
+ const back=()=>parent.postMessage('close-ember',location.origin);
+ document.querySelector('#home').onclick=e=>{e.preventDefault();back()};
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&!guide.open)back()});
+}
+import('./dragon.js').catch(error=>{
+ console.error(error);
+ document.querySelector('canvas').hidden=true;
+ document.querySelector('canvas').style.display='none';
+ document.querySelector('#warning').hidden=false;
+});
+</script>
+</body></html>

@@ -1,6 +1,6 @@
 // Bodies use the same pixel scale as the liquid solver. Each brush releases a
 // different population. The collision grid includes both solids and soft matter.
-import {tintNow} from './material-colour.js';
+import {blendTint,tintNow} from './material-colour.js';
 import {mixContact} from './contact.js';
 import {makeCurrent} from './current.js';
 import {JELLY,hatch,swim,trail} from './moon-jelly.js';
@@ -34,6 +34,27 @@ species(FOAM,3,6.4,8,-17,2.1,.1,'film',5);
 species(JELLY,1,18,0,0,1.12,.12,'bell',0);
 const soft = m => m===SLIME||m===LAVA||m===WAX||m===FOAM;
 const solid = m => m===ICE||m===PEARL;
+
+// Wider blue/green bands keep the resting mix cool. A moving reflection
+// crosses neighbouring flakes together, with individual tilt and groove angle.
+const spectrum=[0x00ecfa,0x007bff,0x363aff,0x962aff,0xff19ad,0xff4731,
+  0xffb41c,0xfaff25,0x63ff03,0x00ff58,0x00ffb7,0x00eaff];
+function foil(b,clock,offset,tint){
+  const tilt=b.angle+b.phase+offset;
+  const light=.95*sin(clock*1.36+b.x*.026+b.y*.014);
+  const delta=tilt-light;
+  const glint=max(0,cos(delta))**7;
+  const sheen=.5+.5*cos(delta);
+  const band=(spectrum.length*(1+(b.phase*7+offset)/TAU) + 2.1*sin(delta))%spectrum.length;
+  const index=Math.floor(band);
+  const rainbow=blendTint(spectrum[index],spectrum[(index+1)%spectrum.length],band-index);
+  const base=blendTint(0x153573,0x00b6bc,.5+.5*sin(b.phase*3+offset));
+  const colour=tint||blendTint(base,rainbow,.09+.36*sheen+.55*glint);
+  const gain=.55+.52*sheen+.44*glint;
+  const white=glint**6*48;
+  const channel=shift=>Math.min(255,Math.round(((colour>>shift)&255)*gain+white));
+  return 0x1000000|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+}
 
 export function makeMaterialBodies() {
   const bodies=[], ink=makeInk(), grid=new Map();
@@ -352,7 +373,24 @@ export function makeMaterialBodies() {
         aspect=1+min(.4,hypot(b.vx,b.vy)*.013);
         r*=1.48;
       }
-      if(m===GLITTER||m===CONFETTI)aspect=(m===GLITTER?.65:1.35)+.8*abs(cos(b.angle+b.phase));
+      if(m===GLITTER){
+        const tint=b.colour,face=.38+.62*abs(cos(b.angle+b.phase));
+        const strip=b.phase<TAU*.32;
+        const width=strip?max(.56,r*.22):max(.75,r*face);
+        const length=strip?r*1.52:r;
+        b.colour=foil(b,clock,0,tint);
+        dab(b,b.x,b.y,sqrt(length*width),depth,b.angle,sqrt(length/width),strip?'strip':'hex');
+        // Fine cuts ride the same current without consuming extra physics bodies.
+        for(let j=1;j<=3;j++){
+          const a=b.phase+j*2.4+b.angle*.32,d=r*(1.4+j*.68);
+          b.colour=foil(b,clock,j*2.1,tint);
+          const sliver=j===1;
+          dab(b,b.x+d*cos(a),b.y+d*sin(a),max(.72,r*(sliver?.44:.31)),
+              depth*.82,b.angle+j*1.7,sliver?2.2:1,sliver?'strip':'hex');
+        }
+        continue;
+      }
+      if(m===CONFETTI)aspect=1.35+.8*abs(cos(b.angle+b.phase));
       if(m===ICE)aspect=.55+.27*(1+sin(b.phase));
       if(m===PEARL)aspect=1;
       if(m===MOSS){

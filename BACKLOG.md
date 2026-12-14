@@ -8,6 +8,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices.
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
 
+## December 13, 2026
+
+Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
+
 ## December 10, 2026
 
 The paint desk has a top loop mixer and Chumbii launcher, two material shelves, four effect banks and a colour palette beneath the pendant. On phones, the bottom toolbar jumps between the canvas, materials, effects, palette and audio.

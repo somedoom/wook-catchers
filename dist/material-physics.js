@@ -67,7 +67,7 @@ export function makeMaterialPhysics({iris=false}={}) {
   function emit(mat, x, y, pressure, seed, motion) {
     const {dx, dy, scale, held} = motion;
     const rand = generator(seed);
-    if (mat !== 1 && mat !== 2) { matter.emit(mat, x, y, pressure, rand, motion); return; }
+    if (mat !== 1 && mat !== 2) return matter.emit(mat, x, y, pressure, rand, motion);
     if (mat === 2) {
       const count = held && rand() < .55 ? 2 : 1;
       for (let i = 0; i < count; i++) {

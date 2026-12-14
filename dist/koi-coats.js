@@ -3,7 +3,7 @@ import {colourAt} from './material-colour.js';
 // Ground, pattern and secondary pigment. Dark-ground Utsuri and Showa wrap
 // across the flanks. Sanke and Bekko have smaller sumi marks along the back.
 const ivory='#fff9e9', red='#f33d19', ink='#161728', gold='#ffc02c';
-const varieties=[
+export const koiVarieties=[
   {name:'Kohaku', ground:ivory, patch:red},
   {name:'Sanke', ground:ivory, patch:red, flecks:ink},
   {name:'Showa', ground:ink, patch:ivory, overlay:red, wrap:true},
@@ -21,27 +21,6 @@ const varieties=[
   {name:'Hariwake', ground:'#fffcf1', patch:gold, metallic:true},
   {name:'Tancho Sanke', ground:ivory, crown:red, flecks:ink}
 ];
-
-// A shuffled deck belongs to one simulation, including its recorded brush
-// seed. A new school covers the full range before repeating a variety.
-export function makeCoats(){
-  let deck=[],last;
-  return {
-    choose(random){
-      if(!deck.length){
-        deck=varieties.slice();
-        for(let i=deck.length-1;i>0;i--){
-          const j=Math.floor(random()*(i+1));
-          [deck[i],deck[j]]=[deck[j],deck[i]];
-        }
-        if(deck.at(-1)===last)deck.unshift(deck.pop());
-      }
-      last=deck.pop();
-      return last;
-    },
-    reset(){deck=[];last=null;}
-  };
-}
 
 // Generate stable, asymmetric scalloped boundaries in fish-local coordinates.
 // The renderer positions each patch on the moving spine as the tail turns.

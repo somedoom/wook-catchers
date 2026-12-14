@@ -19,7 +19,7 @@ export const liveModes = [
  {name:'Vortex', playback:'vortex', hint:'Stir to swirl', instructions:'Press or drag off-center to pull the swirl toward your touch. Release and the center drifts back.'},
  {name:'Prism bloom', playback:'bloom', hint:'Paint the open rim', instructions:'During capture, petals shrink toward the centre. Paint again as space opens to add a fresh ring, or keep drawing to build several layers. Stop locks the final arrangement. Replay repeats the recorded growth.'},
  {name:'Particle iris', playback:'iris', instructions:'Tap to scatter nearby grains and make the eye wince. Drag to steer its gaze. Adjust Iris scatter in Touch tuning.'},
- {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Tap or brush to set the material flowing. Try Lava to add rising droplets.'},
+ {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Heat lifts the centre and cooler lobes sink at the sides. Hold to pull a plume upward or drag to stretch it. Try Lava for soft, glowing wax.'},
  {name:'Mirror tiles', playback:'tiles', instructions:'Choose Mirrors below the display before or during capture. Each tile reflects its neighbours. Changing the grid keeps your paint and records the new layout.'},
  {name:'Neon weave', playback:'weave', hint:'Weave threads', instructions:'Drag to weave the material into crossing threads.'},
  {name:'Pixel melt', playback:'melt', hint:'Melt pixels', instructions:'Place a material or switch here with paint on the screen. Its texture breaks into coloured blocks that drip down and pool along the rim.'},

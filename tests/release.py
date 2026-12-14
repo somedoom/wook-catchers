@@ -23,6 +23,55 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_anemones_and_lava(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const {makeModeFlow}=await import('./mode-flow.js');
+      const sim=makeMaterialPhysics();
+      const motion={dx:0,dy:0,scale:1};
+      function plant(i){
+        const b=sim.emit(20,48+48*(i%4),85+70*Math.floor(i/4),.6,43+i,motion);
+        sim.release();
+        return b;
+      }
+      const sample=()=>Array.from({length:8},(_,i)=>plant(i).form.name);
+      const names=sample();
+      if(new Set(names).size!==8)throw Error('Repeated anemone');
+      sim.clear();
+      if(String(names)!==String(sample()))throw Error('Anemone seed changed');
+      const first=sim.bodies[0];
+      plant(0);
+      sim.advance(.12);
+      if(!first.recoil||sim.bodies.length!==8)throw Error('Anemone tap stacked a clone');
+      sim.stir(first.x+10,first.y,1,10,1);
+      sim.advance(.12);
+      if(!first.arms.some(a=>Math.abs(a.tip)>.04))throw Error('Stiff tentacles');
+      for(let i=0;i<30;i++)sim.advance(.1);
+      if(first.arms.some(a=>a.drawIn>.04))throw Error('Anemone stayed closed');
+      sim.clear();
+      const layer=makePigment(),bg=new ImageData(240,240);
+      for(let x=80;x<=160;x+=8)sim.emit(6,x,120,.7,x,motion);
+      layer.shade(bg,0,sim,10);
+      for(let x=80;x<=160;x++){
+        const i=120*240+x;
+        if(layer.ids[i]!==6||layer.rgba[4*i+3]<190)throw Error('Gap in lava trail');
+      }
+      const heat=()=>sim.bodies.reduce((sum,b)=>sum+b.warmth,0)/sim.bodies.length;
+      const initial=heat();
+      for(let i=0;i<25;i++)sim.advance(.1);
+      if(heat()>initial-.17)throw Error('Lava failed to cool');
+      const flow=makeModeFlow();
+      const centre=flow.set(6,0,10,{held:false}).sample(120,120).y;
+      const side=flow.sample(190,120).y;
+      if(centre>=0||side<=0)throw Error('Convection reversed');
+      for(let i=0;i<40;i++)sim.advance(.1,flow.set(6,i*.1,10,{held:false}));
+      if(sim.bodies.some(b=>!Number.isFinite(b.x+b.y+b.warmth)||Math.hypot(b.x-120,b.y-120)>120))
+        throw Error('Escaped lava');
+    }""")
+    print("PASS eight anemone forms, touch recovery, lava continuity, cooling and circulation", flush=True)
+
+
 def check_koi(page):
     page.evaluate("""async()=>{
       const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -350,6 +399,7 @@ def smoke(url):
         check_bloom(page)
         page.reload()
         check_koi(page)
+        check_anemones_and_lava(page)
         assert q("#modeCount").inner_text() == "15"
         assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"
         banks = [["Kaleidoscope", "Prism bloom", "Crystal cave", "Solar flare"],

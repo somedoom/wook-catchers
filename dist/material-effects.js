@@ -122,16 +122,12 @@ export function createMaterialEffects(){
   const lace=mode===0?foldProfile(data):0;
   const shape=[4,10,11,13].includes(mode)?footprint(data):null;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
-  const reach=hypot(steer,lift);
   const pitch=.195+.055*steer;
   const period=TAU/fold;
   const tileSide=SIZE/(gesture.grid??2);
   // Keep the recorded axes aligned with drifting petals and facets.
-  const bloomTurn=mode===4?t*.12+steer*.52+(shape.cx-CENTER)*.006:0;
-  const bloomLength=mode===4?61+42*shape.reach+17*reach+6*sin(t*.8):0;
   const caveTurn=mode===13?-period*(.08*sin(t*.31)+steer*.27):0;
-  if(!properties)apply.pose=mode===4?{phase:bloomTurn,inner:bloomLength*.43}:
-   mode===13?{phase:caveTurn,fold}:null;
+  if(!properties)apply.pose=mode===13?{phase:caveTurn,fold}:null;
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;
@@ -159,10 +155,13 @@ export function createMaterialEffects(){
    case 4:{
     // Unroll the brush footprint along each petal. Its tapered cross-section
     // pinches toward the tip, with a smaller whorl offset between outer petals.
-    const n=8, turn=bloomTurn;
-    const length=bloomLength;
-    const inner=r<length*.43;
-    const q=inner?r/(length*.43):(r/length-.43)/.57;
+    const n=8, turn=gesture.bloom?.phase??0;
+    const length=gesture.bloom?.radius??114;
+    const base=gesture.bloom?.inner??0;
+    if(r<base || r>length){out[pixel+3]=0;continue;}
+    const inner=base===0 && r<length*.43;
+    const seam=base || length*.43;
+    const q=inner?r/seam:(r-seam)/(length-seam);
     const theta=(a-turn+(inner?PI/n:0))*n/TAU;
     const petal=theta-Math.round(theta);
     const span=.06+(.37+.06*shape.density)*sin(PI*min(1,q))**.72;

@@ -99,6 +99,9 @@ X and Y range from 0 to 239. Pressure is C / 255. Recorded coordinates already i
 
 Mode IDs 0–20, in order. Kaleidoscope, Oil paint, Ripple pool, Vortex, Prism bloom, Particle iris, Lava lamp, Mirror tiles, Neon weave, Pixel melt, Aurora, Spiral shell, Moire silk, Crystal cave, Solar flare, Glass eye, Feline gaze, Compound eye, Stardust eye, Oracle eye, Free play.
 
+For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. These are rendering rules for existing brush commands. Physical pendant rendering requires the same behaviour in firmware.
+
+
 Material IDs 0–17, in order for version 6. In versions 1–5, ID 8 denotes the earlier Bubblegum material. Slime, Honey, Soap bubbles, Liquid chrome, Glitter, Ink drop, Lava, Ice shards, Ferrofluid, Stardust, Moss gel, Candle wax, Pearls, Plasma, Pollen, Velvet, Confetti, Sea foam.
 
 The file size is **28 + 8 × clips + 4 × commands** bytes. Waits, setting changes and origin overrides count as commands. A single clip with 600 brush commands and 120 waits is 2,916 bytes.

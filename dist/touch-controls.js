@@ -17,7 +17,7 @@ export const liveModes = [
  {name:'Oil paint', playback:'oil', hint:'Drag to smear', instructions:'Drag through existing paint to pull and smear it in the direction of the stroke.'},
  {name:'Ripple pool', playback:'ripple', hint:'Tap for ripples', instructions:'Tap to send rings outward. Drag to launch a trail of ripples as you paint.'},
  {name:'Vortex', playback:'vortex', hint:'Stir to swirl', instructions:'Press or drag off-center to pull the swirl toward your touch. Release and the center drifts back.'},
- {name:'Prism bloom', playback:'bloom', hint:'Paint petals', instructions:'Each stroke folds into two rings of petals. Hold farther from the center to open the bloom wider.'},
+ {name:'Prism bloom', playback:'bloom', hint:'Paint the open rim', instructions:'During capture, petals shrink toward the centre. Paint again as space opens to add a fresh ring, or keep drawing to build several layers. Stop locks the final arrangement. Replay repeats the recorded growth.'},
  {name:'Particle iris', playback:'iris', instructions:'Tap to scatter nearby grains and make the eye wince. Drag to steer its gaze. Adjust Iris scatter in Touch tuning.'},
  {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Tap or brush to set the material flowing. Try Lava to add rising droplets.'},
  {name:'Mirror tiles', playback:'tiles', instructions:'Choose Mirrors below the display before or during capture. Each tile reflects its neighbours. Changing the grid keeps your paint and records the new layout.'},
@@ -95,7 +95,7 @@ export const playbackModes = {
  },
  bloom: {
   tap:'Open a fan of petals.',
-  hold:'Unfurl both rings.',
+  hold:'Unfurl the nested petals.',
   drag:'Circle to turn the bloom or pull vertically to twist the rings.'
  },
  lava: {

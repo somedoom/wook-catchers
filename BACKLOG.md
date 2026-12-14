@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 13, 2026
 
+Prism Bloom contracts during capture. Fresh strokes fill the outer ring after 1.5 seconds. A continuous stroke starts another ring after 3.2 seconds. Stop holds the last arrangement for editing, and replay follows the captured sequence.
+
 The Studio, Motion and Eyes banks omit Oil paint, Ripple pool, Neon weave, Spiral shell, Aurora and Moire silk. Soap bubbles is the default. Slime bucket, Honey spoon, Ferrofluid and Liquid chrome have left the shelf. The legacy IDs stay reserved.
 
 Koi and Anemones use the shared flow and contact simulation. Natural cycles through a shuffled set of 16 koi varieties. Rainbow and Custom colour individual fish with moving palette tracks and persistent blotch shapes. A take selecting either new tool uses loop version 10.

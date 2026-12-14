@@ -37,6 +37,13 @@ def check_glitter(page):
       }
       const bright=sample(-b.phase),dim=sample(Math.PI-b.phase);
       if(Math.max(...bright)<200||Math.max(...dim)>120)throw Error('Missing angular glint');
+      b.phase=2*Math.PI*(3+1/3)/7;
+      const red=sample(-b.phase);
+      if(red[0]<220||red[1]>65||red[2]>70)throw Error('Missing scarlet hex flash');
+      b.phase=.1;
+      const orange=sample(.65-b.phase);
+      if(orange[0]<220||orange[1]<95||orange[1]>200||orange[2]>45)
+        throw Error('Missing orange strip flash');
       b.tint=0x1ff0000;
       const [r,g,blue]=sample(-b.phase);
       if(r<200||g>60||blue>60)throw Error('Glitter ignored tint');

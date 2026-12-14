@@ -35,11 +35,11 @@ species(JELLY,1,18,0,0,1.12,.12,'bell',0);
 const soft = m => m===SLIME||m===LAVA||m===WAX||m===FOAM;
 const solid = m => m===ICE||m===PEARL;
 
-// Wider blue/green bands keep the resting mix cool. A moving reflection
+// A cool base shows between flashes. A moving reflection
 // crosses neighbouring flakes together, with individual tilt and groove angle.
-const spectrum=[0x00ecfa,0x007bff,0x363aff,0x962aff,0xff19ad,0xff4731,
-  0xffb41c,0xfaff25,0x63ff03,0x00ff58,0x00ffb7,0x00eaff];
-function foil(b,clock,offset,tint){
+const spectrum=[0x00ecfa,0x007bff,0x363aff,0x962aff,0xff19ad,
+  0xff0510,0xff1c03,0xff4300,0xff7804,0xffb41c,0xfaff25,0x63ff03,0x00ff58,0x00ffb7,0x00eaff];
+function foil(b,clock,offset,tint,strip){
   const tilt=b.angle+b.phase+offset;
   const light=.95*sin(clock*1.36+b.x*.026+b.y*.014);
   const delta=tilt-light;
@@ -49,9 +49,13 @@ function foil(b,clock,offset,tint){
   const index=Math.floor(band);
   const rainbow=blendTint(spectrum[index],spectrum[(index+1)%spectrum.length],band-index);
   const base=blendTint(0x153573,0x00b6bc,.5+.5*sin(b.phase*3+offset));
-  const colour=tint||blendTint(base,rainbow,.09+.36*sheen+.55*glint);
+  // Narrow cuts catch a second, warmer reflection across the moving light.
+  // Let it travel from scarlet to orange before fading back into teal.
+  const warm=strip&&!tint?max(0,cos(delta-.65))**5:0;
+  const fire=blendTint(0xff0900,0xff8305,.5+.5*sin(2*delta+b.phase));
+  const colour=tint||blendTint(blendTint(base,rainbow,.09+.36*sheen+.55*glint),fire,warm);
   const gain=.55+.52*sheen+.44*glint;
-  const white=glint**6*48;
+  const white=glint**6*(tint?48:15);
   const channel=shift=>Math.min(255,Math.round(((colour>>shift)&255)*gain+white));
   return 0x1000000|(channel(16)<<16)|(channel(8)<<8)|channel(0);
 }
@@ -378,13 +382,13 @@ export function makeMaterialBodies() {
         const strip=b.phase<TAU*.32;
         const width=strip?max(.56,r*.22):max(.75,r*face);
         const length=strip?r*1.52:r;
-        b.colour=foil(b,clock,0,tint);
+        b.colour=foil(b,clock,0,tint,strip);
         dab(b,b.x,b.y,sqrt(length*width),depth,b.angle,sqrt(length/width),strip?'strip':'hex');
         // Fine cuts ride the same current without consuming extra physics bodies.
         for(let j=1;j<=3;j++){
           const a=b.phase+j*2.4+b.angle*.32,d=r*(1.4+j*.68);
-          b.colour=foil(b,clock,j*2.1,tint);
           const sliver=j===1;
+          b.colour=foil(b,clock,j*2.1,tint,sliver);
           dab(b,b.x+d*cos(a),b.y+d*sin(a),max(.72,r*(sliver?.44:.31)),
               depth*.82,b.angle+j*1.7,sliver?2.2:1,sliver?'strip':'hex');
         }

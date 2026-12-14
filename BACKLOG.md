@@ -10,7 +10,7 @@ Every mode starts black. Deposited material supplies the visible shape, colour a
 
 ## December 13, 2026
 
-Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
+Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
 
 ## December 10, 2026
 

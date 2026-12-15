@@ -81,3 +81,25 @@ At 5–10.5 s in Grendelkhan’s descending black sea nettle clip, the marginal 
 
 - At 38–43 s in [Gh5046’s Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens-Sea_nettle_(jellyfish).ogv), darker radial lines and overlapping tissue remain legible through the bell. At 12–15 s in [Grendelkhan’s black nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), the lit rim turns while the inner structures stay visible. Comparing the same six simulator hues before and after restoring transmission exposed how much of the inner wall the previous opaque-looking shader hid. The new material reduces reflection separately from transmission.
 - In [Eric Polk’s Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_swimming.webm) at 12.3–14.0 s, a fine line curves with the upper animal’s frill while its far end still stretches left. The footage shows overlapping silhouettes. The simulator interprets this as momentary contact, using relative velocity at a moving strip of tissue. During a 14-second reversal the eight long strands each approached and moved away from the arm seams.
+
+## December 15, 2026 · Paint desk surround
+
+- [Guillaume Paumier’s Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), 1.00–7.75 s. The amber rim narrows and reopens while the thin trailing lines remain legible against clear blue water. The simulated bell and long filaments were checked in motion after a touch. The added pixel reef and bubbles stay outside the lens.
+- [Purple-striped jelly](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), 0.05–5.15 s. The near rim curls in as the long translucent ribbon sweeps out across the blue. Kept the patterned divider clear of the brass rim at desktop and phone widths. The palette swatches and decorative backdrop are artistic choices. No changes to jellyfish animation, body colours or physics.
+
+### Chumbii colour study, December 14
+
+- From 0.25 to 7.75 seconds in [Guillaume Paumier’s Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), the pale folded arm stays visible through the turning rim as the bell gathers and opens. This informed the decision to match the original linear luminance separately for the crown, rim, folds, pearl and underside at every slider angle.
+- From 0.17 to 5.17 seconds in [the purple-striped jelly close-up](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), a dark band of markings turns with the pale translucent rim while the folded arm arcs behind. This informed the warm rim and deeper fold colours in Coral. The palettes are artistic choices. Two paused poses in each browser renderer were used to compare all eight colour schemes without moving the animal between selections.
+
+### Independent colours
+
+In [the Pacific sea nettle recording](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm) from 2.17 to 7.17 seconds, dark thin tentacles cross pale ruffled arms as the gold rim opens and gathers. The broad white fold on the left stays distinct from the reddish threads through the turn. This prompted separate pigments for the rim, curls and tentacles, including the highlights along their edges.
+
+From 4.75 to 10.75 seconds in [Guillaume Paumier’s clip](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), the glowing centre remains visible inside a darker rotating margin. The editor keeps the bell and underside at their original relative brightness. The individual hues are artistic choices. Two frozen poses in each renderer were compared with one section changed at a time, all five changed together and the original colours restored.
+
+The [purple-striped jelly close-up](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm) from 0.17 to 3.83 seconds shows dark rim markings and pale tissue through a full pulse. The preset buttons sample the current tissue palette, including its rim and underside.
+
+### Pixel colour pickers, December 15
+
+At 0.90–7.35 s in the [Pacific sea nettle clip](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm), the fine dark trailing lines bow across a pale fold as the gold rim closes, then stretch away on refill. This is why the controls keep Curls and Tentacles separate and leave the porthole visible. In Chrome the pale threads remained distinguishable from the pink curls during the turn with Aurora and a custom curl hue. The stepped colour strip and pixel pointer are interface choices. Swimming and tissue shading use the prior colour editor build.

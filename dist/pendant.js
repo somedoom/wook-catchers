@@ -20,7 +20,8 @@ function swimSeed() {
 const seed = swimSeed();
 let preset;
 byId('sendPet').onclick = () => {
-  const angle = byId('petColour').valueAsNumber % 360;
+  const editor = byId('petEditor');
+  const angle = Number(editor.dataset.hue);
   preset = 'CHUM1 ' + String(angle).padStart(3,'0') + ' ' + seed;
   const palette = byId('presetPalette');
   palette.textContent = angle ? 'Palette · ' + angle + '°' : 'Original palette';
@@ -29,6 +30,13 @@ byId('sendPet').onclick = () => {
     swatch.style.background = 'color(srgb-linear ' + rotatePigment(pigments[tissue], angle, tissue).join(' ') + ')';
     palette.append(swatch);
   }
+  const selection = byId('petPresets').querySelector('[value='+editor.dataset.preset+']');
+  const custom = byId('petEditor').dataset.custom === 'true';
+  const note = byId('presetHueNote');
+  note.hidden = selection.value === 'aurelia' && !custom;
+  note.textContent = custom
+    ? 'Part colours stay in Studio. The pendant uses the single base hue shown above.'
+    : selection.textContent + ' is a Studio palette. The pendant uses the single hue previewed here.';
   status.textContent = initial;
   panel.showModal();
 };

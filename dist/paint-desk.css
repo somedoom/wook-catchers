@@ -215,3 +215,166 @@
 .studio-credit {padding:14px 4px 6px;text-align:center;color:var(--muted);font-size:13px}
 .studio-credit span {font-weight:600}
 #audioTrackName {overflow-wrap:anywhere;max-width:100%}
+
+/* Paint tools and the display ruler */
+#canvas {scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
+.paint-desk .stage-foot {container-type:inline-size;gap:6px;padding-block:3px;letter-spacing:0}
+#toolStatus {min-width:0;gap:4px;font:12px Tahoma,Geneva,Arial,sans-serif;color:var(--ink)}
+#toolStatus i {--icon-size:20px}
+#toolStatus i[hidden] {display:none}
+#toolStatus #toolName {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
+#pixelPosition {justify-content:end;min-width:12ch;white-space:pre}
+@container (max-width:420px){.paint-desk .stage-foot>span:first-child {display:none}}
+.paint-desk #screen.drawing {cursor:url("assets/paint-desk/pencil.svg") 2 21,crosshair}
+.paint-desk #screen:focus-visible {outline:2px dashed #b8ffdb;outline-offset:3px}
+.paint-desk #studio .material[aria-pressed=true] {background:#d9f0da;border-color:#3f6355}
+.paint-desk #studio #palettePresets button[aria-pressed=true] {background:#342945;color:white}
+.paint-desk #studio :is(.bank,.mode,.free-mode,.material,#audioModes button,#palettePresets button):focus-visible {outline-offset:0}
+@media (hover:hover) and (pointer:fine){
+ .paint-desk #studio :is(.material,.mode,.bank,.free-mode,#audioModes button,#palettePresets button):not(:disabled,[aria-pressed=true]):hover {background:#fff9db;border-color:#65517c}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .paint-desk .material:hover .tool-pixel {transform:translateY(-2px)}
+ .paint-desk .material:active .tool-pixel {transform:translateY(1px)}
+}
+
+/* Give the six sound tools their own pictures, like the effect shelf. */
+.paint-desk #audioModes button {min-width:0;gap:7px;padding:5px 7px;line-height:1.25}
+#audioModes canvas {flex:none;image-rendering:pixelated;box-shadow:0 0 0 1px #181526,1px 1px #fffdf3}
+#audioControls[data-empty] :is(.audio-loop,.audio-source,.audio-timeline) {display:none}
+#audioControls[data-empty] .audio-transport {grid-column:1/-1;justify-content:flex-start;gap:12px}
+#audioControls[data-empty] #audioStatus {text-align:left}
+#studio #audioControls[data-empty] #audioPlay {background:#c2efdd;color:#22362f}
+#studio #audioControls.is-dragging {outline:2px dashed #5f4777;outline-offset:2px;background:#e2d9f0}
+#studio .audio-loop-marks {color:#604888}
+#studio #audioScrub,#studio #audioLoopCycle {accent-color:#695199}
+#studio #audioTrackName {font-size:12px;color:#493e58}
+#studio .audio-preview {min-width:0}
+#studio #audio-preview .audio-preview-heading {gap:4px}
+#studio .audio-heading-actions button {white-space:nowrap}
+@media(max-width:1100px){
+ .paint-desk #audioModes button {gap:5px}
+}
+@media(max-width:720px) {
+ .paint-desk #audioModes button {flex-direction:column;gap:4px;line-height:1.15;padding:6px 3px}
+ #audioModes canvas {width:20px;height:20px}
+ #audio-preview .audio-preview {padding:8px;gap:6px}
+ #studio .audio-controls {gap:6px}
+ #studio .audio-transport {flex-wrap:wrap}
+ #studio #audioStatus {flex:1 1 110px}
+ #studio .sim-controls:has(#gesture:not([hidden])) #gesture {order:1;flex-basis:100%;text-align:center}
+ #studio #audio-preview:has(#audioBack:not([hidden])) #canvas {scroll-margin-top:8px}
+ #studio #audio-preview .audio-preview {border-block:1px solid #938697;background:var(--paper)}
+ #studio #audio-preview .audio-preview-heading {background:#ddd3ed;margin:-8px -8px 0;padding:6px 8px}
+ #studio #audio-preview .audio-preview-heading>div:first-child {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+ .menu-bar nav a.nav-active {background:#514274;box-shadow:var(--sink);color:#fff}
+}
+@media(max-width:380px) {
+ .paint-desk #audioModes button {flex-direction:row;min-height:40px}
+}
+
+/* The two help windows stay independent of the tank and USB dialogs. */
+#dialog {width:min(456px,94vw);max-height:86dvh;padding:3px;border:2px solid var(--edge);border-radius:0;background:var(--chrome);color:var(--ink);box-shadow:var(--lift),5px 6px #28203a80;font:13px/1.45 Tahoma,Geneva,Arial,sans-serif}
+#dialog[open]{display:flex;flex-direction:column}
+#dialog::backdrop {background:#21183460;backdrop-filter:none}
+#dialog .dialog-top {padding:4px 5px;gap:6px;margin:1px;background:#423260;color:#fff7dd}
+#dialog .dialog-top img {margin:0;width:27px;image-rendering:pixelated}
+#dialog #windowTitle {font:16px/1.2 var(--pixel);letter-spacing:-.5px;margin:0;flex:1}
+#dialog #close {width:29px;height:28px;border:1px solid var(--edge);border-radius:0;background:var(--chrome);box-shadow:var(--lift);color:var(--ink)}
+#dialog #close:active {box-shadow:var(--sink)}
+#dialogBody {overflow:auto;padding:8px;min-height:0}
+#dialogBody :is(li,p) {font:inherit;color:var(--ink);margin:8px 2px}
+#dialogBody a {color:#513675}
+#dialogBody details {border:1px solid #796e80;background:var(--paper);margin-bottom:4px}
+#dialogBody summary {cursor:pointer;box-shadow:var(--lift);padding:8px 10px;font-weight:bold;background:#ede6d9}
+#dialogBody details[open] summary {background:#c1e4d8;box-shadow:var(--sink)}
+#dialogBody summary:hover {background:#fff6cc}
+#dialogBody details p {margin:10px 12px}
+#dialogBody .statrow {border-color:#aca2aa}
+
+/* The five menu commands focus existing tools. The full desk is the default. */
+.paint-desk .menu-bar a[aria-current] {background:#493c78;color:#fff;border-radius:0;box-shadow:inset 1px 1px #241e35}
+.menu-bar #allTools[hidden],#soundWelcome[hidden],#drawLoop[hidden]{display:none}
+.menu-bar #allTools {background:var(--paper);box-shadow:var(--lift);border:1px solid var(--edge);padding:4px 8px}
+.menu-bar #allTools:hover {color:var(--ink);background:#fff7cb}
+#deskNotice {padding:8px 10px;margin:0 0 6px;font-size:13px;background:#fff1c4;border:1px solid var(--edge);box-shadow:var(--sink)}
+.paint-desk[data-view]:not([data-view=""]) #studio {min-height:calc(100dvh - 120px)}
+.paint-desk:where([data-view]:not([data-view=""])) #studio .workspace {grid-template-columns:minmax(0,1fr)}
+body[data-view]:not([data-view=""],[data-view=materials]) #materialShelf,
+body[data-view]:not([data-view=""],[data-view=effects]) #effectShelf,
+body[data-view]:not([data-view=""],[data-view=palette]) #paintPalette,
+body[data-view]:not([data-view=""],[data-view=audio]) #audioDock,
+body[data-view=audio] :is(#mixer,#view,#reset),
+body[data-view=audio] .sim-controls:not(:has(#gesture:not([hidden]))) {display:none}
+body[data-view=audio] .sim-controls {justify-content:center}
+body[data-view=audio] .workspace {margin:0}
+body[data-view=audio] #studio {display:grid;grid-template-columns:minmax(0,1.33fr) minmax(370px,1fr);gap:8px;align-content:start}
+body[data-view=audio] #studio .studio-credit {grid-column:1/-1}
+body[data-view=audio] #audioDock {margin:0;align-self:start;min-width:0}
+body[data-view=audio] #audioDock:empty {display:none}
+body[data-view=audio] #audioDock .audio-controls {grid-template-columns:minmax(0,1fr)}
+body[data-view=audio] #audioDock .audio-modes {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-view=audio] #audioDock .audio-loop {grid-column:auto;grid-row:auto}
+body[data-view=audio] #audioDock .audio-preview-heading>div:first-child {display:block;max-width:100%}
+body[data-view=audio] #audioDock .audio-preview-heading {gap:5px}
+body[data-view=audio] #audioDock .audio-preview-heading p {margin:2px 0}
+body[data-view=audio] #audioModes button {justify-content:flex-start;min-height:48px;gap:9px;padding-inline:10px;text-align:left}
+body[data-view=audio] #soundWelcome:not([hidden]) {display:flex;align-items:center;gap:10px;padding:9px;background:#fff2c7;border:1px solid #a6997f;box-shadow:var(--sink)}
+#studio #soundWelcome p {color:var(--ink);font-size:13px;line-height:1.45;margin:0}
+#studio #drawLoop {flex:none}
+body[data-view=audio] .audio-transport {flex-wrap:wrap}
+body[data-view=audio] #audioStatus {flex:1 1 120px}
+@media(min-width:721px){
+ .paint-desk[data-view=materials] #studio .workspace {grid-template-columns:clamp(235px,24vw,340px) minmax(0,1fr)}
+ .paint-desk[data-view=effects] #studio .workspace {grid-template-columns:minmax(0,1fr) clamp(245px,24vw,340px)}
+ .paint-desk:where([data-view]:not([data-view=""])) #studio .sim:not(.expanded) .stage {min-height:clamp(360px,53vh,720px)}
+ .paint-desk:where([data-view]:not([data-view=""])) #studio .sim:not(.expanded) .device {width:min(92%,50vh,580px)}
+ body[data-view=audio] #studio .sim:not(.expanded) .stage {min-height:clamp(370px,64vh,780px)}
+ body[data-view=audio] #studio .sim:not(.expanded) .device {width:min(92%,57vh,650px)}
+ body[data-view=audio] #audioDock .audio-modes button {font-size:13px}
+ body[data-view=audio] #audioDock [data-empty] .audio-modes button {min-height:72px;gap:14px}
+ body[data-view=audio] #audioDock [data-empty] canvas {width:36px;height:36px}
+}
+@media(max-width:850px){
+ .paint-desk[data-view=audio] #studio {display:block;min-height:0}
+ body[data-view=audio] #audioDock {margin-top:5px}
+ body[data-view=audio] #audioDock .audio-modes {grid-template-columns:repeat(3,minmax(0,1fr))}
+ body[data-view=audio] #studio .sim:not(.expanded) .device {width:min(52vw,29dvh,280px)}
+ body[data-view=audio] #studio .sim:not(.expanded) .stage {min-height:155px;padding:6px 0}
+ body[data-view=audio] #audioModes button {padding:5px 2px;flex-direction:column;gap:4px;text-align:center;justify-content:center;font-size:12px}
+ body[data-view=audio] #studio #audioDock .audio-preview-heading {padding:5px}
+ body[data-view=audio] #audioDock .audio-controls {padding:0 5px 5px}
+ #studio #soundWelcome p {font-size:12px;line-height:1.3}
+}
+@media(max-width:720px){
+ .paint-desk[data-view]:not([data-view=""]) #mixer {position:relative}
+ .paint-desk[data-view=materials] #materials {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .paint-desk[data-view=effects] #effectShelf {grid-column:1}
+ .paint-desk[data-view=effects] .mode-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .paint-desk[data-view=effects] .modes>.pager {margin-top:4px}
+ .paint-desk[data-view=effects] .mode canvas {width:40px;height:32px}
+ .paint-desk[data-view=materials] .material {min-height:66px}
+ .paint-desk[data-view=materials] .materials .panel-title {flex-wrap:nowrap}
+ .paint-desk[data-view=materials] .materials .pager {width:auto}
+ .paint-desk[data-view]:is([data-view=materials],[data-view=effects]) .sim:not(.expanded) .device {width:min(43vw,210px)}
+ .paint-desk[data-view]:is([data-view=materials],[data-view=effects]) .sim:not(.expanded) .stage {min-height:150px}
+}
+@media(max-width:380px){
+ .menu-bar .menu-info:has(#allTools:not([hidden])) :is(button,a) {font-size:11px;padding-inline:4px}
+ #studio #soundWelcome:not([hidden]) {padding:6px;gap:5px}
+}
+
+body[data-view=palette] #paintPalette {padding:10px}
+body[data-view=palette] #paintPalette .mat-colour {max-width:580px;margin:12px auto 2px}
+body[data-view=palette] #paletteSample {height:9px;border-radius:0}
+body[data-view=palette] #studio .sim:not(.expanded) .stage {min-height:min(40vh,55vw,340px)}
+body[data-view=palette] #studio .sim:not(.expanded) .device {width:min(50vw,35vh,356px)}
+body[data-view=palette] .mat-colour button {border-radius:0}
+body[data-view=palette] #palettePresets i {height:22px}
+body[data-view=audio] #studio .audio-preview-heading h2 {line-height:1.35}
+@media(min-width:851px){
+ body[data-view=audio] #studio {align-content:start}
+ body[data-view=audio] #audioDock #soundWelcome {padding:13px}
+ body[data-view=audio] #studio #soundWelcome p {font-size:14px}
+ body[data-view=audio] #studio .audio-controls {gap:12px}
+}

@@ -1,28 +1,32 @@
-#presetPanel {
-  box-sizing:border-box;width:min(90vw,380px);padding:24px;
-  background:#0c1b24;color:#e0eef1;border:2px solid #edb864;
-  box-shadow:0 0 0 4px #573420,0 12px 44px #0009;
-  font:15px/1.5 system-ui,sans-serif;border-radius:0;
-}
-#presetPanel::backdrop{background:#020913b8}
-#presetPanel h2{font:600 20px/1.4 system-ui;margin:0;color:#ffda91}
-#presetPanel p{font:inherit;color:inherit;margin:16px 0}
-#presetPanel button{font:600 14px system-ui;cursor:pointer;border:1px solid #729398;border-radius:0;padding:12px;width:100%;background:#19323c;color:#e6f8fa}
-#presetPanel form{float:right}
-#presetPanel form button{padding:0 6px;font-size:22px;background:none;border:0}
-#presetPanel #sendUSB{margin-bottom:10px;background:#f4bd67;color:#281a10;border-color:#ffda91}
-#presetPanel button:disabled{opacity:.55;cursor:default}
-#presetPanel button:enabled:hover{filter:brightness(1.2)}
-#presetPanel #sendStatus{min-height:3em;margin-bottom:0;font-size:13px;color:#9ed5ce}
-#presetPalette{display:flex;align-items:center;gap:3px}
-#presetPalette i{width:18px;height:18px}
-#presetPalette i:first-child{margin-left:auto}
 #sendLoop{font:600 12px system-ui;padding:5px 9px;min-height:28px;background:#a1eac9;color:#192a31;border:1px solid #302541;border-radius:0;box-shadow:var(--lift)}
 #sendLoop:disabled{background:#ece6dd;color:#675d70;opacity:.8}
-#loopTransfer{box-sizing:border-box;width:min(92vw,390px);color:#282337;background:#faf5e9;border:3px solid #312645;border-radius:0;padding:22px;font:15px/1.45 system-ui}
-#loopTransfer::backdrop{background:#150d2488}
-#loopTransfer h2{font:700 19px system-ui;color:inherit;margin:0}
-#loopTransfer p{color:inherit;font:inherit}
+/* Paint desk transfer windows */
+:is(#presetPanel,#loopTransfer) {
+ box-sizing:border-box;width:min(94vw,408px);padding:14px;
+ border:2px solid var(--edge);border-radius:0;box-shadow:var(--lift),5px 6px #28203a80;
+ background:var(--chrome);color:var(--ink);font:14px/1.45 Tahoma,Geneva,Arial,sans-serif
+}
+:is(#presetPanel,#loopTransfer)::backdrop{background:#14122987;backdrop-filter:none}
+.transfer-bar{display:flex;align-items:center;gap:7px;margin:-10px -10px 12px;padding:5px 6px;background:#413262;color:#fff7dd}
+.transfer-bar::after{content:"";height:24px;flex:1;background:url(assets/paint-desk/marble.png) center / auto 44px;image-rendering:pixelated;box-shadow:inset 0 0 0 2px var(--edge)}
+.transfer-bar h2{font:16px/1.25 var(--pixel);letter-spacing:-.7px;margin:0}
+.transfer-bar form{order:1}
+.transfer-bar .jelly{--icon-size:26px}
+#presetPanel h3{font:14px/1.2 var(--pixel);letter-spacing:-.6px;margin:0}
+:is(#presetPanel,#loopTransfer) p{font:inherit;color:inherit;margin:12px 0}
+:is(#presetPanel,#loopTransfer) button{font:inherit;cursor:pointer;border:1px solid var(--edge);border-radius:0;padding:8px 10px;background:var(--chrome);color:var(--ink);box-shadow:var(--lift)}
+#presetPanel form button{display:block;width:28px;height:27px;font-size:20px;line-height:1;padding:0}
+#presetPanel #sendUSB,#loopTransfer #writeLoop{background:#abebcc;font-weight:bold}
+:is(#presetPanel,#loopTransfer) button:disabled{opacity:.58;cursor:default}
+:is(#presetPanel,#loopTransfer) button:enabled:hover{background:#fff7ca}
+:is(#presetPanel,#loopTransfer) button:active{box-shadow:var(--sink)}
+#presetPanel #sendStatus,#loopTransfer #loopTransferStatus{padding:8px 10px;margin-bottom:0;background:var(--paper);font-size:13px;box-shadow:var(--sink)}
+#presetPanel #presetPalette{display:flex;align-items:center;gap:3px;padding:9px;box-shadow:var(--sink);background:var(--paper);margin-top:8px}
+#presetPalette i{width:clamp(19px,6vw,30px);height:25px;border:1px solid var(--edge)}
+#presetPalette i:first-child{margin-left:auto}
 #loopTransfer progress{width:100%;accent-color:#147960}
-#loopTransfer button{font:600 14px system-ui;color:inherit;background:#efe6d3;border:1px solid #312645;border-radius:0;padding:10px;box-shadow:var(--lift)}
-#loopTransfer #writeLoop{background:#a1eac9}
+#loopTransfer #loopTransferStatus{margin-bottom:10px}
+@media(max-width:365px){
+ #presetPanel>button{width:100%;margin-bottom:4px}
+ .transfer-bar h2{font-size:14px}
+}

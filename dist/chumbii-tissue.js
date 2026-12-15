@@ -32,6 +32,9 @@ export function frontRimDepth(pet) {
 function veil(ctx, pet, arm, index, light) {
   const nodes = arm.nodes;
   const ribbon = arm.frond!==undefined;
+  // Ribbons and threads keep their own pigment even when the rim changes.
+  const edgeTone = ribbon ? 'curlEdge' : 'threadEdge';
+  const pearlTone = ribbon ? 'curlPearl' : 'threadPearl';
   const strips = ribbon ? 5 : 1;
   const last = nodes.length - 1;
   const steps = last * (ribbon ? 5 : 2);
@@ -73,7 +76,7 @@ function veil(ctx, pet, arm, index, light) {
     const path=edges[strips];
     const wave=pet.spinProgress*(ribbon?2.19:1.83)-(ribbon?.66:.68)+.06*sin(index*2.39);
     ctx.save();ctx.globalCompositeOperation='screen';
-    ctx.strokeStyle=pet.tintShade(.52,.83,'rim');
+    ctx.strokeStyle=pet.tintShade(.52,.83,edgeTone);
     ctx.lineWidth=ribbon?1.1:.48;
     for(let j=1;j<path.length;j++){
       ctx.globalAlpha=pet.spinLight*(1-smooth(0,.21,Math.abs(j/steps-wave)));
@@ -84,10 +87,10 @@ function veil(ctx, pet, arm, index, light) {
   for(let k=0;k<strips;k++){
     const edge=edges[k],other=edges[k+1];
     const gradient=ctx.createLinearGradient(nodes[0].x,nodes[0].y,nodes[last].x+.01,nodes[last].y+.01);
-    gradient.addColorStop(0,pet.tintShade(arm.outer?.62:.41,arm.outer?.38:.52,ribbon?"fold":"rim"));
-    const midTone = ribbon ? (k<2 ? "underside" : "arms") : "rim";
+    gradient.addColorStop(0,pet.tintShade(arm.outer?.62:.41,arm.outer?.38:.52,ribbon ? pearlTone : edgeTone));
+    const midTone = ribbon ? (k<2 ? "curlShade" : "curl") : edgeTone;
     gradient.addColorStop(.46,pet.tintShade(arm.outer?.48:.12+k*.04,arm.outer?.32:.43+.15*light,midTone));
-    gradient.addColorStop(1,pet.tintShade(.28,.22,"fold"));
+    gradient.addColorStop(1,pet.tintShade(.28,.22,pearlTone));
     ctx.beginPath();ctx.moveTo(...edge[0]);
     for(const p of edge)ctx.lineTo(...p);
     for(let i=other.length-1;i>=0;i--)ctx.lineTo(...other[i]);
@@ -97,7 +100,7 @@ function veil(ctx, pet, arm, index, light) {
     if (ribbon && k===strips-1) {
       ctx.beginPath();ctx.moveTo(...other[0]);
       for (const p of other) ctx.lineTo(...p);
-      ctx.lineWidth=.46;ctx.strokeStyle=pet.tintShade(.34,.52,'rim');ctx.stroke();
+      ctx.lineWidth=.46;ctx.strokeStyle=pet.tintShade(.34,.52,edgeTone);ctx.stroke();
     }
   }
   if (ribbon) {
@@ -128,14 +131,14 @@ function veil(ctx, pet, arm, index, light) {
       for (let j=0;j<length;j++) {
         const angle=j/length*16+index+lobe;
         const face=cos(angle)*.5+.5;
-        for (const [inside,outside,pigment] of [[seam,ridge,'underside'],[ridge,lip,'arms']]) {
+        for (const [inside,outside,pigment] of [[seam,ridge,'curlShade'],[ridge,lip,'curl']]) {
           ctx.beginPath();ctx.moveTo(...inside[j]);ctx.lineTo(...inside[j+1]);
           ctx.lineTo(...outside[j+1]);ctx.lineTo(...outside[j]);ctx.closePath();
           ctx.fillStyle=pet.tintShade(.19+.24*face,.48,pigment);ctx.fill();
         }
       }
       ctx.beginPath();ctx.moveTo(...lip[0]);for(const p of lip)ctx.lineTo(...p);
-      ctx.lineWidth=.42;ctx.strokeStyle=pet.tintShade(.4,.77,'rim');ctx.stroke();
+      ctx.lineWidth=.42;ctx.strokeStyle=pet.tintShade(.4,.77,edgeTone);ctx.stroke();
       if (pet.burst) {
         ctx.save();ctx.globalAlpha=pet.burst.power*smooth(.45,.88,pet.burst.travel);
         ctx.lineWidth=.9;ctx.strokeStyle=pet.burst.css;ctx.stroke();ctx.restore();

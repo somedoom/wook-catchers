@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=7"><link rel="stylesheet" href="paint-desk.css?v=2"><link rel="icon" href="assets/paint-desk/palette.png"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=8"><link rel="stylesheet" href="paint-desk.css?v=3"><link rel="icon" href="assets/paint-desk/palette.png"></head>
 <body class="paint-desk">
 <header class="desk-header">
  <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
- <div class="menu-bar"><nav aria-label="Paint desk"><a href="#audio-preview">Canvas</a><a href="#materialShelf">Materials</a><a href="#effectShelf">Effects</a><a href="#paintPalette">Palette</a><a href="#audioTitle">Audio</a></nav><div class="menu-info"><button id="compareDetail">Compare detail</button><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
+ <div class="menu-bar"><nav aria-label="Paint desk"><a href="#canvas">Canvas</a><a href="#materials">Materials</a><a href="#effects">Effects</a><a href="#palette">Palette</a><a href="#audio">Audio</a></nav><div class="menu-info"><button id="allTools" hidden>All tools</button><a id="downloadFirmware" href="firmware.html" target="_blank" rel="noopener">Download firmware</a><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
 </header>
 <main id="studio">
+<p id="deskNotice" role="status" hidden></p>
 <section id="mixer" aria-labelledby="mixerTitle">
   <div class="deck-head">
     <h1 id="mixerTitle"><i data-icon="loops"></i>Loop mixer</h1>
@@ -39,7 +40,7 @@
  <input id="jellyRate" aria-label="Glow tempo" type="range" min="40" max="220" value="96">
  <button id="jellyTap" type="button">Tap tempo</button>
 </div><div class="mat-colour"><label for="materialColour">Material colour</label><select id="materialColour"><option value="natural">Natural</option><option value="rainbow">Rainbow</option><option value="custom">Custom palette</option></select><span id="paletteSample" aria-hidden="true" hidden></span><div id="customPalette" hidden><div id="paletteSwatches"></div><button type="button" id="addColour">+ Add colour</button></div></div><label class="adjust brush-adjust">Material size <output for="matSize" id="matSizeValue">100%</output><input type="range" id="matSize" min="25" max="250" step="5" value="100"></label><label class="adjust brush-adjust">Stabilization <output for="stability" id="stabilityValue">35%</output><input type="range" id="stability" min="35" max="100" value="35"></label></section>
-<section class="panel sim" id="audio-preview" aria-label="Device simulator"><div class="sim-top"><h2>Pendant canvas</h2><span class="live" id="live"><b></b>LIVE SIMULATOR</span><button class="icon" id="expand" aria-label="Expand simulator"><i data-icon="expand"></i></button></div><div class="stage" id="stage"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div class="device" id="device"><img src="assets/face.webp" id="shell" alt="Assembled round48 shell"><canvas id="screen" width="240" height="240" tabindex="0" aria-label="Round display. Paint with a pointer, or use arrow keys and Enter to stamp."></canvas></div></div><div class="stage-foot"><span><i data-icon="chip"></i>ESP32-S3</span><span>240 × 240 px</span></div><div class="sim-controls"><button id="view" title="Switch between angled and front views"><i data-icon="cube"></i><span>Angled view</span></button><label id="foldLabel" class="folds">Folds <select id="folds" aria-label="Kaleidoscope symmetry folds"></select></label><label id="mirrorLabel" class="folds" hidden>Mirrors <select id="mirrorGrid" aria-label="Mirror tile grid"></select></label><span id="gesture" hidden></span><button id="reset"><i data-icon="reset"></i>Reset</button></div>
+<section class="panel sim" id="audio-preview" aria-label="Device simulator"><div class="sim-top" id="canvas"><h2>Pendant canvas</h2><span class="live" id="live"><b></b>LIVE SIMULATOR</span><button class="icon" id="expand" aria-label="Expand simulator"><i data-icon="expand"></i></button></div><div class="stage" id="stage"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div class="device" id="device"><img src="assets/face.webp" id="shell" alt="Assembled round48 shell"><canvas id="screen" width="240" height="240" tabindex="0" aria-label="Round display. Paint with a pointer, or use arrow keys and Enter to stamp."></canvas></div></div><div class="stage-foot"><span><i data-icon="chip"></i>ESP32-S3</span><span id="toolStatus"><i class="tool-pixel" aria-hidden="true"></i><span id="toolName"></span></span><span id="pixelPosition">240 × 240 px</span></div><div class="sim-controls"><button id="view" title="Switch between angled and front views"><i data-icon="cube"></i><span>Angled view</span></button><label id="foldLabel" class="folds">Folds <select id="folds" aria-label="Kaleidoscope symmetry folds"></select></label><label id="mirrorLabel" class="folds" hidden>Mirrors <select id="mirrorGrid" aria-label="Mirror tile grid"></select></label><span id="gesture" hidden></span><button id="reset"><i data-icon="reset"></i>Reset</button></div>
 <section class="paint-palette" id="paintPalette" aria-labelledby="paletteHeading"><h2 id="paletteHeading">Palette</h2><div id="palettePresets" role="group" aria-label="Material palette presets"></div></section>
 
 </section>
@@ -55,7 +56,8 @@
       <button id="audioToggle" type="button" aria-expanded="true" aria-controls="audioControls">Hide controls</button>
     </div>
   </div>
-  <div class="audio-controls" id="audioControls">
+  <div class="audio-controls" id="audioControls" data-empty>
+    <div id="soundWelcome" hidden><p id="soundInvitation"></p><button id="drawLoop" type="button">Make a loop</button></div>
     <div class="audio-modes" id="audioModes" role="group" aria-label="Audio visualization mode"></div>
     <div class="audio-timeline">
       <span id="audioElapsed">0:00</span>
@@ -75,10 +77,10 @@
     </div>
     <div class="audio-transport">
       <button id="audioPlay" type="button"><i data-icon="play"></i><span>Choose track</span></button>
-      <p id="audioStatus" role="status">Choose a mode to preview it.</p>
+      <p id="audioStatus" role="status">Choose a track or drop a file here.</p>
     </div>
     <div class="audio-source">
-      <button id="audioDrop" type="button">Drop an audio file here or browse</button>
+      <button id="audioDrop" type="button">Change track</button>
       <input id="audioFile" type="file" accept="audio/*,.aac,.aif,.aiff,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,.webm" aria-label="Choose an audio track" hidden>
     </div>
   </div>
@@ -87,35 +89,47 @@
   <audio id="audioTrack" preload="metadata"></audio>
   <footer class="studio-credit">in collaboration with <span>strangedream</span></footer>
 </main>
-<dialog id="dialog"><div class="dialog-top"><span class="brandmark">✳</span><button id="close" class="icon" aria-label="Close dialog"><i data-icon="close"></i></button></div><div id="dialogBody"></div></dialog>
+<dialog id="dialog" aria-labelledby="windowTitle"><div class="dialog-top"><img src="assets/paint-desk/palette.png" alt=""><h2 id="windowTitle"></h2><button id="close" class="icon" aria-label="Close dialog"><i data-icon="close"></i></button></div><div id="dialogBody"></div></dialog>
 <dialog id="petTank" aria-labelledby="petName">
   <header class="tank-bar"><h2 id="petName">Chumbii</h2><button id="sendPet" type="button" aria-haspopup="dialog">↑ Pendant</button><form method="dialog"><button aria-label="Return to Studio">Back to Studio</button></form></header>
   <div id="petFrame"><div id="petLens"><canvas id="petGlass" width="240" height="240" tabindex="0" aria-label="Chumbii’s open ocean" aria-describedby="petHelp"></canvas><canvas id="petVolume" width="240" height="240" aria-hidden="true" hidden></canvas></div><img alt="" src="assets/porthole.png"></div>
-  <footer class="tank-foot"><button id="petCall">Call Chumbii</button><label class="pet-colour">Palette <input type="range" id="petColour" min="0" max="360" step="1" value="0"></label><details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls.</p></details></footer>
+  <section id="petEditor" aria-labelledby="petEditorTitle" hidden>
+    <div class="tank-heading"><h3 id="petEditorTitle">Colour by part</h3><button id="petReset">Reset all</button></div>
+    <p>Drag a slider or tap a swatch to pick a colour.</p>
+    <div id="petPresets" role="group" aria-label="Colour presets"></div>
+    <div class="tank-custom">
+      <button id="petLoad" type="button" disabled>My colours</button>
+      <button id="petSave" type="button">Save custom</button>
+    </div>
+    <p id="petSaveStatus" role="status"></p>
+    <div id="petParts"></div>
+    <template id="petRow">
+      <div class="tank-row">
+        <input type="color"><label></label><input type="range" min="0" max="360" step="1">
+        <button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3v5h5M4 7.6a6.5 6.5 0 1 1 .3 5.6"/></svg></button>
+      </div>
+    </template>
+  </section>
+  <footer class="tank-foot">
+    <button id="petCall">Call Chumbii</button>
+    <button id="petEdit" aria-controls="petEditor" aria-expanded="false"><span id="petDots" aria-hidden="true"></span><span id="petEditLabel">Edit colours</span></button>
+    <details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls.</p></details>
+  </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
-<dialog id="detailDialog" aria-labelledby="detailTitle">
-  <div class="detail-header"><h2 id="detailTitle">Compare detail</h2><form method="dialog"><button class="icon" aria-label="Close comparison">×</button></form></div>
-  <div class="detail-tools"><div role="group" aria-label="Comparison material"><button data-material="4" aria-pressed="true">Glitter</button><button data-material="19" aria-pressed="false">Koi</button></div><button id="detailPause" aria-pressed="false">Pause motion</button></div>
-  <div class="detail-pair">
-    <figure><canvas width="240" height="240" tabindex="0" aria-label="Full-detail preview. Press Enter for a ripple."></canvas><figcaption>Full detail <small>240 × 240</small></figcaption></figure>
-    <figure><canvas width="240" height="240" tabindex="0" aria-label="Lower-detail preview. Press Enter for a ripple."></canvas><figcaption>Smoother version <small>120 × 120, scaled up</small></figcaption></figure>
-  </div>
-  <p id="detailNote"></p>
-  <p>Tap or drag on either preview. Both show the same sharp touch ripples. This previews the visual trade-off. Actual speed depends on the pendant.</p>
-</dialog>
-<script type="module" src="studio.js?v=desk2"></script><link rel="stylesheet" href="pendant.css">
+<script type="module" src="studio.js?v=desk3"></script><link rel="stylesheet" href="pendant.css">
 <dialog id="presetPanel" aria-labelledby="presetTitle">
-  <form method="dialog"><button aria-label="Close pendant settings">×</button></form>
-  <h2 id="presetTitle">Send to pendant</h2>
+  <div class="transfer-bar"><i class="tool-pixel jelly" aria-hidden="true"></i><h2 id="presetTitle">Send to pendant</h2><form method="dialog"><button aria-label="Close pendant settings">×</button></form></div>
+  <h3>Chumbii preset</h3>
   <p id="presetPalette"></p>
-  <p>This preset carries Chumbii’s palette and swim seed. USB requires Chumbii v1 receiver firmware on the pendant.</p>
+  <p id="presetHueNote" hidden></p>
+  <p>Save the base hue and swim seed as a file or send them to a pendant running Chumbii v1 receiver firmware.</p>
   <button id="sendUSB">Send via USB</button>
   <button id="savePet">Download preset</button>
   <p role="status" id="sendStatus"></p>
 </dialog>
 <script type="module" src="pendant.js"></script><dialog id="loopTransfer" aria-labelledby="transferTitle">
- <h2 id="transferTitle">Send loop to pendant</h2>
+ <div class="transfer-bar"><h2 id="transferTitle">Send loop to pendant</h2></div>
  <p>Save the rendered loop on a pendant running Chumbii + Loop firmware. This replaces the previous loop and keeps Chumbii. Touch adds a ripple.</p>
  <progress max="1" value="0" aria-label="Transfer progress"></progress>
  <p role="status" id="loopTransferStatus"></p>

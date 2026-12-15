@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {pass, mrt, output, float, Fn, vec3, vec4} from 'three/tsl';
 import {bloom} from 'three/addons/tsl/display/BloomNode.js';
 import {strokePhase} from '../dist/chumbii-wake.js';
-import {pigments, rotatePigment} from '../dist/chumbii-palette.js';
+import {rotatePigment} from '../dist/chumbii-palette.js';
 import {Lights} from './src/lights';
 import {Background} from './src/background';
 import {Plankton} from './src/plankton';
@@ -99,21 +99,23 @@ export async function createTank(canvas, pose) {
     return vec4(color.rgb.add(halo.rgb.mul(amount)),1).renderOutput();
   })();
   const filament=jelly.tentacles.object.material.color;
-  const originalFilament=filament.toArray();
   const underlight=lights.ambientLight.groundColor;
   const originalUnderlight=underlight.toArray();
-  let lastAngle;
+  let lastPalette;
   async function draw(dt){
     state=pose();
     jelly.targetSwim=state.swim;
     jelly.period=state.period ?? 3;
     if (canvas.width!==state.previewPixels) renderer.setSize(state.previewPixels,state.previewPixels,false);
-    if(lastAngle!==state.paletteAngle){
-      lastAngle=state.paletteAngle;
-      for(const [key,rgb] of Object.entries(pigments))
-        Medusa.uniforms[key].value.fromArray(rotatePigment(rgb,lastAngle,key));
-      underlight.fromArray(rotatePigment(originalUnderlight,lastAngle,"underside"));
-      filament.fromArray(rotatePigment(originalFilament,lastAngle));
+    // Both renderers consume the same immutable pigment table.
+    const {colours, paletteAngle}=state;
+    if(lastPalette!==colours){
+      lastPalette=colours;
+      for(const [key,rgb] of Object.entries(colours)){
+        if(key==='thread')filament.fromArray(rgb);
+        else Medusa.uniforms[key].value.fromArray(rgb);
+      }
+      underlight.fromArray(rotatePigment(originalUnderlight,paletteAngle,"underside"));
     }
     Medusa.uniforms.burstPower.value=state.burst?.power ?? 0;
     if (state.burst) {

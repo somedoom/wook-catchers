@@ -329,6 +329,58 @@ def check_clear_loop(page):
     print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
 
 
+def check_work_areas(page):
+    q = page.locator
+    page.get_by_role("link", name="Audio", exact=True).click()
+    assert q("#audioModes").is_visible() and q("#soundWelcome").is_visible()
+    assert all(q(item).is_hidden() for item in ("#mixer", "#materialShelf", "#effectShelf", "#paintPalette"))
+    assert q("#audioTrack").get_attribute("src") is None
+    q("#drawLoop").click()
+    assert q("#mixer").is_visible() and q("#play").evaluate("b=>b===document.activeElement")
+    q("#play").click()
+    q("#screen").click()
+    q("nav a[href='#audio']").click()
+    assert q("#deskNotice").is_visible() and q("#stop").is_enabled()
+    q("#stop").click()
+    q("#touchHint").wait_for()
+    q("nav a[href='#audio']").click()
+    assert q("#drawLoop").is_hidden()
+    q("#audioBack").click()
+    assert q("#export").is_enabled()
+    for view, shown in [("materials","#materialShelf"), ("effects","#effectShelf"), ("palette","#paintPalette"), ("canvas","#screen")]:
+        q("nav a[href='#"+view+"']").click()
+        assert q(shown).is_visible() and q("#screen").is_visible() and q("#audioDock").is_hidden()
+        if view == "palette":
+            q("#materialColour").select_option("custom")
+            assert q("#paletteSwatches").is_visible()
+    q("#allTools").click()
+    assert q("#materialShelf #materialColour").is_visible()
+    print("PASS audio-only menu, recording protection, preserved take and focused tools", flush=True)
+
+
+def check_paint_desk(page):
+    q = page.locator
+    assert q("#toolName").inner_text() == "Soap bubbles · Free play"
+    q("#guide").click()
+    assert q("#dialog details").count() == 5
+    q("#dialog summary").last.click()
+    assert q("#dialog details").last.locator("p").first.is_visible()
+    q("#close").click()
+    page.get_by_role("button", name="Koi", exact=True).press("Enter")
+    assert q(".material:focus").inner_text() == "Koi"
+    q("#matNext").click()
+    page.get_by_role("button", name="Prism bloom", exact=True).press("Enter")
+    assert q(".mode:focus").inner_text() == "Prism bloom"
+    assert q("#toolName").inner_text() == "Koi · Prism bloom"
+    assert q("#audioModes canvas").count() == 6 and q("#audioSetA").is_hidden()
+    q("#audioModes button").first.click()
+    assert q("#toolName").inner_text() == "Bass Ripple"
+    q("#audioBack").click()
+    assert q("#screen").evaluate("el=>el===document.activeElement")
+    assert q("#toolName").inner_text() == "Koi · Prism bloom"
+    print("PASS paint desk focus, active tools, guide, visualizers and return", flush=True)
+
+
 def use_silent_track(page):
     # Exercise the same local file picker used by Studio.
     import io
@@ -504,6 +556,12 @@ def check_chumbii(page):
             Math.abs(nodes.at(-1).x-5)>.1 || !nodes.every(n=>Number.isFinite(n.x+n.y)))
             throw Error('A middle filament must follow its moving seam while the tip trails behind');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
+        const {colours,tissueColours,partColours} = await import('./chumbii-colours.js');
+        const ownership={
+            bell:['crown','fold','pearl'],rim:['rim'],underside:['underside'],
+            curls:['curl','curlShade','curlEdge','curlPearl'],
+            threads:['thread','threadEdge','threadPearl']
+        };
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {
             const burst=rainbowBurst(t);
@@ -523,6 +581,37 @@ def check_chumbii(page):
                     throw Error('Original ' + key + ' lost at endpoint');
                 pigment[key] = rgb;
             }
+            const variants=new Set();
+            for (const style of colours) {
+                const channels=tissueColours(style,angle);
+                for(const [key,base] of Object.entries(pigment)){
+                    const rgb=channels[key];
+                    if(!rgb.every(c=>Number.isFinite(c) && c>=0 && c<=1))
+                        throw Error('Out of gamut '+style.name+' '+angle+' '+key);
+                    if(Math.abs(luminance(base)-luminance(rgb))>1e-8)
+                        throw Error('Brightness changed '+style.name+' '+angle+' '+key);
+                    if(style.id==='aurelia' && rgb.some((v,i)=>v!==base[i]))
+                        throw Error('Aurelia changed at '+angle);
+                }
+                variants.add(JSON.stringify(channels));
+                const baseline=partColours(style,angle);
+                for(const [k,rgb] of Object.entries(channels)){
+                    if(baseline[k].some((v,i)=>v!==rgb[i]))throw Error('Changed original '+k);
+                }
+                for(const [part,keys] of Object.entries(ownership)){
+                    const ink={hue:angle,saturation:1};
+                    const custom=partColours(style,angle,{[part]:ink});
+                    for(const [key,base] of Object.entries(baseline)){
+                        const rgb=custom[key];
+                        if(!rgb.every(v=>Number.isFinite(v) && v>=0 && v<=1) ||
+                           Math.abs(luminance(base)-luminance(rgb))>1e-8)
+                            throw Error('Invalid part colour '+part+' '+angle);
+                        if(!keys.includes(key) && rgb.some((v,i)=>v!==base[i]))
+                            throw Error(part+' changed '+key);
+                    }
+                }
+            }
+            if(variants.size!==8)throw Error('Duplicate or missing palettes');
             const {crown, rim, fold, underside} = pigment;
             if (luminance(crown)-luminance(rim) < .10 ||
                 luminance(rim)-luminance(fold) < .10 ||
@@ -541,18 +630,45 @@ def check_chumbii(page):
         assert 0 <= box["x"] < box["x"] + box["width"] <= width
         def snapshot():
             return page.locator("#petLens").screenshot()
-        slider = page.get_by_role("slider", name="Palette")
-        slider.focus()
-        slider.press("Home")
+        page.get_by_role("button", name="Edit colours").click()
+        editor = page.locator('#petEditor')
+        assert editor.is_visible()
         water = glass.evaluate("c => getComputedStyle(c).backgroundColor")
-        slider.fill("180")
-        assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
-        slider.press("Home")
-        slider.press("ArrowRight")
-        assert slider.input_value() == "1"
-        slider.press("End")
-        assert slider.get_attribute("aria-valuetext") == "Original Aurelia palette"
-        slider.press("Home")
+        presets = page.locator("#petPresets button")
+        assert presets.count() == 8
+        for preset in presets.all():
+            preset.click()
+            assert preset.get_attribute("aria-pressed") == "true"
+            assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
+        presets.filter(has_text="Lagoon").click()
+        rows = editor.locator('.tank-row')
+        assert rows.count() == 5
+        def swatches():
+            return rows.locator('[type=color]').evaluate_all("inputs=>inputs.map(el=>el.value)")
+        initial = swatches()
+        for i, name in enumerate(["Bell", "Rim", "Underside", "Curls", "Tentacles"]):
+            before_edit = swatches()
+            editor.get_by_role("slider", name=name, exact=True).fill(str(50*i+13))
+            assert [j for j,(a,b) in enumerate(zip(before_edit,swatches())) if a!=b] == [i]
+            assert glass.evaluate("c=>getComputedStyle(c).backgroundColor") == water
+        changed = swatches()
+        editor.get_by_role("button",name="Reset curls").click()
+        assert swatches() == changed[:3]+[initial[3]]+changed[4:]
+        rows.nth(3).locator('[type=color]').fill("#33ff66")
+        assert swatches()[3] != initial[3]
+        saved = swatches()
+        editor.get_by_role("button",name="Save custom").click()
+        assert editor.get_by_role("status").inner_text() == "Saved to My colours."
+        presets.filter(has_text="Iris").click()
+        assert swatches() != saved
+        editor.get_by_role("button",name="My colours").click()
+        assert swatches() == saved
+        editor.get_by_role("button",name="Reset all").click()
+        assert presets.first.get_attribute("aria-pressed") == "true"
+        assert editor.locator(".tank-row button:enabled").count() == 0
+        page.get_by_role("button", name="Done",exact=True).click()
+        assert not editor.is_visible()
+        box = glass.bounding_box()
         before = snapshot()
         x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * .5
         page.mouse.click(x, y)
@@ -624,6 +740,29 @@ def check_bloom(page):
     assert bands()==[0,0]
 
 
+def check_firmware(page):
+    assert not page.locator("#compareDetail").count()
+    with page.expect_popup() as popup:
+        page.locator("#downloadFirmware").click()
+    chooser = popup.value
+    save = chooser.locator("#save")
+    assert save.is_disabled()
+    device = chooser.locator("#device")
+    device.select_option("1.43-B")
+    assert save.is_disabled()
+    chooser.locator("#controller").select_option("SH8601")
+    assert save.is_enabled()
+    device.select_option("generic")
+    assert save.is_disabled()
+    device.select_option("1.28")
+    with chooser.expect_download() as download:
+        save.click()
+    assert download.value.path().read_bytes() == (root/"dist/firmware-kits/1.28-1.zip").read_bytes()
+    chooser.close()
+    assert page.locator("#screen").is_visible()
+    print("PASS firmware tab, board and controller guards, ZIP download", flush=True)
+
+
 def smoke(url):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disk-cache-size=1048576"])
@@ -635,9 +774,16 @@ def smoke(url):
         page.goto(url)
         q = page.locator
         q(".material").first.wait_for()
+        check_firmware(page)
         check_glitter(page)
         assert q("#touchMode").count() == 0
         assert q("#materialCount").inner_text() == "10"
+        check_paint_desk(page)
+        page.reload()
+        check_work_areas(page)
+        page.goto(url)
+        page.reload()
+        q(".material").first.wait_for()
         shelf = q(".material").all_inner_texts()
         q("#matNext").click()
         shelf += q(".material").all_inner_texts()

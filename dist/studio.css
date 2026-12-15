@@ -245,13 +245,7 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 .tank-foot summary{text-align:right}
 #petHelp{position:absolute;right:0;bottom:100%;width:min(280px,78vw);padding:14px;background:#131c21;color:#d2dcde;font-size:14px;line-height:1.55}
 
-#petColour{width:clamp(64px,14vw,148px);height:32px;appearance:none;background:transparent;cursor:pointer}
-#petColour:focus-visible{outline:2px solid #8be8db}
 @media(max-width:370px){#petTank .tank-foot{flex-wrap:wrap;justify-content:space-around;gap:4px}}
-#petColour::-webkit-slider-runnable-track{height:10px;border:2px solid #55371c;border-radius:0;box-shadow:0 -2px #e7b969,0 2px #a96732;background:linear-gradient(to right,#efa44e 16%,#c9d95b 16% 30%,#63dca4 30% 44%,#67cce6 44% 58%,#8185ed 58% 72%,#e482ca 72% 86%,#efa44e 86%)}
-#petColour::-moz-range-track{height:10px;border:2px solid #55371c;border-radius:0;box-shadow:0 -2px #e7b969,0 2px #a96732;background:linear-gradient(to right,#efa44e 16%,#c9d95b 16% 30%,#63dca4 30% 44%,#67cce6 44% 58%,#8185ed 58% 72%,#e482ca 72% 86%,#efa44e 86%)}
-#petColour::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000;margin-top:-8px}
-#petColour::-moz-range-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000}
 
 /* Keep the water visible while adjusting each part. */
 #petTank .tank-bar{height:44px}
@@ -282,17 +276,13 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
   background:linear-gradient(90deg in oklch longer hue,oklch(76% .16 0),oklch(76% .16 360)) center/100% 7px no-repeat}
 #petEditor .tank-row input::-webkit-slider-thumb{appearance:none;width:15px;height:18px;border-radius:3px;border:2px solid white;background:var(--pigment);box-shadow:0 0 0 1px #0a1014}
 #petEditor .tank-row input::-moz-range-thumb{width:12px;height:14px;border-radius:3px;border:2px solid white;background:var(--pigment);box-shadow:0 0 0 1px #0a1014}
-#petEditor .tank-base{border-top:1px solid #2b383f;margin:12px 0 0;padding:15px 6px 0 2px;display:grid;grid-template-columns:109px 1fr;gap:5px;align-items:center}
-#petEditor select{min-width:0;background:#152229;color:#f1f6f6;box-shadow:none;border:1px solid #3e5059;padding:6px 8px;border-radius:4px;font:inherit}
-#petEditor .tank-note{margin:1px 0 0;font-size:12px}
 #petEditor :focus-visible{outline:2px solid #f3c581;outline-offset:1px}
 #petTank.editing-colours{grid-template-columns:minmax(0,1fr) minmax(288px,340px);column-gap:clamp(20px,4vw,70px)}
 #petTank.editing-colours .tank-bar,#petTank.editing-colours .tank-foot{grid-column:1/-1}
 @media(max-width:810px) and (orientation:portrait), (max-width:610px){
   #petTank.editing-colours{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto auto;gap:6px;padding-block:8px}
-  #petTank.editing-colours #petFrame{width:min(100%,max(152px,calc(100dvh - 493px)))}
+  #petTank.editing-colours #petFrame{width:min(100%,max(152px,calc(100dvh - 524px)))}
   #petEditor .tank-row{min-height:40px}
-  #petEditor .tank-base{margin-top:4px;padding-top:8px;gap:2px}
   #petEditor p{margin-bottom:2px;font-size:12px}
   #petEditor h3{font-size:18px}
 }
@@ -315,5 +305,19 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
   #petTank.editing-colours{gap:2px;padding-block:2px}
   #petEditor .tank-row{min-height:36px}
   #petEditor .tank-heading button,#petEditor .tank-row button{height:34px;padding-block:2px}
-  #petEditor .tank-base{margin-top:0;padding-top:3px}
+}
+#petPresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 8px}
+#petTank #petPresets button,#petTank .tank-custom button{border:1px solid #664d2f;background:#151b1e;color:#f1dfbf;padding:5px 2px;font-size:12px;text-shadow:none;min-height:36px}
+#petTank #petPresets button{flex-direction:column;gap:4px}
+#petTank #petPresets button[aria-pressed=true],#petTank #petSave{border-color:#ca9b58;background:#2d241c;color:#ffe1aa}
+#petTank #petPresets button:hover,#petTank .tank-custom button:enabled:hover{border-color:#f0bd73}
+#petEditor .tank-chips{display:flex;gap:1px}
+#petEditor .tank-chips i{width:8px;height:5px}
+#petEditor .tank-custom{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#petTank #petLoad:disabled{opacity:.48;cursor:default}
+#petSaveStatus{min-height:1.4em}
+#petEditor .tank-row{border-top:1px solid #29353a}
+@media(max-width:430px){
+  #petTank #petPresets button,#petTank .tank-custom button{min-height:34px}
+  #petEditor .tank-row{min-height:36px}
 }

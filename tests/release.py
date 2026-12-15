@@ -564,16 +564,14 @@ def check_chumbii(page):
         page.get_by_role("button", name="Edit colours").click()
         editor = page.locator('#petEditor')
         assert editor.is_visible()
-        slider = page.get_by_role("slider", name="Palette", exact=True)
         water = glass.evaluate("c => getComputedStyle(c).backgroundColor")
-        base = page.locator("#petBase")
-        assert base.locator("option").count() == 8
-        for option in base.locator("option").all():
-            base.select_option(option.get_attribute("value"))
+        presets = page.locator("#petPresets button")
+        assert presets.count() == 8
+        for preset in presets.all():
+            preset.click()
+            assert preset.get_attribute("aria-pressed") == "true"
             assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
-        base.select_option("lagoon")
-        slider.fill("180")
-        assert "Lagoon" in slider.get_attribute("aria-valuetext")
+        presets.filter(has_text="Lagoon").click()
         rows = editor.locator('.tank-row')
         assert rows.count() == 5
         def swatches():
@@ -589,18 +587,16 @@ def check_chumbii(page):
         assert swatches() == changed[:3]+[initial[3]]+changed[4:]
         rows.nth(3).locator('[type=color]').fill("#33ff66")
         assert swatches()[3] != initial[3]
+        saved = swatches()
+        editor.get_by_role("button",name="Save custom").click()
+        assert editor.get_by_role("status").inner_text() == "Saved to My colours."
+        presets.filter(has_text="Iris").click()
+        assert swatches() != saved
+        editor.get_by_role("button",name="My colours").click()
+        assert swatches() == saved
         editor.get_by_role("button",name="Reset all").click()
-        assert base.input_value() == "aurelia"
-        assert slider.input_value() == "0"
+        assert presets.first.get_attribute("aria-pressed") == "true"
         assert editor.locator(".tank-row button:enabled").count() == 0
-        slider.fill("180")
-        assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
-        slider.press("Home")
-        slider.press("ArrowRight")
-        assert slider.input_value() == "1"
-        slider.press("End")
-        assert slider.get_attribute("aria-valuetext") == "Original Aurelia palette"
-        slider.press("Home")
         page.get_by_role("button", name="Done",exact=True).click()
         assert not editor.is_visible()
         box = glass.bounding_box()

@@ -26,7 +26,7 @@ Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch t
 
 Open **Edit colours** beneath Chumbii to change the **Bell**, **Rim**, **Underside**, **Curls** or **Tentacles** independently. Drag a slider for hue or tap its colour dot for the colour picker. Studio adapts the pigment to the original tissue brightness and keeps the transparent layers. Use the curved arrow to return one part to the base palette. **Reset all** restores the original Aurelia colours.
 
-**Base palette** offers Aurelia, Coral, Sakura, Iris, Lagoon, Aurora, Kelp and Opal. **Base hue** shifts the palette. Both controls leave individually edited parts alone. **Done** closes the editor. Changes save automatically in this browser. Add `#chumbii-colours` to the Studio URL to open the editor directly.
+Pick a named preset to apply a whole look, then fine-tune each part. **Save custom** stores one look. **My colours** recalls it after trying another preset or reloading. Saving again replaces that stored look. **Done** closes the editor. Add `#chumbii-colours` to the Studio URL to open the editor directly.
 
 Choose **↑ Pendant** to see which hue the receiver gets. **Download preset** saves a single hue and a stable swim seed for this browser. Extra palettes and individual part colours are specific to Studio. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
 

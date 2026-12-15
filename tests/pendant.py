@@ -31,13 +31,14 @@ def check_pendant(browser, url):
         page.set_viewport_size(dict(width=width,height=800))
         page.locator('#petEdit').click()
         if width == 1280:
-            page.locator('#petBase').select_option('aurora')
-            page.locator('#petColour').fill('237')
+            page.locator('#petPresets [value=aurora]').click()
             page.locator('#pet-curls').fill('62')
+            page.locator('#petSave').click()
         else:
-            assert page.locator('#petBase').input_value() == 'aurora'
+            page.locator('#petPresets [value=opal]').click()
+            page.locator('#petLoad').click()
+            assert page.locator('#petEditor').get_attribute('data-preset') == 'aurora'
             assert page.locator('#pet-curls').input_value() == '62'
-            assert page.locator('#petColour').input_value() == '237'
         page.click('#sendPet')
         assert page.locator('#presetHueNote').is_visible()
         assert 'Part colours' in page.locator('#presetHueNote').inner_text()
@@ -46,7 +47,7 @@ def check_pendant(browser, url):
         with page.expect_download() as result:
             page.click('#savePet')
         data = result.value.path().read_text()
-        assert re.fullmatch(r'CHUM1 237 [0-9a-f]{8}\n', data)
+        assert re.fullmatch(r'CHUM1 122 [0-9a-f]{8}\n', data)
         assert result.value.suggested_filename == 'chumbii.preset'
         if width == 1280:
             first = data

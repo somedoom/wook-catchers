@@ -94,6 +94,12 @@
   <section id="petEditor" aria-labelledby="petEditorTitle" hidden>
     <div class="tank-heading"><h3 id="petEditorTitle">Colour by part</h3><button id="petReset">Reset all</button></div>
     <p>Drag a slider or tap a dot to pick a colour.</p>
+    <div id="petPresets" role="group" aria-label="Colour presets"></div>
+    <div class="tank-custom">
+      <button id="petLoad" type="button" disabled>My colours</button>
+      <button id="petSave" type="button">Save custom</button>
+    </div>
+    <p id="petSaveStatus" role="status"></p>
     <div id="petParts"></div>
     <template id="petRow">
       <div class="tank-row">
@@ -101,11 +107,6 @@
         <button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3v5h5M4 7.6a6.5 6.5 0 1 1 .3 5.6"/></svg></button>
       </div>
     </template>
-    <div class="tank-base">
-      <label for="petBase">Base palette</label><select id="petBase"></select>
-      <label for="petColour">Base hue</label><input type="range" aria-label="Palette" id="petColour" min="0" max="360" step="1" value="0">
-    </div>
-    <p class="tank-note">Edited parts keep their own colours.</p>
   </section>
   <footer class="tank-foot">
     <button id="petCall">Call Chumbii</button>

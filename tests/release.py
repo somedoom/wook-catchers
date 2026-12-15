@@ -726,6 +726,8 @@ def smoke(url):
         check_chumbii(page)
         from pendant import check_pendant
         check_pendant(browser, url)
+        from loop_usb import check_loop_usb
+        check_loop_usb(browser, url)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6

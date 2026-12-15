@@ -19,7 +19,7 @@
     </div>
   </div>
   <div class="take-strip" aria-label="Captured clip timeline"><div id="clipRail"></div><span id="playhead" hidden></span><span id="mixHint" role="status">No take recorded</span></div>
-  <div class="deck-settings"><div class="blend-setting"><span>Blend</span><div id="blends" role="group" aria-label="Playback blend"></div></div>
+  <div class="deck-settings"><button id="sendLoop" disabled aria-haspopup="dialog">Send loop</button><div class="blend-setting"><span>Blend</span><div id="blends" role="group" aria-label="Playback blend"></div></div>
   <div class="touch-setting"><button id="colourToggle" aria-expanded="false" aria-controls="colourPanel"><span class="wheel" aria-hidden="true"></span>Colour</button><span id="touchHint" hidden></span><a class="touch-guide" href="touchback.html" target="_blank" rel="noopener">Adaptive touchback</a></div></div>
   <details class="response-tools"><summary>Touch tuning</summary>
    <div id="touchTuning"></div>
@@ -114,4 +114,11 @@
   <button id="savePet">Download preset</button>
   <p role="status" id="sendStatus"></p>
 </dialog>
-<script type="module" src="pendant.js"></script></body></html>
+<script type="module" src="pendant.js"></script><dialog id="loopTransfer" aria-labelledby="transferTitle">
+ <h2 id="transferTitle">Send loop to pendant</h2>
+ <p>Save the rendered loop on a pendant running Chumbii + Loop firmware. This replaces the previous loop and keeps Chumbii. Touch adds a ripple.</p>
+ <progress max="1" value="0" aria-label="Transfer progress"></progress>
+ <p role="status" id="loopTransferStatus"></p>
+ <button id="writeLoop" disabled>Send via USB</button>
+ <button id="closeTransfer">Close</button>
+</dialog></body></html>

@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Added Send loop for standalone Chumbii firmware. Check transfer, playback timing, power-cycle retention, switch and interruption recovery on physical hardware. Browser tests use simulated serial streams.
+
 Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections, a second blue-green flash as pieces turn and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
 
 Added a brass diving porthole, pixel palette slider and pendant preset panel. The approved exception updates only the tank markup and CSS fingerprints. The December 11 motion, both renderers and their dependencies remain locked. Next, implement the CHUM1 receiver and native swimmer in firmware, then test saving, reboot persistence, gestures, frame time and touch latency on the pendant.

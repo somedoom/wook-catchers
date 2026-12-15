@@ -15,7 +15,7 @@
       <button class="play" id="play"><i data-icon="play"></i>Play &amp; capture</button>
       <button id="stop" disabled><i data-icon="stop"></i>Stop</button>
       <button id="replay" disabled><i data-icon="play"></i>Replay</button>
-      <button id="export" disabled><i data-icon="download"></i>Export</button>
+      <button id="export" aria-haspopup="dialog" disabled><i data-icon="download"></i>Export</button>
       <button id="clearLoop" type="button" disabled>Clear loop</button>
     </div>
   </div>
@@ -117,7 +117,17 @@
   </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
-<script type="module" src="studio.js?v=desk3"></script><link rel="stylesheet" href="pendant.css">
+<script type="module" src="studio.js?v=desk4"></script><link rel="stylesheet" href="pendant.css?v=4">
+<dialog id="exportLoop" aria-labelledby="exportTitle">
+ <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
+ <div id="loopFile"><strong>wook_loop.bin</strong><span id="fileInfo"></span></div>
+ <div id="exportChoices">
+  <button id="downloadLoop" autofocus><img src="assets/paint-desk/disk.svg" alt="">Download now</button>
+  <button id="cacheLoop"><img src="assets/paint-desk/folder.svg" alt="">Save for firmware</button>
+ </div>
+ <p id="exportNote" role="status"></p>
+ <div id="exportSaved" hidden><a href="firmware.html#savedLoops" target="_blank" rel="noopener">Open firmware</a><button id="exportDone">Done</button></div>
+</dialog>
 <dialog id="presetPanel" aria-labelledby="presetTitle">
   <div class="transfer-bar"><i class="tool-pixel jelly" aria-hidden="true"></i><h2 id="presetTitle">Send to pendant</h2><form method="dialog"><button aria-label="Close pendant settings">×</button></form></div>
   <h3>Chumbii preset</h3>
@@ -131,7 +141,7 @@
 </dialog>
 <script type="module" src="pendant.js"></script><dialog id="loopTransfer" aria-labelledby="transferTitle">
  <div class="transfer-bar"><h2 id="transferTitle">Send loop to pendant</h2></div>
- <p>Save the rendered loop on a pendant running Chumbii + Loop firmware. This replaces the previous loop and keeps Chumbii. Touch adds a ripple.</p>
+ <p>Connect your pendant by USB to save this loop.</p>
  <progress max="1" value="0" aria-label="Transfer progress"></progress>
  <p role="status" id="loopTransferStatus"></p>
  <button id="writeLoop" disabled>Send via USB</button>

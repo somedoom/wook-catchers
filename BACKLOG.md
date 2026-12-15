@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Added a brass diving porthole, pixel palette slider and pendant preset panel. The approved exception updates only the tank markup and CSS fingerprints. The December 11 motion, both renderers and their dependencies remain locked. Next, implement the CHUM1 receiver and native swimmer in firmware, then test saving, reboot persistence, gestures, frame time and touch latency on the pendant.
+
 Eyes now offers Particle iris, Glass eye and Feline gaze. Compound eye, Stardust eye and Oracle eye have left the shelf. IDs 17–19 remain reserved for prior loops. Material colour lights the eye only when paint is visible. The scatter control drives the live particle response. Glass focus and feline dilation now ease in and out around the recorded gaze. The 240 × 240 browser preview and the loop command format are unchanged in size.
 
 Restored Chumbii from the December 11 preview at `68bec65`, including the rolling bell and long threads between the fronds. The user locked this version. The shared release checks compare the WebGPU sources and bundle, Canvas renderer, motion dependencies and tank markup and styles with the saved snapshot. See [the lock instructions](AGENTS.md#chumbii-edits).

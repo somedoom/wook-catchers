@@ -1,0 +1,19 @@
+#presetPanel {
+  box-sizing:border-box;width:min(90vw,380px);padding:24px;
+  background:#0c1b24;color:#e0eef1;border:2px solid #edb864;
+  box-shadow:0 0 0 4px #573420,0 12px 44px #0009;
+  font:15px/1.5 system-ui,sans-serif;border-radius:0;
+}
+#presetPanel::backdrop{background:#020913b8}
+#presetPanel h2{font:600 20px/1.4 system-ui;margin:0;color:#ffda91}
+#presetPanel p{font:inherit;color:inherit;margin:16px 0}
+#presetPanel button{font:600 14px system-ui;cursor:pointer;border:1px solid #729398;border-radius:0;padding:12px;width:100%;background:#19323c;color:#e6f8fa}
+#presetPanel form{float:right}
+#presetPanel form button{padding:0 6px;font-size:22px;background:none;border:0}
+#presetPanel #sendUSB{margin-bottom:10px;background:#f4bd67;color:#281a10;border-color:#ffda91}
+#presetPanel button:disabled{opacity:.55;cursor:default}
+#presetPanel button:enabled:hover{filter:brightness(1.2)}
+#presetPanel #sendStatus{min-height:3em;margin-bottom:0;font-size:13px;color:#9ed5ce}
+#presetPalette{display:flex;align-items:center;gap:3px}
+#presetPalette i{width:18px;height:18px}
+#presetPalette i:first-child{margin-left:auto}

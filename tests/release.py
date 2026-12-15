@@ -329,6 +329,35 @@ def check_clear_loop(page):
     print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
 
 
+def check_work_areas(page):
+    q = page.locator
+    page.get_by_role("link", name="Audio", exact=True).click()
+    assert q("#audioModes").is_visible() and q("#soundWelcome").is_visible()
+    assert all(q(item).is_hidden() for item in ("#mixer", "#materialShelf", "#effectShelf", "#paintPalette"))
+    assert q("#audioTrack").get_attribute("src") is None
+    q("#drawLoop").click()
+    assert q("#mixer").is_visible() and q("#play").evaluate("b=>b===document.activeElement")
+    q("#play").click()
+    q("#screen").click()
+    q("nav a[href='#audio']").click()
+    assert q("#deskNotice").is_visible() and q("#stop").is_enabled()
+    q("#stop").click()
+    q("#touchHint").wait_for()
+    q("nav a[href='#audio']").click()
+    assert q("#drawLoop").is_hidden()
+    q("#audioBack").click()
+    assert q("#export").is_enabled()
+    for view, shown in [("materials","#materialShelf"), ("effects","#effectShelf"), ("palette","#paintPalette"), ("canvas","#screen")]:
+        q("nav a[href='#"+view+"']").click()
+        assert q(shown).is_visible() and q("#screen").is_visible() and q("#audioDock").is_hidden()
+        if view == "palette":
+            q("#materialColour").select_option("custom")
+            assert q("#paletteSwatches").is_visible()
+    q("#allTools").click()
+    assert q("#materialShelf #materialColour").is_visible()
+    print("PASS audio-only menu, recording protection, preserved take and focused tools", flush=True)
+
+
 def check_paint_desk(page):
     q = page.locator
     assert q("#toolName").inner_text() == "Soap bubbles · Free play"
@@ -662,6 +691,9 @@ def smoke(url):
         assert q("#touchMode").count() == 0
         assert q("#materialCount").inner_text() == "10"
         check_paint_desk(page)
+        page.reload()
+        check_work_areas(page)
+        page.goto(url)
         page.reload()
         q(".material").first.wait_for()
         shelf = q(".material").all_inner_texts()

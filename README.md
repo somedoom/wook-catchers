@@ -16,6 +16,10 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 ## Try the current build
 
+The full desk opens first. Choose Canvas for the pendant and mixer. Materials and Effects keep one shelf beside the display. Palette brings the swatches and colour editor together. Choose All tools to return.
+
+Audio opens a separate view of the same display. Make a loop returns to the desk and points to Play & capture. A local track works independently of a canvas recording. Choose a track, set A and B and switch visualizers. Finish any capture before entering Audio. Return to studio pauses the track and keeps your canvas and take.
+
 The strip under the pendant identifies your brush and effect even when you browse a different shelf. Hover over the display to see pixel coordinates. In Help, open a topic for gesture tips. Choose a visualizer to preview it, then use Choose track or drop a local file onto the audio controls. The timeline and A/B controls appear once a track is loaded. Return to studio pauses the file and focuses the display again. Picking a material also goes back to live painting.
 
 On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank, mode and audio visualizer. The selected material has a green check mark.

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 170 155" shape-rendering="crispEdges">
+ <defs><g id="air">
+  <path fill="#2a5378" d="M2 1H7V2H8V7H7V8H2V7H1V2H2Z"/>
+  <path fill="#77b3ca" d="M2 0H7V1H2ZM0 2H1V7H0ZM1 1H2V2H1ZM7 1H8V2H7ZM8 2H9V7H8Z"/>
+  <path fill="#9e93d9" d="M1 7H2V8H1ZM2 8H7V9H2ZM7 7H8V8H7Z"/>
+  <path fill="#d6ffff" d="M2 3H3V5H2ZM3 2H5V3H3Z"/></g></defs>
+ <use xlink:href="#air" x="33" y="42"/>
+ <use xlink:href="#air" transform="translate(42 32) scale(.55)"/>
+ <use xlink:href="#air" transform="translate(126 117) scale(.7)"/>
+ <path fill="#8db9db" d="M88 82H89V87H88ZM86 84H91V85H86ZM141 27H142V30H141ZM140 28H143V29H140ZM23 120H25V122H23Z"/>
+ <path fill="#5e93ab" d="M7 24H8V25H7ZM60 65H61V66H60ZM101 36H103V38H101ZM71 132H72V133H71ZM156 74H158V76H156ZM42 112H43V113H42ZM100 109H101V110H100ZM113 11H114V12H113Z"/>
+</svg>

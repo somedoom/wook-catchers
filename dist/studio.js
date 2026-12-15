@@ -330,6 +330,11 @@ function syncAudioPreview(){
  $('audioBack').hidden=!active;
  audioDrop.disabled=unavailable;
  $('audioControls').toggleAttribute('data-empty',!localTrackUrl);
+ $('soundWelcome').hidden=deskView!=='audio'||!!localTrackUrl;
+ $('drawLoop').hidden=!!timeline.length;
+ $('soundInvitation').textContent=timeline.length
+  ? 'Your canvas loop is still in Studio. Choose a track, then set A and B to repeat a favourite part.'
+  : 'Try making a loop, then choose a track to explore the visualizers. You can start with just a track, too.';
  syncAudioScrubber();
  syncAudioLoop();
  $('audioPlay').disabled=unavailable||audioPending;
@@ -349,11 +354,12 @@ function syncAudioPreview(){
  }
 }
 
+let deskView='';
 const smallDesk=matchMedia('(max-width: 720px)');
 const audioPanel=document.querySelector('.audio-preview');
 function positionAudioControls(){
  const simulator=$('audio-preview');
- const besideScreen=simulator.classList.contains('expanded') || (smallDesk.matches && audioMode);
+ const besideScreen=simulator.classList.contains('expanded') || (smallDesk.matches && audioMode && deskView!=='audio');
  const host=besideScreen ? simulator : $('audioDock');
  if(audioPanel.parentElement!==host){
   const hadFocus=audioPanel.contains(document.activeElement)?document.activeElement:null;
@@ -374,7 +380,7 @@ function openAudioPreview(value){
  audioVisuals.reset();
  controls();
  drawAudioPreview(performance.now(),.033);
- if(entering&&smallDesk.matches&&!document.body.classList.contains('expanded-sim')){
+ if(entering&&deskView!=='audio'&&smallDesk.matches&&!document.body.classList.contains('expanded-sim')){
   $('audio-preview').scrollIntoView({block:'start'});
  }
 }
@@ -404,9 +410,11 @@ $('audioToggle').onclick=()=>{
  $('audioToggle').textContent=expanded?'Hide controls':'Show controls';
 };
 $('audioBack').onclick=()=>{
- closeAudioPreview();
+ const wasFocused=deskView==='audio';
+ if(wasFocused)changeView('');
+ else closeAudioPreview();
  screen.focus({preventScroll:true});
- if(!$('audio-preview').classList.contains('expanded'))$('audio-preview').scrollIntoView({block:'start'});
+ if(!wasFocused&&!$('audio-preview').classList.contains('expanded'))$('audio-preview').scrollIntoView({block:'start'});
 };
 async function playAudioPreview(){
  if(audioUnavailable())return;
@@ -534,6 +542,7 @@ function controls(){
  syncFoldControl();
  syncColour();
  const recording=state==='recording',playing=state==='playback';
+ if(!audioUnavailable())$('deskNotice').hidden=true;
  $('playhead').hidden=!playing;
  $('touchHint').hidden=!playing;
  if(!playing)$('touchHint').removeAttribute('title');
@@ -1175,6 +1184,7 @@ function modal(title,html){
 $('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close();};
 $('guide').onclick=()=>modal('Quick guide',`
  <details open><summary>Paint on the pendant</summary>
+ <p>Canvas gives you room to draw. Materials, Effects and Palette each keep the display beside the tools you chose. Select All tools to see the full desk.</p>
  <p>Pick a material, then draw on the black display. On a computer, you can also drag a tile straight onto the display.</p>
  <p>Tap bubbles to pop them. Drag to lead koi. Sweep past anemones to bend their tips. Use Tap tempo or Glow BPM to pulse the moon jellies.</p>
  <p>Material size changes the next stroke. Raise stabilization to smooth out a shaky line. With the display focused, use the arrow keys to paint and Enter to stamp.</p></details>
@@ -1190,7 +1200,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Choose a blend and press Replay. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
  <p>Stop playback to edit. Export saves a .bin file. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
  <details><summary>Use a local track</summary>
- <p>Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
+ <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 $('deviceInfo').onclick=()=>modal('Device info','<img src="assets/back.webp" alt="Rear of the assembled shell with both button plungers"><div class="statrow"><span>Board</span><b>Waveshare ESP32-S3 rev3</b></div><div class="statrow"><span>Display</span><b>1.28″ · 240 × 240 px</b></div><div class="statrow"><span>Active diameter</span><b>32.4 mm</b></div><div class="statrow"><span>Outer shell</span><b>round48 v8 · 48 mm</b></div><p>Front, back, and twin plungers are rendered from the supplied STLs. Their seated positions are inferred from the geometry and reference videos.</p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28" target="_blank" rel="noopener">Waveshare display specifications</a></p>');
 import {prepareLoop} from './loop-usb.js';
@@ -1205,8 +1215,68 @@ $('export').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),30000);
  status('Downloaded · '+(bytes.length/1024).toFixed(2)+' KiB');
 };
-document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(v=>v.classList.toggle('nav-active',a===v));});
+// The same display stays mounted between work areas, including while recording.
+const colourTools=document.querySelector('.mat-colour');
+const viewLinks=[...document.querySelectorAll('.menu-bar nav a')];
+const aliases={audioTitle:'audio','audio-preview':'audio',paintPalette:'palette',effectShelf:'effects',materialShelf:'materials'};
+function changeView(next,push=true){
+ if(next==='audio'&&audioUnavailable()){
+  $('deskNotice').textContent='Please finish your capture before opening Audio. Your drawing will stay here.';
+  $('deskNotice').hidden=false;
+  $('stop').focus({preventScroll:true});
+  window.scrollTo(0,0);
+  if(!push)history.replaceState(null,'','#'+(deskView||'studio'));
+  return;
+ }
+ if(document.querySelector('.sim.expanded'))expand();
+ if(audioMode&&next!=='audio')closeAudioPreview();
+ if(next==='palette'&&deskView!=='palette')$('paintPalette').append(colourTools);
+ else if(deskView==='palette')$('materialShelf').insertBefore(colourTools,$('materialShelf').querySelector('.brush-adjust'));
+ deskView=next;
+ document.body.dataset.view=next;
+ $('allTools').hidden=!next||next==='audio';
+ $('deskNotice').hidden=true;
+ for(const link of viewLinks){
+  const current=link.hash==='#'+next;
+  link.classList.toggle('nav-active',current);
+  if(current)link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
+ if(next==='audio'){
+  if($('audioControls').hidden)$('audioToggle').click();
+  if(!audioMode)openAudioPreview('ripple');
+  syncAudioPreview();
+ }
+ positionAudioControls();
+ const hash='#'+(next||'studio');
+ if(push&&location.hash!==hash)history.pushState(null,'',hash);
+ window.scrollTo(0,0);
+}
+function restoreView(){
+ const key=location.hash.slice(1);
+ const target=Object.hasOwn(aliases,key)?aliases[key]:key;
+ if(target!==key)history.replaceState(null,'','#'+target);
+ if(viewLinks.some(a=>a.hash==='#'+target))changeView(target,false);
+ else if(!key||key==='studio')changeView('',false);
+}
+for(const link of viewLinks)link.onclick=e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+ e.preventDefault();
+ changeView(link.hash.slice(1));
+};
+$('allTools').onclick=()=>changeView('');
+document.querySelector('.title-bar .brand').onclick=e=>{e.preventDefault();changeView('');};
+$('drawLoop').onclick=()=>{
+ changeView('');
+ $('play').focus({preventScroll:true});
+ $('deskNotice').textContent='Press Play & capture, draw on the display, then press Stop. Open Audio whenever you’re ready.';
+ $('deskNotice').hidden=false;
+};
+window.addEventListener('hashchange',restoreView);
+window.addEventListener('load',()=>{
+ if(deskView)requestAnimationFrame(()=>window.scrollTo(0,0));
+},{once:true});
 materialShelf();modeShelf();populateBlends();controls();
-if(location.hash==='#audio-preview')openAudioPreview('kaleidoscope');
-else drawLive();
+drawLive();
+restoreView();
 requestAnimationFrame(tick);

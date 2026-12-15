@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
+Local preview based on GitHub 42598c79 and Sites aad50db9 with the paint desk details pass. Five menu views share the existing pendant. Audio protects active capture. The transfer windows use the desk theme. A user-approved background and palette slider style change updates only the tank CSS fingerprint. Both renderers, the swimmer and tank markup stay pinned.
+
 Local follow-up to v37. Added the brush and mode readout, pixel pencil, coordinates and illustrated audio buttons. Kept keyboard focus on selected tools. Fixed the Canvas link opening an audio preview after a reload. Audio controls now accept dropped tracks and put the file picker beside the visualizer controls on phones. Help and Device info use paint desk windows.
 
 Polished the paint desk menus and tool labels while keeping the Silkscreen headings and pixel art. Restored lavender selection feedback, paired Export and Clear loop on small phones and aligned shelf links below the mixer.

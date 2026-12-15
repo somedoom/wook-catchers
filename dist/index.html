@@ -3,9 +3,10 @@
 <body class="paint-desk">
 <header class="desk-header">
  <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
- <div class="menu-bar"><nav aria-label="Paint desk"><a href="#canvas">Canvas</a><a href="#materialShelf">Materials</a><a href="#effectShelf">Effects</a><a href="#paintPalette">Palette</a><a href="#audioTitle">Audio</a></nav><div class="menu-info"><button id="compareDetail">Compare detail</button><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
+ <div class="menu-bar"><nav aria-label="Paint desk"><a href="#canvas">Canvas</a><a href="#materials">Materials</a><a href="#effects">Effects</a><a href="#palette">Palette</a><a href="#audio">Audio</a></nav><div class="menu-info"><button id="allTools" hidden>All tools</button><button id="compareDetail">Compare detail</button><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
 </header>
 <main id="studio">
+<p id="deskNotice" role="status" hidden></p>
 <section id="mixer" aria-labelledby="mixerTitle">
   <div class="deck-head">
     <h1 id="mixerTitle"><i data-icon="loops"></i>Loop mixer</h1>
@@ -56,6 +57,7 @@
     </div>
   </div>
   <div class="audio-controls" id="audioControls" data-empty>
+    <div id="soundWelcome" hidden><p id="soundInvitation"></p><button id="drawLoop" type="button">Make a loop</button></div>
     <div class="audio-modes" id="audioModes" role="group" aria-label="Audio visualization mode"></div>
     <div class="audio-timeline">
       <span id="audioElapsed">0:00</span>
@@ -106,16 +108,16 @@
 </dialog>
 <script type="module" src="studio.js?v=desk2"></script><link rel="stylesheet" href="pendant.css">
 <dialog id="presetPanel" aria-labelledby="presetTitle">
-  <form method="dialog"><button aria-label="Close pendant settings">×</button></form>
-  <h2 id="presetTitle">Send to pendant</h2>
+  <div class="transfer-bar"><i class="tool-pixel jelly" aria-hidden="true"></i><h2 id="presetTitle">Send to pendant</h2><form method="dialog"><button aria-label="Close pendant settings">×</button></form></div>
+  <h3>Chumbii preset</h3>
   <p id="presetPalette"></p>
-  <p>This preset carries Chumbii’s palette and swim seed. USB requires Chumbii v1 receiver firmware on the pendant.</p>
+  <p>Save Chumbii’s colours and swim seed as a file or send them to a pendant running Chumbii v1 receiver firmware.</p>
   <button id="sendUSB">Send via USB</button>
   <button id="savePet">Download preset</button>
   <p role="status" id="sendStatus"></p>
 </dialog>
 <script type="module" src="pendant.js"></script><dialog id="loopTransfer" aria-labelledby="transferTitle">
- <h2 id="transferTitle">Send loop to pendant</h2>
+ <div class="transfer-bar"><h2 id="transferTitle">Send loop to pendant</h2></div>
  <p>Save the rendered loop on a pendant running Chumbii + Loop firmware. This replaces the previous loop and keeps Chumbii. Touch adds a ripple.</p>
  <progress max="1" value="0" aria-label="Transfer progress"></progress>
  <p role="status" id="loopTransferStatus"></p>

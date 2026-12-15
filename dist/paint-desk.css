@@ -360,7 +360,7 @@ body[data-view=audio] #audioStatus {flex:1 1 120px}
  .paint-desk[data-view]:is([data-view=materials],[data-view=effects]) .sim:not(.expanded) .stage {min-height:150px}
 }
 @media(max-width:380px){
- .menu-bar .menu-info:has(#allTools:not([hidden])) button {font-size:11px;padding-inline:4px}
+ .menu-bar .menu-info:has(#allTools:not([hidden])) :is(button,a) {font-size:11px;padding-inline:4px}
  #studio #soundWelcome:not([hidden]) {padding:6px;gap:5px}
 }
 

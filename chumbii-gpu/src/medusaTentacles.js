@@ -109,7 +109,7 @@ export class MedusaTentacles {
             const front = Medusa.uniforms.spinProgress.mul(57).sub(21);
             const offset = sin(strand.mul(2.39)).mul(2.8);
             const band = smoothstep(0,5.5,span.add(offset).sub(front).abs()).oneMinus();
-            const glint = mix(Medusa.uniforms.rim,Medusa.uniforms.pearl,.56);
+            const glint = mix(Medusa.uniforms.threadEdge,Medusa.uniforms.threadPearl,.56);
             return glint.mul(band).mul(Medusa.uniforms.spinLight).mul(1.36)
                 .add(Medusa.uniforms.charge.mul(.5));
         })();

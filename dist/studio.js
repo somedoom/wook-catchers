@@ -9,7 +9,6 @@ import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1'
 import {makeIrisView,irisGeometry,irisInput,isParticleEye} from './iris.js';
 import {makeIrisParticles} from './iris-particles.js';
 import {makeEyeMotion,isEye} from './eye-motion.js';
-import {setupDetailComparison} from './detail-comparison.js';
 import {makeStrokeFilter} from './brush.js';
 import {naturalColour,packColour,grade} from './colour.js';
 import {makeMaterialPhysics} from './material-physics.js';
@@ -62,7 +61,6 @@ const softbox=sceneCtx.createLinearGradient(0,0,195,240);
 for(const [at,colour] of [[0,'#302644'],[.27,'#a5cad6'],[.34,'#46394e'],[.55,'#211d30'],[.81,'#c19071'],[1,'#47445e']])softbox.addColorStop(at,colour);
 sceneCtx.fillStyle=softbox;sceneCtx.fillRect(0,0,240,240);
 const studioLight=sceneCtx.getImageData(0,0,240,240);
-setupDetailComparison(studioLight);
 const outgoing=document.createElement('canvas');outgoing.width=outgoing.height=240;
 const outgoingCtx=outgoing.getContext('2d');
 let transitionStart=-Infinity;

@@ -6,7 +6,9 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
-Local preview based on GitHub 42598c79 and Sites aad50db9 with the paint desk details pass. Five menu views share the existing pendant. Audio protects active capture. The transfer windows use the desk theme. A user-approved background and palette slider style change updates only the tank CSS fingerprint. Both renderers, the swimmer and tank markup stay pinned.
+The Download firmware tab replaces Compare detail. The requested Colour by part controls use the saved 4cee953 editor and its matching renderers with five pixel sliders and square swatches. Independent colours stay in Studio. Physical board checks remain open.
+
+Earlier local preview based on GitHub 42598c79 and Sites aad50db9 with the paint desk details pass. Five menu views share the existing pendant. Audio protects active capture. The transfer windows use the desk theme. A user-approved background and palette slider style change updates only the tank CSS fingerprint. Both renderers, the swimmer and tank markup stay pinned.
 
 Local follow-up to v37. Added the brush and mode readout, pixel pencil, coordinates and illustrated audio buttons. Kept keyboard focus on selected tools. Fixed the Canvas link opening an audio preview after a reload. Audio controls now accept dropped tracks and put the file picker beside the visualizer controls on phones. Help and Device info use paint desk windows.
 

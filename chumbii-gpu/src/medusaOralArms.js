@@ -126,8 +126,8 @@ export class MedusaOralArms {
         const emissive = float().toVar("medusaOralArmsEmission");
         MedusaOralArms.material.colorNode = Fn(() => {
             const noise = triNoise3D(vec3(uv().mul(2.0), 1.34), 0.0, time).toVar(); //mx_perlin_noise_float(vUv.mul(6));
-            const white = Medusa.uniforms.pearl.sub(noise);
-            const orange = Medusa.uniforms.rim.sub(noise);
+            const white = Medusa.uniforms.curlPearl.sub(noise);
+            const orange = Medusa.uniforms.curlEdge.sub(noise);
 
             const a = uv().x.add(noise.mul(0.3));
             const limit = sin(uv().y.mul(100)).mul(0.03).add(0.3);
@@ -135,20 +135,20 @@ export class MedusaOralArms {
             emissive.assign(value.oneMinus());
             emissive.addAssign(Medusa.uniforms.charge.mul(0.5));
             const color = vec3().toVar("fragmentColor");
-            const face = mix(mix(orange, white, value), Medusa.uniforms.underside, recess.mul(.72));
-            color.assign(mix(face,Medusa.uniforms.pearl,.14));
+            const face = mix(mix(orange, white, value), Medusa.uniforms.curlShade, recess.mul(.72));
+            color.assign(mix(face,Medusa.uniforms.curlPearl,.14));
 
             return color;
         })();
 
         MedusaOralArms.material.emissiveNode = Fn(() => {
-            const red = Medusa.uniforms.fold;
+            const red = Medusa.uniforms.curl;
             // A thin lit lip borders the darker, transparent ribbon face.
             // Its width follows the folded mesh in perspective.
             const lip = smoothstep(.365, .47, uv().x);
             const glancing = vNormal.normalize().z.abs().oneMinus();
-            const edgeColor = mix(Medusa.uniforms.rim, Medusa.uniforms.pearl, .35);
-            const shadow = Medusa.uniforms.underside.mul(recess).mul(.68);
+            const edgeColor = mix(Medusa.uniforms.curlEdge, Medusa.uniforms.curlPearl, .35);
+            const shadow = Medusa.uniforms.curlShade.mul(recess).mul(.68);
             const sheen = sin(uv().y.mul(13).sub(Medusa.uniforms.phase.mul(2)))
                 .mul(.5).add(.5).pow(4).mul(.24);
             // Carry the rim light down the free folds after the turn peaks.

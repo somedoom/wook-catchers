@@ -319,6 +319,55 @@ def check_audio_collapse(page):
     assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
     print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
 
+def check_eye_materials(page):
+    page.evaluate("""async () => {
+      const {makeIrisView,irisGeometry,irisInput}=await import('./iris.js');
+      const {makeEyeMotion}=await import('./eye-motion.js');
+      const {makeModeFlow}=await import('./mode-flow.js');
+      const canvas=()=>{
+        const c=document.createElement('canvas');c.width=c.height=240;
+        return c.getContext('2d',{willReadFrequently:true});
+      };
+      const paint=canvas(),view=canvas(),project=makeIrisView();
+      const eye=makeEyeMotion(()=>{},()=>.5),pose=eye.pose;
+      const render=(mode,colour)=>{
+        paint.clearRect(0,0,240,240);view.clearRect(0,0,240,240);
+        if(colour){paint.fillStyle=colour;paint.fillRect(140,102,26,36);}
+        project(view,paint.canvas,mode,irisGeometry(mode,pose,0,false),false,{eye:pose,scatter:1});
+        const pixels=view.getImageData(0,0,240,240).data;
+        let red=0,blue=0,area=0;
+        for(let j=0;j<pixels.length;j+=4){
+          red+=pixels[j];blue+=pixels[j+2];area+=pixels[j+3]>0;
+        }
+        if(!pose.blink&&pixels[(120*240+120)*4+3])throw Error('Paint leaked into pupil');
+        return {red,blue,area};
+      };
+      for(const mode of [5,15,16]){
+        if(render(mode,null).area)throw Error('Empty eye must stay black');
+        const red=render(mode,'#ff1010'),blue=render(mode,'#1020ff');
+        if(red.red<red.blue*2||blue.blue<blue.red*2||red.area<9000)
+          throw Error('Sparse paint lost its hue or coverage in eye '+mode);
+        pose.blink=.98;
+        if(render(mode,'#ff1010').area>red.area*.3)throw Error('Blink left iris exposed');
+        pose.blink=0;
+      }
+      const glass=irisGeometry(15,pose,0,false);
+      const resting=irisInput(175,120,glass,15,true);
+      const slit=irisGeometry(16,pose,0,false);
+      eye.direct({x:195,y:120},16);
+      for(let i=0;i<25;i++)eye.step(.03,true,false,()=>{},16);
+      const wide=irisGeometry(16,pose,0,true);
+      if(wide.hole<slit.hole*2||wide.x<145)throw Error('Slit must widen and track');
+      pose.x=120;
+      if(irisInput(175,120,irisGeometry(15,pose,0,true),15,true).x>=resting.x)
+        throw Error('Lens focus and picking must agree');
+      eye.enter();eye.wince({x:120,y:120},5);
+      const flow=makeModeFlow(),speed=scatter=>flow.set(5,0,10,{eye:pose,scatter}).sample(160,120).x;
+      if(speed(2)-speed(0)<100)throw Error('Iris scatter has no effect');
+    }""")
+    print("PASS material-driven eyes, blinks, slit tracking, focus and scatter", flush=True)
+
+
 def check_chumbii(page):
     page.evaluate("""async () => {
         const {createBellWake,createFrond,strokePhase,marginLength,spinStroke,rollDecay,filamentWake,filamentCount,centralFilamentCount,filamentLength} = await import('./chumbii-wake.js');
@@ -552,15 +601,16 @@ def smoke(url):
         screen = q("#screen")
         check_bloom(page)
         page.reload()
+        check_eye_materials(page)
         check_koi(page)
         check_kaleidoscope(page)
         check_plasma_and_moss(page)
         check_anemones_and_lava(page)
-        assert q("#modeCount").inner_text() == "15"
+        assert q("#modeCount").inner_text() == "12"
         assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"
         banks = [["Kaleidoscope", "Prism bloom", "Crystal cave", "Solar flare"],
                  ["Vortex", "Lava lamp", "Mirror tiles", "Pixel melt"],
-                 ["Particle iris", "Glass eye", "Feline gaze", "Compound eye", "Stardust eye", "Oracle eye"]]
+                 ["Particle iris", "Glass eye", "Feline gaze"]]
         for index, names in enumerate(banks):
             q(".bank").nth(index).click()
             assert q("#modes button").all_inner_texts() == names
@@ -648,8 +698,8 @@ def smoke(url):
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         page.goto(url+"touchback.html")
-        assert q("#playbackModes article").count() == 15
-        assert q("#playbackModes dd").count() == 45
+        assert q("#playbackModes article").count() == 12
+        assert q("#playbackModes dd").count() == 36
         assert q("#materialGestures dt").all_inner_texts() == shelf
         assert not errors, errors
         browser.close()

@@ -313,26 +313,31 @@ export function createPlaybackTouch(output) {
   const pixels=source.getImageData(0,0,size,size).data;
   const dest=result.data;
   dest.set(pixels);
-  for(let x=9;x<232;x++){
-   const u=(x-center)/112;
+  const px=pupil?.x??center,py=pupil?.y??center;
+  const width=feline?126:118,radius=feline?106:87;
+  for(let x=0;x<size;x++){
+   const u=(x-center)/width;
+   if(Math.abs(u)>=1)continue;
    // Pin the corners of the almond and leave the outer face stationary.
-   const arch=1-u*u, lid=55*arch, outer=lid+39*arch;
+   const arch=1-u*u, lid=(feline?93:85)*arch, outer=Math.min(120,lid+26);
    const opening=lid*(1-.89*blink);
    for(let y=Math.ceil(center-outer);y<center+outer;y++){
     const dy=y-center, height=Math.abs(dy);
     const sampleHeight=height<opening?height*lid/opening:
      lid+(height-opening)*(outer-lid)/(outer-opening);
     const sy=Math.sign(dy)*sampleHeight;
-    const lens=Math.max(0,1-((x-center)/86)**2-(sy/59)**2);
-    let sourceX=x-gazeX*lens*lens;
-    let sourceY=center+sy-gazeY*lens*lens;
+    // Follow the moving recorded pupil. Ease to zero at the lid and rim.
+    const lens=Math.max(0,1-((x-px)**2+(center+sy-py)**2)/(radius*radius));
+    const gain=lens*Math.min(1,(outer-sampleHeight)/24);
+    let sourceX=x-gazeX*gain;
+    let sourceY=center+sy-gazeY*gain;
     if(mode==='glass'){
-     const focus=dilation*lens*.34;
-     sourceX+=(center-sourceX)*focus;sourceY+=(center-sourceY)*focus;
+     const focus=dilation*gain*.39;
+     sourceX+=(px-sourceX)*focus;sourceY+=(py-sourceY)*focus;
     }
     if((pupil||mode==='feline')&&dilation>.002&&mode!=='glass'){
      // Stretch the slit horizontally, tapering at both tips and the outer iris.
-     const dx=sourceX-(pupil?.x??center),dy=sourceY-(pupil?.y??center);
+     const dx=sourceX-px,dy=sourceY-py;
      const mask=Math.max(0,1-(dx/82)**2-(dy/76)**2);
      sourceX-=dx*mask*mask*.76*dilation*(pupil?.weight??1);
     }

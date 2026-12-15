@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
+Polished the paint desk menus and tool labels while keeping the Silkscreen headings and pixel art. Restored lavender selection feedback, paired Export and Clear loop on small phones and aligned shelf links below the mixer.
+
 Restored the original pixel paint desk, simulator and gesture guide. Retained the strangedream footer and local file playback. The release checks use a silent WAV from the browser file picker.
 
 ## December 14, 2026

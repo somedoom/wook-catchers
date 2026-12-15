@@ -479,7 +479,7 @@ function spectralRecord() {
       }
       history=localHistory;
     }
-    const rebuild=lastRevision<0 || history.revision<lastRevision || history.revision-lastRevision>=history.columns;
+    const rebuild=lastRevision < (history.resetRevision??0) || lastRevision<0 || history.revision<lastRevision || history.revision-lastRevision>=history.columns;
     if(rebuild) {
       record.fillStyle=radial(record,0,-6,137,[[0,'#271933'],[.82,'#14142b'],[1,'#0a101b']]);
       record.fillRect(-HALF,-HALF,SIZE,SIZE);

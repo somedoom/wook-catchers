@@ -1,7 +1,7 @@
 import {makePrismBloom} from './prism-bloom.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
-import {createAudioFeatures} from './audio-features.js?v=5';
-import {audioModes,createAudioVisuals} from './audio-visuals.js?v=3';
+import {createAudioFeatures} from './audio-features.js?v=6';
+import {audioModes,createAudioVisuals} from './audio-visuals.js?v=4';
 import {makeModeFlow} from './mode-flow.js';
 import {makeWater} from './water.js';
 import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1';
@@ -17,12 +17,20 @@ import {makeResponseRecorder} from './material-touch.js';
 const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
-import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
+import {materials,materialNotes,brushSpacing,shelfIds,spriteIndex} from './visuals.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
 import {createPlaybackTouch} from './playback-touch.js';
 import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,foldCounts,liveBanks,liveModes,visibleModes,playbackModes,touchTuning} from './touch-controls.js';
 const $=id=>document.getElementById(id);
-const paths={studio:'M3 5h18v14H3z M8 5v14',loops:'M3 8h13l-2-2m2 2-2 2 M21 16H8l2 2m-2-2 2-2 M3 8v5m18 3v-5',help:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01',chip:'M7 7h10v10H7z M10 2v3m4-3v3M10 19v3m4-3v3M2 10h3m-3 4h3m14-4h3m-3 4h3',blocks:'M3 11l5-3 5 3v6l-5 3-5-3z M3 11l5 3 5-3m-5 3v6 M12 6l4-2 5 3v6l-5 3',spark:'M13 2c0 5 2 8 7 9-5 1-7 4-7 9-1-5-3-8-8-9 5-1 7-4 8-9z M4 2v5m-2-2h5',left:'M14 5l-7 7 7 7',right:'M9 5l7 7-7 7',expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',cube:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10',reset:'M3 10a9 9 0 1 1 2 8 M3 4v6h6',record:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',play:'M5 3l15 9-15 9z',pause:'M8 5v14m8-14v14',stop:'M5 5h14v14H5z',download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',close:'M6 6l12 12M18 6 6 18'};
+const paths={
+ camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ brush:'M10 13 19 3a1.6 1.6 0 0 1 2 2L12 16M10 13c-5-1-4 5-8 7 8 2 12-1 10-4z',
+ wave:'M2 10v4m4-8v12m4-16v20m4-15v10m4-12v14m4-9v4',
+ compare:'M3 4h18v16H3z M12 2v20 M6 8v8m3-8v8',
+ mountains:'M2 4h20v16H2z M2 17l6-7 5 6 3-3 6 6 M16 7a1.5 1.5 0 1 0 .1 0',
+ palette:'M12 3a9 9 0 0 0 0 18c4 0-1-6 4-6 8 0 6-12-4-12z M7 12h.1M10 8h.1M15 8h.1',
+ dice:'M5 3h14l2 2v14l-2 2H5l-2-2V5z M8 8h.3m7.7 0h.3M12 12h.3M8 16h.3m7.7 0h.3',
+ studio:'M3 5h18v14H3z M8 5v14',loops:'M3 8h13l-2-2m2 2-2 2 M21 16H8l2 2m-2-2 2-2 M3 8v5m18 3v-5',help:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01',chip:'M7 7h10v10H7z M10 2v3m4-3v3M10 19v3m4-3v3M2 10h3m-3 4h3m14-4h3m-3 4h3',blocks:'M3 11l5-3 5 3v6l-5 3-5-3z M3 11l5 3 5-3m-5 3v6 M12 6l4-2 5 3v6l-5 3',spark:'M13 2c0 5 2 8 7 9-5 1-7 4-7 9-1-5-3-8-8-9 5-1 7-4 8-9z M4 2v5m-2-2h5',left:'M14 5l-7 7 7 7',right:'M9 5l7 7-7 7',expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',cube:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10',reset:'M3 10a9 9 0 1 1 2 8 M3 4v6h6',record:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',play:'M5 3l15 9-15 9z',pause:'M8 5v14m8-14v14',stop:'M5 5h14v14H5z',download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',close:'M6 6l12 12M18 6 6 18'};
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(n)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 let mat=shelfIds[0],mode=FREE_PLAY,matPage=0,modePage=0,blend=0,phase=.65,fold=defaultFolds,seed=crypto.getRandomValues(new Uint32Array(1))[0];
@@ -99,7 +107,7 @@ function followFrame(key, now) {
  const gestures = playbackModes[playback];
  $('touchHint').textContent = name;
  $('touchHint').title = `Tap · ${gestures.tap} Hold · ${gestures.hold} Drag · ${gestures.drag}`;
- syncFoldControl();
+ syncCanvasControls();
  // Carry the original contact time across a cut so a hold stays a hold.
  if (playbackContact) {
   const {origin, current, since} = playbackContact;
@@ -180,7 +188,6 @@ function winceAt(p){
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const audioTrack=$('audioTrack'),audioFeatures=createAudioFeatures(audioTrack);
-const sampleSource=audioTrack.src,sampleName=$('audioTrackName').textContent;
 const audioFile=$('audioFile'),audioDrop=$('audioDrop');
 const audioScrub=$('audioScrub'),audioElapsed=$('audioElapsed'),audioDuration=$('audioDuration');
 const audioSetA=$('audioSetA'),audioSetB=$('audioSetB'),audioLoopToggle=$('audioLoopToggle');
@@ -196,7 +203,13 @@ const MIN_AUDIO_LOOP=.1;
 
 for(const value of audioModeOrder){
  const button=document.createElement('button');
- button.type='button';button.textContent=audioModes[value].name;
+ button.type='button';
+ const art=document.createElement('canvas');
+ art.width=art.height=240;
+ art.setAttribute('aria-hidden','true');
+ // Use the static analyser preview. No playback or second audio graph.
+ createAudioVisuals(art.getContext('2d'),true).draw(value,audioFeatures.read(0,0),0,false);
+ button.append(art,audioModes[value].name);
  button.onclick=()=>openAudioPreview(value);
  $('audioModes').append(button);audioButtons.set(value,button);
 }
@@ -235,7 +248,6 @@ function syncAudioLoop(message){
 
 function setAudioLoopEnabled(enabled){
  audioLoopEnabled=enabled;
- audioTrack.loop=!localTrackUrl&&!enabled;
  syncAudioLoop();
 }
 
@@ -302,7 +314,7 @@ function seekAudio(position){
  showTrackPosition(Number(audioScrub.value));
  if(target===audioTrack.currentTime)return;
  audioTrack.currentTime=target;
- audioFeatures.reset(false);
+ audioFeatures.reset();
  audioVisuals.reset();
 }
 
@@ -323,23 +335,21 @@ audioScrub.onkeydown=event=>{
 
 function syncAudioPreview(){
  const active=audioMode!==null,playing=!audioTrack.paused&&!audioTrack.ended;
- const unavailable=audioUnavailable(),source=localTrackUrl?'track':'sample';
+ const unavailable=audioUnavailable();
  for(const [value,button] of audioButtons){
   button.setAttribute('aria-pressed',String(value===audioMode));
   button.disabled=unavailable;
  }
  $('audioBack').hidden=!active;
  audioDrop.disabled=unavailable;
- $('audioUseSample').hidden=!localTrackUrl;
- $('audioUseSample').disabled=unavailable;
  syncAudioScrubber();
  syncAudioLoop();
  $('audioPlay').disabled=unavailable||audioPending;
- $('audioPlay').querySelector('span').textContent=audioPending?'Loading…':(playing?'Pause ':'Play ')+source;
+ $('audioPlay').querySelector('span').textContent=!localTrackUrl?'Choose track':audioPending?'Loading…':playing?'Pause track':'Play track';
  $('audioPlay').querySelector('i').innerHTML=icon(playing?'pause':'play');
- const trackStatus=audioTrack.ended?'Track ended':playing?'Playing':audioTrack.currentTime?'Paused':'Ready to play';
+ const trackStatus=!localTrackUrl?'Choose a local file':audioTrack.ended?'Track ended':playing?'Playing':audioTrack.currentTime?'Paused':'Ready to play';
  const message=audioError||(unavailable?'Available after loop capture.':active
-  ? [trackStatus,audioModes[audioMode].hint].filter(Boolean).join(' · ')
+  ? trackStatus+' · Preview only. Audio stays out of loop exports.'
   : 'Choose a mode to preview it.');
  if($('audioStatus').textContent!==message)$('audioStatus').textContent=message;
  if(active){
@@ -353,7 +363,7 @@ const smallDesk=matchMedia('(max-width: 720px)');
 const audioPanel=document.querySelector('.audio-preview');
 function positionAudioControls(){
  const simulator=$('audio-preview');
- const besideScreen=simulator.classList.contains('expanded') || (smallDesk.matches && audioMode);
+ const besideScreen=simulator.classList.contains('expanded') || !!audioMode;
  const host=besideScreen ? simulator : $('audioDock');
  if(audioPanel.parentElement!==host)host.append(audioPanel);
 }
@@ -366,11 +376,12 @@ function openAudioPreview(value){
  clearContact();
  audioTurn=null;
  audioMode=value;
+ markSection('#audioTitle');
  positionAudioControls();
  audioVisuals.reset();
  controls();
  drawAudioPreview(performance.now(),.033);
- if(entering&&matchMedia('(max-width: 720px)').matches&&!document.body.classList.contains('expanded-sim')){
+ if(entering&&!document.body.classList.contains('expanded-sim')){
   $('audio-preview').scrollIntoView({block:'start'});
  }
 }
@@ -382,6 +393,7 @@ function closeAudioPreview(){
  audioTrack.pause();
  clearContact();
  audioMode=audioTurn=null;
+ markSection('#stage');
  positionAudioControls();
  audioError='';
  audioVisuals.reset();
@@ -415,7 +427,7 @@ async function playAudioPreview(){
  }catch{
   if(request===audioRequest){
    audioTrack.pause();
-   audioError=audioTrack.error?audioPlaybackError():`Press Play ${localTrackUrl?'track':'sample'} to start playback.`;
+   audioError=audioTrack.error?audioPlaybackError():'Press Play track to start playback.';
   }
  }finally{
   if(request===audioRequest){audioPending=false;syncAudioPreview();}
@@ -423,7 +435,7 @@ async function playAudioPreview(){
 }
 
 function audioPlaybackError(){
- return localTrackUrl?'This file couldn’t play in this browser. Try a different audio file.':'The sample couldn’t play. Reload the preview to try again.';
+ return 'This file couldn’t play in this browser. Try a different audio file.';
 }
 
 function changeAudioTrack(file){
@@ -435,25 +447,25 @@ function changeAudioTrack(file){
  }
  const previousUrl=localTrackUrl;
  scrubPointer=null;
- localTrackUrl=file?URL.createObjectURL(file):null;
+ localTrackUrl=URL.createObjectURL(file);
  audioTrack.pause();
- audioTrack.src=localTrackUrl??sampleSource;
+ audioTrack.src=localTrackUrl;
  loopA=loopB=null;
  setAudioLoopEnabled(false);
  if(previousUrl)URL.revokeObjectURL(previousUrl);
  const title=$('audioTrackName');
- title.textContent=file?file.name:sampleName;
- audioFeatures.reset(!file);
+ title.textContent=file.name;
+ audioFeatures.reset();
  audioVisuals.reset();
  audioError='';
  void playAudioPreview();
 }
 
 $('audioPlay').onclick=()=>{
+ if(!localTrackUrl){audioFile.click();return;}
  if(!audioTrack.paused&&!audioTrack.ended)audioTrack.pause();
  else void playAudioPreview();
 };
-$('audioUseSample').onclick=()=>{changeAudioTrack(null);$('audioPlay').focus();};
 audioDrop.onclick=()=>audioFile.click();
 audioFile.onchange=()=>{
  if(audioFile.files[0])changeAudioTrack(audioFile.files[0]);
@@ -523,13 +535,16 @@ let targetPoint=null,penPressure=.5;
 $('stability').oninput=()=>$('stabilityValue').value=$('stability').value+'%';
 function status(text){$('recStatus').textContent=text;}
 function controls(){
- syncFoldControl();
+ syncCanvasControls();
  syncColour();
  const recording=state==='recording',playing=state==='playback';
+ $('mixIt').disabled=state==='processing';
+ $('stageStop').hidden=!recording&&!playing;
+ $('stageStop').setAttribute('aria-label',playing?'Stop playback on canvas':'Stop capture on canvas');
  $('playhead').hidden=!playing;
  $('touchHint').hidden=!playing;
  if(!playing)$('touchHint').removeAttribute('title');
- $('jellyTempo').hidden=playing||mat!==18;
+ $('jellyTempo').hidden=!!audioMode||playing||mat!==18;
  $('play').disabled=recording||state==='processing';$('stop').disabled=!recording&&!playing;
  $('sendLoop').disabled=$('clearLoop').disabled=$('export').disabled=$('replay').disabled=!timeline.length||recording||state==='processing';
  $('replay').innerHTML=icon(playing?'stop':'play')+'<span>'+(playing?'Stop loop':'Replay')+'</span>';
@@ -553,7 +568,7 @@ function clearContact(){
 function live(){
  if(state!=='playback')return;
  clearContact();playbackTouch.reset();
- state='live';epoch++;status('Ready to record');controls();
+ state='live';epoch++;status('Ready to record');controls();drawLive();
 }
 function activity(newClip=false){
  live();const now=performance.now();forceClip=forceClip||newClip||(now-lastActivity>450&&now-lastRecorded>450);lastActivity=now;
@@ -561,12 +576,13 @@ function activity(newClip=false){
 // Shelf positions are separate from the stable physics and loop file IDs.
 const pageSize=6,materialPages=Math.ceil(shelfIds.length/pageSize);
 function chooseMaterial(i){
+ closeAudioPreview();live();
  if(state==='recording'&&mat!==i)recording.add('material',i);
  if(i!==mat){physics.release();bloom.brush?.release();}
- mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
+ mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();syncCanvasControls();
 }
 function materialShelf(){
- $('jellyTempo').hidden=state==='playback'||mat!==18;
+ $('jellyTempo').hidden=!!audioMode||state==='playback'||mat!==18;
  const host=$('materials');host.replaceChildren();$('materialNote').textContent=materialNotes[mat];
  const start=matPage*pageSize;
  shelfIds.slice(start,start+pageSize).forEach(i=>{
@@ -585,15 +601,20 @@ const bankButtons=liveBanks.map(({name},i)=>{
  $('modeBanks').append(button);
  return button;
 });
-function syncFoldControl(){
+function syncCanvasControls(){
  const playing=state==='playback';
- const hint=playing ? (activeMode===0 ? '' : liveModes[activeMode].name)
-                    : liveModes[mode].hint;
+ const effect=liveModes[playing?activeMode:mode];
+ const audio=audioModes[audioMode];
+ const hint=playing?effect.name:'';
+ $('currentTool').textContent=audio?.name??(playing?'Touchback':effect.name+' · '+materials[mat][0]);
+ $('actionCue').textContent=audio?.hint??(playing?playbackModes[effect.playback].hold:
+  mode===FREE_PLAY?(document.body.classList.contains('expanded-sim')?materialNotes[mat]:'Draw on the glass or choose Mix it up for a surprise stroke.'):mode===4&&state==='recording'?'Paint the outer ring as the petals shrink':effect.hint);
+ $('audio-preview').classList.toggle('listening',!!audio);
  $('gesture').hidden=!hint;
  $('gesture').textContent=hint??'';
- $('mirrorLabel').hidden=playing||mode!==7;
+ $('mirrorLabel').hidden=!!audio||playing||mode!==7;
  $('mirrorGrid').value=String(gesture.grid);
- $('foldLabel').hidden=playing?activeMode!==0:!liveModes[mode].folds;
+ $('foldLabel').hidden=!!audio||(playing?activeMode!==0:!effect.folds);
  $('folds').value=String(playing?(playbackFolds??frameModes.get(displayedFrame)?.fold??fold):fold);
 }
 function chooseMode(i){
@@ -622,13 +643,13 @@ $('freeMode').onclick=()=>chooseMode(FREE_PLAY);
 function modeShelf(){
  $('freeMode').setAttribute('aria-pressed',mode===FREE_PLAY);
  bankButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===modePage));
- syncFoldControl();
+ syncCanvasControls();
 
  $('modes').replaceChildren();
  liveBanks[modePage].ids.forEach(i=>{
   const {name}=liveModes[i];
   const b=document.createElement('button');b.className='mode';b.setAttribute('aria-pressed',mode===i);
-  const c=document.createElement('canvas');c.width=70;c.height=56;makeRenderer(c)(i,1.1,0,8,false);
+  const c=document.createElement('img');c.alt='';c.width=c.height=44;c.src='assets/effects/'+i+'.webp';
   b.title=liveModes[i].instructions;
   b.append(c,document.createTextNode(name));b.onclick=()=>chooseMode(i);$('modes').append(b);
  });$('modePage').textContent=modePage+1+' / '+liveBanks.length;
@@ -657,7 +678,7 @@ function drawClipRail(frames){
   segment.title='Clip '+(index+1)+' · '+(count/FPS).toFixed(1)+' s';
   rail.append(segment);
  });
- $('mixHint').textContent=counts.length+' '+(counts.length===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s';
+ $('mixHint').textContent=counts.length+' '+(counts.length===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s'+(loopHasBackdrop?' · Export skips earlier paint':'');
 }
 function populateBlends(){
  const host=$('blends');
@@ -799,7 +820,7 @@ screen.onpointerdown=e=>{
  e.preventDefault();screen.focus();screen.setPointerCapture(e.pointerId);activePointer=e.pointerId;
  if(audioMode){
   if(audioMode==='ripple'||audioMode==='vortex')audioVisuals.touch(p);
-  if(audioMode==='kaleidoscope')audioTurn=Math.atan2(p.y-120,p.x-120);
+  if(audioModes[audioMode].turn&&Math.hypot(p.x-120,p.y-120)>15)audioTurn=Math.atan2(p.y-120,p.x-120);
   return;
  }
  if(state==='playback'){
@@ -833,9 +854,10 @@ screen.onpointermove=e=>{
  if(e.pointerId!==activePointer)return;
  const p=position(e);
  if(audioMode){
-  if(audioTurn!==null&&inside(p)&&Math.hypot(p.x-120,p.y-120)>15){
+  if(!inside(p)||Math.hypot(p.x-120,p.y-120)<=15){audioTurn=null;return;}
+  if(audioModes[audioMode].turn){
    const next=Math.atan2(p.y-120,p.x-120);
-   const delta=next-audioTurn;
+   const delta=next-(audioTurn??next);
    audioVisuals.rotate(Math.atan2(Math.sin(delta),Math.cos(delta)));audioTurn=next;
   }
   return;
@@ -881,7 +903,9 @@ screen.ondrop=e=>{e.preventDefault();if(audioMode)return;let raw=e.dataTransfer.
 screen.onkeydown=e=>{
  let vectors={ArrowLeft:[-9,0],ArrowRight:[9,0],ArrowUp:[0,-9],ArrowDown:[0,9]};
  if(vectors[e.key]){
-  e.preventDefault();const [dx,dy]=vectors[e.key],p={x:keyboard.x+dx,y:keyboard.y+dy};
+  e.preventDefault();const [dx,dy]=vectors[e.key];
+  if(audioModes[audioMode]?.turn){audioVisuals.rotate(Math.sign(dx+dy)*Math.PI/18);return;}
+  const p={x:keyboard.x+dx,y:keyboard.y+dy};
   if(inside(p)){keyboard=p;if(!audioMode&&state!=='playback')place(p);}
  }
  if([' ','Enter'].includes(e.key)){
@@ -943,6 +967,7 @@ function drawLive(){
   const inset=reduced?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
  }
 }
+let startedWithPaint=false,loopHasBackdrop=false;
 function startPlayback(){
  if(!timeline.length)return;
  closeAudioPreview();
@@ -956,26 +981,41 @@ function startPlayback(){
 $('play').onclick=()=>{
  closeAudioPreview();
  clearContact();playbackTouch.reset();
+ startedWithPaint=hasPaint;
  epoch++;state='recording';recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
  if(hasPaint&&isEye(mode))eye.snapshot();
- $('mixHint').textContent='Recording take';clearRail();
+ $('mixHint').textContent=startedWithPaint?'Export skips earlier paint':'Recording take';clearRail();
  updateTime(0);status('Armed · touch the display');controls();drawLive();
+ if(!document.body.classList.contains('expanded-sim'))screen.scrollIntoView({block:'nearest'});
 };
 async function stop(){
  if(state==='playback'){live();return;}
  if(state!=='recording')return;
- if(lastActivity>lastRecorded){drawLive();record(performance.now());}
+ if((hasPaint||frameTotal)&&lastActivity>lastRecorded){drawLive();record(performance.now());}
  if(mode===4)bloom.stop();
  state='processing';controls();
  try{
-  if(!frameTotal){state='live';if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
-  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready,glowPhase);recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
+  if(!frameTotal){state='live';updateTime(timeline.length/FPS);if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
+  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready,glowPhase);recordedLoop=recording;loopHasBackdrop=startedWithPaint;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
  }catch{state='live';status('Capture failed. Try another take.');controls();}
 }
 $('stop').onclick=stop;
+$('stageStop').onclick=stop;
+$('snapshot').onclick=()=>{
+ const still=document.createElement('canvas');
+ still.width=still.height=240;
+ const paint=still.getContext('2d');
+ paint.beginPath();paint.arc(120,120,120,0,2*Math.PI);paint.clip();
+ paint.drawImage(screen,0,0);
+ const title=audioModes[audioMode]?.name??liveModes[state==='playback'?activeMode:mode].name;
+ const link=document.createElement('a');
+ link.download='Wook - '+title+'.png';
+ link.href=still.toDataURL('image/png');
+ link.click();
+};
 $('replay').onclick=()=>state==='playback'?live():startPlayback();
 $('clearLoop').onclick=()=>{
  recording=recordedLoop=null;
@@ -1062,14 +1102,18 @@ function tick(now){
   for(const index of previewFrames.keys()){
    if(index!==i&&index!==next&&index!==ahead)previewFrames.delete(index);
   }
+  let frameWeight=0;
   if(first.ready){
    previewCtx.drawImage(first.canvas,0,0);
+   // Ease between samples so fine moving marks spend less time doubled.
+   const fraction=position%1;
+   frameWeight=second.ready?fraction*fraction*(3-2*fraction):0;
    if(second.ready&&i!==next){
-    previewCtx.globalAlpha=position%1;
+    previewCtx.globalAlpha=frameWeight;
     previewCtx.drawImage(second.canvas,0,0);
     previewCtx.globalAlpha=1;
    }
-   const nearest=timeline[second.ready&&position%1>=.5?next:i];
+   const nearest=timeline[frameWeight>=.5?next:i];
    followFrame(nearest.t>.5?nearest.b:nearest.a,now);
   }
   const mix=Math.min(1,Math.max(0,(now-handoffStart)/180));
@@ -1081,7 +1125,7 @@ function tick(now){
    touchLayerCtx.drawImage(screen,0,0);
   }
   const recorded=frameModes.get(displayedFrame);
-  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
+  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),frameWeight) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
    activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
@@ -1118,17 +1162,69 @@ function tick(now){
  if(!reduced||now-lastActivity<350)flowTime+=dt;
  drawLive();
  if(state==='recording'){
-  if((mode===4&&hasPaint)||physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');
+  const animated=hasPaint&&(mode===4||isEye(mode)||physics.bubbles.length||physics.bursts.length);
+  const settling=now<=settleUntil||now-lastActivity<=320||now-transitionStart<=TRANSITION_MS;
+  if(animated||((hasPaint||frameTotal)&&settling)){
+   if(now>=nextSample-1)record(now);
+  }else if(frameTotal)status('Idle · trimming time');
  }
 }
 $('view').onclick=()=>{const front=$('device').classList.toggle('front');$('shell').src='assets/'+(front?'front':'face')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
-function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
+$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}clearContact();activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+// Use the same brush path and recording commands as a hand-drawn stroke.
+const mixes=[[4,20],[0,19],[13,20],[14,6],[3,4],[6,6],[7,19],[9,13],[5,4],[15,20],[16,6]];
+let lastMix=-1;
+$('mixIt').onclick=()=>{
+ if(state==='processing')return;
+ clearContact();
+ let index=Math.floor(Math.random()*(mixes.length-(lastMix<0?0:1)));
+ if(lastMix>=0&&index>=lastMix)index++;
+ lastMix=index;
+ const [effect,material]=mixes[index];
+ modePage=liveBanks.findIndex(bank=>bank.ids.includes(effect));
+ chooseMode(effect);
+ chooseMaterial(material);
+ const angle=Math.random()*Math.PI*2;
+ let previous=null;
+ for(let i=0;i<=20;i++){
+  const a=angle+i*.28, r=20+3*i;
+  const p={x:120+r*Math.cos(a),y:120+r*Math.sin(a)};
+  place(p,.64,previous);
+  previous=p;
+ }
+ clearContact();
+ drawLive();
+ if(smallDesk.matches)$('audio-preview').scrollIntoView({block:'start'});
+};
+$('scenery').onclick=()=>{
+ const quiet=$('stage').classList.toggle('quiet');
+ $('scenery').setAttribute('aria-pressed',String(!quiet));
+};
+function expand(){
+ const simulator=$('audio-preview');
+ const expanded=simulator.classList.toggle('expanded');
+ document.body.classList.toggle('expanded-sim',expanded);
+ for(const section of document.querySelectorAll('.desk-header,#materialShelf,#effectShelf,#mixer,#audioDock'))section.inert=expanded;
+ positionAudioControls();
+ $('expand').setAttribute('aria-label',expanded?'Collapse simulator':'Expand simulator');
+ $('expand').innerHTML=icon(expanded?'close':'expand');
+ syncCanvasControls();
+ $('expand').focus({preventScroll:true});
+}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sim.expanded'))expand();});
 function modal(title,html){$('dialogBody').innerHTML='<h2>'+title+'</h2>'+html;$('dialog').showModal();}
 $('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close();};
-$('guide').onclick=()=>modal('Quick guide','<ol><li>The display starts black. Drag a material onto it, or select one and draw to shape the material. In Natural colours, Glitter shifts from teal and cobalt to vivid green, cyan, scarlet and orange as the foil turns. Rainbow and Custom colours keep cycling after you lift the brush. Edit the swatches for your next strokes. Earlier strokes keep their palette. Material size controls the width of your next strokes and drops. Brush stabilization is always on. Adjust it from 35% to 100%. In Free play, soap bubbles rise and push against one another. Use Glow BPM or Tap tempo to set the Moon jellies pulse. Tap a soap bubble to pop it. Drag to lead a school of Koi. Natural gives each koi a different coat. Rainbow and Custom cycle the colours of its body and markings. Plant Anemones and sweep by to bend their tentacles. Sweep the rim in Kaleidoscope to twist its folds.</li><li>Browse the shelves with the chevrons. Switch modes to refold, refract, or stretch every material already on the display. In Particle iris, tap to scatter the grains and hold to gather them. Hold Glass eye to focus its lens or Feline gaze to widen its slit. Tap a living eye to make it wince. Drag to guide its gaze. Release to let it look around and blink on its own. Capture keeps that performance, including its timing. In Mirror tiles, choose Mirrors below the display to change the grid before or during capture. Folds sets the repeat count in Kaleidoscope and Crystal Cave. During Kaleidoscope playback, changing Folds refolds the preview as it plays.</li><li>Choose Play &amp; capture, then create. Stop turns your active moments into a repeating loop. Capture keeps the settling motion and up to one full palette cycle after a stroke, then trims idle time.</li><li>Choose a blend to replay it. Colour adjusts the canvas while you create or the finished loop during playback. Tap, hold or drag during playback. Touchback follows the recorded mode automatically. Stop playback to edit again. Clear loop removes the take and keeps your live canvas. Export loop downloads a compact .bin recording of your gestures and mode changes. Artwork already on the canvas before capture is omitted.</li></ol><p>Keyboard: focus the display, use arrow keys to paint, and Enter to stamp.</p><p><a href="touchback.html" target="_blank" rel="noopener">Touchback guide</a></p>');
+$('guide').onclick=()=>modal('Quick guide',`
+ <h3>Paint the glass</h3>
+ <p>Pick a material and drag on the black display. For a starting pattern, choose <strong>Mix it up</strong>. Each press draws a spiral with a new pairing and keeps the paint underneath.</p>
+ <h3>Change the light</h3>
+ <p>Effects reshape every stroke on the glass. Palettes and brush size apply to new strokes. Try Anemones in Prism bloom, or hold Glass eye to focus the lens.</p>
+ <h3>Keep a frame or a loop</h3>
+ <p><strong>Save image</strong> downloads the round display as a PNG. For a loop, start on a blank canvas and press <strong>Play &amp; capture</strong>. Stop starts replay. Hold or drag to interact. Export saves the recorded commands and skips earlier paint.</p>
+ <h3>Play with sound</h3>
+ <p>Choose a visualizer and a local track. Tap Bass Ripple or Feedback Vortex, or turn the other views around the rim. Set A and B to repeat a passage. Return to studio pauses audio and restores your paint.</p>
+ <p><a href="touchback.html" target="_blank" rel="noopener">Explore every gesture and keyboard control</a></p>`);
 $('deviceInfo').onclick=()=>modal('Device info','<img src="assets/back.webp" alt="Rear of the assembled shell with both button plungers"><div class="statrow"><span>Board</span><b>Waveshare ESP32-S3 rev3</b></div><div class="statrow"><span>Display</span><b>1.28″ · 240 × 240 px</b></div><div class="statrow"><span>Active diameter</span><b>32.4 mm</b></div><div class="statrow"><span>Outer shell</span><b>round48 v8 · 48 mm</b></div><p>Front, back, and twin plungers are rendered from the supplied STLs. Their seated positions are inferred from the geometry and reference videos.</p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28" target="_blank" rel="noopener">Waveshare display specifications</a></p>');
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
@@ -1142,7 +1238,20 @@ $('export').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),30000);
  status('Downloaded · '+(bytes.length/1024).toFixed(2)+' KiB');
 };
-document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a').forEach(v=>v.classList.toggle('nav-active',a===v));});
+const navLinks=document.querySelectorAll('.desk-header nav a');
+function markSection(hash){
+ navLinks.forEach(link=>{
+  link.classList.toggle('nav-active',link.hash===hash);
+  if(link.hash===hash)link.setAttribute('aria-current','location');
+  else link.removeAttribute('aria-current');
+ });
+}
+navLinks.forEach(a=>a.onclick=()=>{
+ if(a.hash==='#audioTitle'){
+  if($('audioControls').hidden)$('audioToggle').click();
+ }
+ markSection(a.hash);
+});
 materialShelf();modeShelf();populateBlends();controls();
 if(location.hash==='#audio-preview')openAudioPreview('kaleidoscope');
 else drawLive();

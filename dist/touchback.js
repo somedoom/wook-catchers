@@ -19,6 +19,10 @@ for (const id of visibleModes) {
  const {tap, drag, hold} = playbackModes[key];
  const card = element('article');
  const title = element('h3', name);
+ const image = document.createElement('img');
+ image.alt = '';
+ image.src = id === FREE_PLAY ? 'assets/paint-desk/palette.png' : 'assets/effects/'+id+'.webp';
+ title.prepend(image);
  card.append(title);
  if (drag && hold) {
   const gestures = element('dl');
@@ -53,3 +57,13 @@ definition(tuning, 'Folds', `Set symmetry to ${foldCounts.join(', ')} repeats. A
 
 const materialGestures = document.getElementById('materialGestures');
 shelfIds.forEach(id => definition(materialGestures, materials[id][0], materialNotes[id]));
+
+document.getElementById('findMode').addEventListener('input', event => {
+ const term = event.target.value.toLowerCase().trim();
+ let count = 0;
+ for (const card of playback.children) {
+  card.hidden = !card.querySelector('h3').textContent.toLowerCase().includes(term);
+  if (!card.hidden) count++;
+ }
+ document.getElementById('noMode').hidden = count > 0;
+});

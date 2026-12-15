@@ -6,6 +6,12 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Studio redesign based on v33. Audio uses local files only. The visualizer picker uses static graphics and the release test selects a silent WAV. The illustrated stage can switch to a plain background. Mix it up uses normal brush commands and preserves existing paint. Save image captures the round display as a PNG. Expanded view includes a stop control, and the Touchback guide has mode search.
+
+Local refinement after v30. Effect icons come from the painted 240 × 240 display. The canvas shows the current gesture and follows automatic touchback across cuts. An empty mode change no longer creates a take. Earlier paint is flagged as preview only. Replay eases the blend between adjacent samples while keeping the same command format and rate.
+
+All six audio previews respond to touch. A seek or track change clears the prior ring history. Physical pendant testing remains separate.
+
 Added Send loop for standalone Chumbii firmware. Check transfer, playback timing, power-cycle retention, switch and interruption recovery on physical hardware. Browser tests use simulated serial streams.
 
 Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections, a second blue-green flash as pieces turn and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.

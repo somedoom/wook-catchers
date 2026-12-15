@@ -3,13 +3,13 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="theme-color" content="#19171e">
+ <meta name="theme-color" content="#100e1d">
  <title>Touchback guide · Wook Studio</title>
  <link rel="stylesheet" href="studio.css">
  <link rel="stylesheet" href="touchback.css">
 </head>
 <body>
- <header><div class="head-inner"><a class="brand" href="./"><span class="brandmark" aria-hidden="true">✳</span> Wook Studio</a></div></header>
+ <header><div class="head-inner"><a class="brand" href="./"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><a href="./" class="return">Back to canvas</a></div></header>
  <main class="touchback">
   <h1>Touchback guide</h1>
   <p>When the simulator is live or capturing, your touch paints and drives the selected interaction mode. During playback, touchback follows the recorded mode automatically.</p>
@@ -27,17 +27,20 @@
     <li>In <strong>Loop mixer</strong>, click <strong>Play &amp; capture</strong> and create a take on the round display. Click <strong>Stop</strong> to start playback. Use <strong>Replay</strong> to bring back a captured take.</li>
     <li>Tap, hold or drag on the playing loop. Keep your finger down across a mode change to carry the gesture into the next clip. Swipes follow the rim when you drag past the edge. Lift to let the material settle.</li>
    </ol>
+   <label class="lookup">Find a mode <input id="findMode" type="search" placeholder="Try Glass eye" aria-controls="playbackModes"></label>
+   <p id="noMode" hidden role="status">No matching mode. Try another name or clear the search.</p>
    <div id="playbackModes" class="touch-cards"></div>
    <p><strong>Stop loop</strong> returns you to painting and keeps the take for replay. <strong>Clear loop</strong> discards the take and leaves your live paint, mode, and effects ready for more touches. <strong>Export</strong> saves the take as a <code>.bin</code> file. Playback gestures affect the browser preview and stay out of the export.</p>
   </section>
 
   <section id="live" aria-labelledby="live-title">
    <h2 id="live-title">Live simulator</h2>
+   <p><strong>Mix it up</strong> adds a spiral using a new material and effect. It works while capturing, too. <strong>Save image</strong> saves the current 240 × 240 display as a PNG with transparent corners. The landscape toggle hides the illustration without changing the artwork.</p>
    <p>Choose a tool from Materials on the left and a mode from Effects on the right. The Palette below the canvas sets the colours for your next strokes. Tap, drag, or hold on the round display to reveal the scene. You can also drag a material from the shelf onto the display. Tap to release a koi or drag to create a school. Natural draws from 16 koi varieties. Rainbow and Custom cycle the body, fins and markings through your colours while each fish keeps its own pattern. Plant Anemones in their path and watch the nearest tentacles bend.</p>
    <p><strong>Anemones</strong> cycle through eight forms. Tap the centre of one to make it fold in, then lift to watch it reopen. Rainbow and Custom change the colours of the disc, tentacles and tips while preserving their shapes.</p>
    <p><strong>Plasma</strong> sends out branching filaments. Hold to recharge a spark or sweep to connect several. Nearby glitter attracts arcs. <strong>Moss gel</strong> grows leaves from a soft base. Press the base and release to watch it spring up. Bring Plasma close to light the tips.</p>
    <p><strong>Lava</strong> flows downhill in Free play. Swipe through a darkening crust to heat it again. Choose Lava lamp to turn your strokes into rising and sinking wax. Switching interaction modes applies the new look to material already on the screen.</p>
-   <p>Use <strong>Hide controls</strong> to collapse Audio visualizers while the display and track keep playing. <strong>Show controls</strong> brings the audio controls back.</p>
+   <p>Tap Bass Ripple or Feedback Vortex for an extra wave or spark. Turn the other visualizers by dragging around the rim or using the arrow keys. Set A and B to repeat a section. Use <strong>Hide controls</strong> to collapse Audio visualizers while the display and track keep playing. <strong>Show controls</strong> brings the audio controls back.</p>
    <p>The living eyes wince on a quick tap and follow your touch as you drag. After release, they look around and blink on their own. Capture keeps that performance.</p>
    <div id="liveModes"></div>
   </section>

@@ -378,3 +378,30 @@ body[data-view=audio] #studio .audio-preview-heading h2 {line-height:1.35}
  body[data-view=audio] #studio #soundWelcome p {font-size:14px}
  body[data-view=audio] #studio .audio-controls {gap:12px}
 }
+
+.launchers{display:flex;gap:6px}
+.launchers a,.paint-desk #visitChumbii{display:flex;align-items:center;justify-content:center;gap:5px;padding:3px 10px 3px 5px;min-height:40px;color:#25263d;font:14px/1.1 var(--pixel);text-decoration:none;border:2px solid #241d33;box-shadow:inset 2px 2px #ffffffc7,inset -2px -2px #2a1d534a;white-space:nowrap}
+.launchers img{width:32px;height:32px;image-rendering:pixelated}
+.launchers .orbit{background:#fce49e}
+.launchers .ouro{background:#edcdfb}
+.launchers a:hover,.paint-desk #visitChumbii:hover{filter:brightness(1.08)}
+.launchers a:active,.paint-desk #visitChumbii:active{box-shadow:var(--sink)}
+@media(max-width:1020px){
+ .title-bar .brand{font-size:20px}
+ .launchers a,.paint-desk #visitChumbii{font-size:12px;gap:3px;padding-inline:4px 7px}
+ .launchers img{width:28px;height:28px}
+}
+@media(max-width:820px){
+ .title-bar{flex-wrap:wrap;gap:5px;padding:4px}
+ .title-bar .brand{font-size:18px}
+ .launchers{width:100%;display:grid;grid-template-columns:1fr 1.35fr 1.12fr;gap:4px}
+ .launchers a,.paint-desk #visitChumbii{padding:3px 1px;min-height:36px}
+}
+@media(max-width:470px){
+ .launchers a,.paint-desk #visitChumbii{font-size:10px;letter-spacing:-.45px;gap:2px}
+ .launchers img{width:22px;height:22px}
+ .paint-desk .launchers .tool-pixel.jelly{--icon-size:24px}
+}
+@media(max-width:374px){
+ .launchers a,.paint-desk #visitChumbii{flex-direction:column;gap:1px}
+}

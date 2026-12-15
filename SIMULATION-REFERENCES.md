@@ -103,3 +103,15 @@ The [purple-striped jelly close-up](https://commons.wikimedia.org/wiki/File:Purp
 ### Pixel colour pickers, December 15
 
 At 0.90–7.35 s in the [Pacific sea nettle clip](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm), the fine dark trailing lines bow across a pale fold as the gold rim closes, then stretch away on refill. This is why the controls keep Curls and Tentacles separate and leave the porthole visible. In Chrome the pale threads remained distinguishable from the pink curls during the turn with Aurora and a custom curl hue. The stepped colour strip and pixel pointer are interface choices. Swimming and tissue shading use the prior colour editor build.
+
+### Five-colour firmware and window frame
+
+At 4.5–11.85 s in [Grendelkhan’s black sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), the edge curls around the pale folded tissue while thin threads continue upward. The firmware shades each tissue independently. In the six native RGB565 frames after importing a Studio preset, cyan filaments remained distinct from magenta folds, the pink rim and blue underside through the turn.
+
+At 20–27.5 s in [Gh5046’s Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens-Sea_nettle_(jellyfish).ogv), the central bell spreads and contracts against plain blue while the pale folds above it trail. The Studio window keeps the colour controls outside the brass rim. In the phone and desktop views the porthole stays clear as the bell tilts and the arms follow. The swimmer and simulation remain unchanged.
+
+### Pendant drawing at 240 × 240
+
+In [Eric Polk’s Pacific sea nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_swimming.webm) at 8–13.5 s, the lower bell turns, thin dark threads bend after the rim, and the lit canals recede over the dome. In the first firmware comparison the new curved lip and translucent tissue exposed the far rim and trailing filaments. The arm folds still repeated too evenly.
+
+At 1–5 s in the [purple-striped jelly](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), the right fold widens as it trails the turning bell, then a narrow strip of the edge remains visible. The neighbouring fine strand straightens much later. Staggering the four fold twists in the pendant drawing separated the highlights through the turn. Compared ten seconds each of the default palette and the same five-colour Studio test record at 30 simulated frames per second. The native renderer uses an open half ellipsoid and RGB565 blending. The browser uses its existing bell model and movement. Physical screen brightness and timing remain unmeasured.

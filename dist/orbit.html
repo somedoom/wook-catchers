@@ -1,0 +1,1790 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Explorer · Wook Studio</title>
+<link rel="icon" href="assets/paint-desk/orbit.svg"><link rel="stylesheet" href="preset-window.css"></head>
+<body class="orbit">
+<main>
+<header><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer<i></i><a href="./" id="studio">Back to Studio</a></header>
+<section><canvas width=720 height=720 aria-label="Orbit Explorer. Tap or click a spiral galaxy three times to travel."></canvas></section>
+<footer><div class="reading"><div id="status"></div><h1></h1><div id="physics"></div></div><div class="tools"><details><summary>Touch guide</summary><p>Drag a planet or sun to see its path. Flick to change course. Triple-tap a spiral to travel or a star to implode it. Draw a circle to make a black hole. Circle a spiral to send bodies through it.</p></details><a class="switch" href="ouroboros.html"><img alt="" src="assets/paint-desk/ouroboros.svg">Ouroboros</a></div></footer>
+</main>
+<script>
+document.getElementById('studio').onclick=()=>{if(history.length===1)window.close()};
+</script>
+<script>
+const $=s=>document.querySelector(s),cv=$('canvas'),c=cv.getContext('2d'),{sin:S,cos:C,hypot:H,atan2:A,PI,round:R,min,max,abs}=Math,T=PI*2,cl=(v,l,h)=>max(l,min(v,h)),mix=(x,y,k)=>x+(y-x)*k,hue=(h,l=62)=>'hsl('+h+' 100% '+l+'%)'
+let seed=115,rand=()=>((seed=seed*16807%2147483647)/2147483647)
+const list=(n,f)=>Array.from({length:n},(_,i)=>f(i)),stars=list(360,()=>[rand()*240,rand()*240,rand()*T,rand()*360])
+let t=0,mode,hand,planets,waves,dust,well,bang,hero,bird,chaos,trust,scene,age,next,pets,plant
+function dot(x,y,r,f){c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,T);c.fill()}
+function line(x,y,u,v,w,f){c.strokeStyle=f;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+function glow(x,y,r,f){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,f);g.addColorStop(1,'transparent');dot(x,y,r,g)}
+function bg(...cols){let g=c.createLinearGradient(0,0,0,240);cols.forEach((f,i)=>g.addColorStop(i/(cols.length-1),f));c.fillStyle=g;c.fillRect(0,0,240,240)}
+function burst(x,y,n=30){for(let i=0;i<n;i++){let z=rand()*T,s=30+rand()*140;dust.push({x,y,vx:s*C(z),vy:s*S(z),h:rand()*360,life:rand()*.8+.25})}waves.push({x,y,r:1,h:rand()*360})}
+function fx(d){for(let p of dust){p.x+=p.vx*d;p.y+=p.vy*d;p.life-=d;dot(p.x,p.y,max(0,p.life),hue(p.h))}dust=dust.filter(p=>p.life>0)
+for(let p of waves){p.r+=d*100;c.globalAlpha=max(0,1-p.r/66);c.beginPath();c.arc(p.x,p.y,p.r,0,T);c.strokeStyle=hue(p.h);c.lineWidth=1.2;c.stroke()}waves=waves.filter(p=>p.r<66);c.globalAlpha=1}
+const sun={x:120,y:120,scale:1}
+function moveSun(x,y){
+ let k=min(1,102/max(1,H(x-120,y-120)))
+ sun.x=120+(x-120)*k;sun.y=120+(y-120)*k
+}
+function sx(x){return x}
+function sy(y){return y}
+function world(e){return point(e)}
+function localSpace(ctx,k=1){ctx.setTransform(k,0,0,k,0,0)}
+let lastPlay=-100
+let cycle=0,energy=0,acc=0,source={x:120,y:120},spin=0,flare=0
+const smooth=(v)=>{v=cl(v,0,1);return v*v*(3-2*v)}
+const orbitColors=[190,34,159,356,19,47,177,263]
+// Two overlapping refractions, driven by actual interactions. Their state
+// never enters the integrator, the trajectory prediction or the random seed.
+let skyPulses=[]
+const pulseData=new Float32Array(8)
+function ripple(x,y,power){
+ skyPulses.push({x,y,born:t,power})
+ if(skyPulses.length>2)skyPulses.shift()
+}
+function twist(x,y,dx,dy){
+ let u=x-120,v=y-120
+ let turn=A(u*dy-v*dx,u*(u-dx)+v*(v-dy)+144)
+ spin=cl(spin+.27*turn,-1,1)
+ return turn
+}
+function universe(){
+ skyPulses=[]
+ lastPlay=t-100;energy=acc=spin=flare=0;source={x:120,y:120}
+ planets=list(8,i=>({i,slot:i,focus:0,hit:-50,heat:0,trail:[]}))
+}
+function remember(p,direct=false){
+ let focus=companions.length?center(bodies,true):sun
+ let x=p.x-focus.x,y=p.y-focus.y,r=H(x,y),speed=H(p.vx,p.vy)
+ let tangent=(x*(p.vy-focus.vy)-y*(p.vx-focus.vx))/max(1,r)
+ if(r>3&&abs(tangent)>(direct?max(3,.045*speed):16)){
+  if(direct||!p.chosen)p.dir=Math.sign(tangent)
+  if(direct){p.chosen=true;p.kick=t}
+ }
+}
+function selectPlanet(x,y){
+let best=Infinity,target=null
+for(let p of planets){let l=H(p.x-x,p.y-y),s=l-.45*p.r
+if(p.i===5||p.i===6||p.skin===2&&p.i===4){
+ let a=(p.i===6?1.16:-.41)+.16*S(.92*p.spin+p.i),dx=x-p.x,dy=y-p.y
+ let ring=H(dx*C(a)+dy*S(a),(-dx*S(a)+dy*C(a))/(.37+.096*S(1.23*p.spin+p.i)))
+ if(ring<2.35*p.r)l=min(l,p.r+3)
+}
+if(H(sx(p.x)-120,sy(p.y)-120)<120+p.r&&l<=max(16,p.r+6)&&s<best){best=s;target=p}}
+return target}
+function spaceDown(e,emptySky=false){
+if(hand||bang>.52)return
+// Lock the pick to the instant of contact. A planet crossing under an
+// already-started sky gesture cannot take over that pointer.
+let {x,y}=world(e),p=emptySky?null:selectPlanet(x,y)
+let star=!emptySky&&companions.find(b=>H(x-b.x,y-b.y)<b.r+4)
+if(star&&(!p||H(x-star.x,y-star.y)/star.r<H(x-p.x,y-p.y)/p.r))return grabStar(e,star)
+if(!emptySky&&!sun.gone&&H(x-sun.x,y-sun.y)<starSize+3&&(!p||H(p.x-x,p.y-y)>p.r))return grabStar(e,null)
+hand={id:e.pointerId,obj:p,x,y,startX:x,startY:y,ox:p?p.x-x:0,oy:p?p.y-y:0,t,path:0,last:e.timeStamp,vx:0,vy:0,samples:[{x,y,time:e.timeStamp}],angle:0}
+cv.setPointerCapture(e.pointerId)
+if(p){p.lift=null;selectBody(p);hand.samples=[{...rawPoint(e),time:e.timeStamp}];hand.initial={vx:p.vx,vy:p.vy};p.heat=1;p.hit=t;p.vx=p.vy=0}
+}
+function spaceMove(e){
+if(e.pointerId!==hand?.id)return
+if(hand.sun||hand.star)return steerStar(e)
+let h=hand,{x,y}=world(e),p=h.obj,dx=x-h.x,dy=y-h.y,now=e.timeStamp
+h.path+=H(dx,dy)
+if(!p)trace(h,x,y)
+if(well){well.x=x;well.y=y}
+else if(!p&&!h.cast&&h.path>3){
+h.angle+=twist(x,y,dx,dy);energy=min(1,energy+H(dx,dy)*.006)
+for(let b of planets){let q=H(x-b.x,y-b.y),weight=Math.exp(-q*q/1450)*impulse(b)
+if(weight>.03){b.vx+=weight*dx*.44;b.vy+=weight*dy*.44;if(weight>.34)remember(b,true);b.hit=t;b.heat=max(b.heat,weight)}}
+}
+if(p){
+twist(x,y,dx,dy)
+// Keep the visible body on the dial but measure the full stroke beyond the rim.
+for(let ev of e.getCoalescedEvents?.()||[])sampleThrow(h,ev)
+sampleThrow(h,e)
+let k=1-smooth(h.path/25),px=x+h.ox*k-120,py=y+h.oy*k-120,keep=1
+p.x=120+px*keep;p.y=120+py*keep;p.vx=p.vy=0;p.heat=1;p.hit=t}
+h.x=x;h.y=y;h.last=now;h.moved=t
+}
+function sampleThrow(h,e){
+ let q=h.samples,prev=q.at(-1),now=e.timeStamp,{x,y}=rawPoint(e)
+ if(now<prev.time||H(x-prev.x,y-prev.y)<.12)return
+ if(now===prev.time&&q.length>1)q.pop()
+ q.push({x,y,time:now})
+ while(q.length>2&&now-q[1].time>90)q.shift()
+ // Weight the recent stroke most strongly, excluding motion before a turn.
+ let aim=q.length-2
+ while(aim>0&&now-q[aim].time<30&&H(x-q[aim].x,y-q[aim].y)<10)aim--
+ let ax=x-q[aim].x,ay=y-q[aim].y,len=H(ax,ay)
+ let vx=0,vy=0,sum=0
+ for(let i=q.length-1;i>0;i--){
+  let a=q[i-1],b=q[i],dx=b.x-a.x,dy=b.y-a.y
+  let dt=max(1,b.time-a.time),distance=H(dx,dy)
+  if(!distance)continue
+  if(i<=aim&&len>3&&dx*ax+dy*ay<.25*len*distance)break
+  // Some touch devices report only one move between a hold and release.
+  let span=dt>130&&distance>12?100:dt
+  let w=min(span,40)*Math.exp((b.time-now)/34)
+  vx+=w*dx/span;vy+=w*dy/span;sum+=w
+ }
+ if(!sum)return
+ let speed=1000*H(vx,vy)/sum
+ let gain=610*Math.tanh(speed/410)/max(.01,H(vx,vy))
+ h.vx=vx*gain;h.vy=vy*gain;h.lastMotion=now
+}
+// Mass in Earth units, density in g/cm³. Screen distances and time are compressed.
+// Home data: NASA Planetary Fact Sheet, https://nssdc.gsfc.nasa.gov/planetary/factsheet/
+const G=.48,solarMass=332946,step=1/240
+const earthMass=[.0553,.815,1,.107,317.8,95.2,14.5,17.1]
+const density=[5.429,5.243,5.514,3.934,1.326,.687,1.270,1.638]
+let bodies=[],hole=null,selected=null,selectedUntil=0,stability=null
+// Compress the tactile response across a 5700-fold range of planetary masses.
+const impulse=b=>Math.pow(b.mass,-.235)
+function held(h){return h?.sun?sun:h?.star||h?.obj}
+function launchVector(h,paused,age=0){
+ let b=held(h),vx=h.initial?.vx??b.vx,vy=h.initial?.vy??b.vy
+ if(paused||h.path<=3)return [vx,vy]
+ let speed=H(h.vx,h.vy)
+ if(b.star){
+  let scale=min(1.5*impulse(b),85/max(.01,speed))
+  return [vx+h.vx*scale,vy+h.vy*scale]
+ }
+ // A deliberate flick takes over from the old orbital velocity. Slow
+ // nudges still add momentum. Let go after a hold to keep the old drift.
+ let live=1-smooth((age-115)/145)
+ let intent=smooth((speed-42)/155)*smooth((h.path-3)/11)
+ let carry=1-intent*live
+ // Ease the mass penalty on deliberate throws above one Earth mass.
+ // Fine nudges retain their original feel. Gravity uses the full mass.
+ let response=impulse(b)
+ if(b.mass>1)response=mix(response,1,.45*intent)
+ let force=speed*response*.68
+ let scale=live*350*Math.tanh(force/350)/max(.01,speed)
+ return [vx*carry+h.vx*scale,vy*carry+h.vy*scale]
+}
+function selectBody(b){selected=b;selectedUntil=t+3.8}
+function snapshot(){let copy=bodies.map(b=>({r:b.r,dir:b.dir,x:b.x,y:b.y,vx:b.vx,vy:b.vy,mass:b.mass,core:b.core,star:b.star,soft2:b.soft2,dance:b.dance,lane:b.lane}))
+ bodies.forEach((b,i)=>{if(b.lift)copy[i].lift={...b.lift,sun:copy[bodies.indexOf(b.lift.sun)]}})
+ return copy
+}
+function center(group,stellar=false){
+ let x=0,y=0,vx=0,vy=0,m=0
+ for(let b of group){if(stellar&&!b.star)break
+  x+=b.x*b.mass;y+=b.y*b.mass;vx+=b.vx*b.mass;vy+=b.vy*b.mass;m+=b.mass}
+ return m?{x:x/m,y:y/m,vx:vx/m,vy:vy/m,mass:m}:{x:120,y:120,vx:0,vy:0,mass:0}
+}
+function strength(age){return smooth(age/.55)*(1-smooth((age-3.4)/1.8))}
+// Pairwise softened inverse square force. Each pair exchanges equal momentum.
+function kick(group,dt,pin,black,clock){
+ for(let b of group){b.ax=0;b.ay=0}
+ for(let i=0;i<group.length;i++){
+  let a=group[i]
+  for(let j=i+1;j<group.length;j++){
+   let b=group[j],x=b.x-a.x,y=b.y-a.y,q=x*x+y*y+1
+   if(a.star&&b.star)q=max(q,a.soft2||0,b.soft2||0)
+   let w=G/(q*Math.sqrt(q)),u=w*b.mass,v=w*a.mass
+   a.ax+=x*u;a.ay+=y*u;b.ax-=x*v;b.ay-=y*v
+  }
+ }
+ for(let b of group){
+  if(b===pin)continue
+  if(black){
+   let x=black.x-b.x,y=black.y-b.y,q=x*x+y*y+144
+   let w=G*black.mass*strength(clock-black.start)/(q*Math.sqrt(q))
+   b.ax+=w*x;b.ay+=w*y
+  }
+  b.vx+=b.ax*dt;b.vy+=b.ay*dt
+ }
+}
+// The illustrated corona and planet rims can overlap on a flyby.
+// Only the dense centers collide. Preserve all other contact sizes.
+function contactSize(b,other){
+ if(!!b.star===!!other.star)return b.core
+ return b.core*(b.star ? .68 : .45)
+}
+function resolve(a,b,pin,live){
+ let dx=b.x-a.x,dy=b.y-a.y,r=contactSize(a,b)+contactSize(b,a),d2=dx*dx+dy*dy
+ if(d2>=r*r)return false
+ let d=Math.sqrt(d2),nx=d?dx/d:1,ny=d?dy/d:0
+ let wa=pin===a?0:1/a.mass,wb=pin===b?0:1/b.mass,push=(r-d)/(wa+wb)
+ a.x-=nx*wa*push;a.y-=ny*wa*push;b.x+=nx*wb*push;b.y+=ny*wb*push
+ let closing=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny
+ if(closing>0){
+  let J=1.92*closing/(wa+wb)
+  a.vx-=nx*wa*J;a.vy-=ny*wa*J;b.vx+=nx*wb*J;b.vy+=ny*wb*J
+  if(live&&closing>22&&dust.length<160){
+   ripple(a.x+contactSize(a,b)*nx,a.y+contactSize(a,b)*ny,min(.85,closing/145))
+   burst(a.x+contactSize(a,b)*nx,a.y+contactSize(a,b)*ny,12);a.heat=b.heat=1;energy=min(1,energy+.18)
+  }
+ }
+ return true
+}
+// While fully hidden, run extra two-body time around the stellar barycenter.
+// The drift and both half kicks are central, so no sideways momentum is lost.
+// Stay on the ordinary N-body clock near the stars or an active black hole.
+function hiddenArc(b,m,x,y,r,mu,extra){
+ let vx=b.vx-m.vx,vy=b.vy-m.vy
+ let q=r*r+1
+ while(extra>0){
+  const dt=min(extra,.009*Math.sqrt(q*Math.sqrt(q)/mu))
+  let f=.5*dt*mu/(q*Math.sqrt(q))
+  vx-=x*f;vy-=y*f
+  x+=vx*dt;y+=vy*dt
+  q=x*x+y*y+1
+  f=.5*dt*mu/(q*Math.sqrt(q))
+  vx-=x*f;vy-=y*f
+  extra-=dt
+ }
+ b.x=m.x+x;b.y=m.y+y;b.vx=m.vx+vx;b.vy=m.vy+vy
+}
+function keepVisible(group,pin,d,black){
+ let m=center(group,true)
+ for(let b of group){
+  if(b===pin)continue
+  let dx=b.x-120,dy=b.y-120,r=Math.sqrt(dx*dx+dy*dy)
+  if(b.star){
+   if(r>105){
+    let u=dx/r,v=dy/r,k=max(0,b.vx*u+b.vy*v)*1.35
+    b.x=120+105*u;b.y=120+105*v;b.vx-=u*k;b.vy-=v*k
+   }
+   continue
+  }
+  if(r<=120)continue
+  let x=b.x-m.x,y=b.y-m.y,len=H(x,y)||1,u=x/len,v=y/len
+  let vx=b.vx-m.vx,vy=b.vy-m.vy,mu=G*(m.mass+b.mass)
+  let escape2=2*mu/Math.sqrt(len*len+1)
+  if(m.mass&&vx*vx+vy*vy<escape2){
+   // Crossing the display edge is not an escape. A bound orbit needs no return force.
+   if(!black&&len>300&&vx*u+vy*v>0){
+    // Skip just the distant part of a near-escape ellipse. Reflect the
+    // position about the apsidal line and reverse the radial component.
+    // The inbound point has the same radius, energy and angular momentum.
+    let h=x*vy-y*vx,ex=vy*h/mu-u,ey=-vx*h/mu-v
+    let e2=ex*ex+ey*ey
+    if(e2>1e-8){
+     let p=2*(x*ex+y*ey)/e2,q=2*(vx*ex+vy*ey)/e2
+     b.x=m.x+p*ex-x;b.y=m.y+p*ey-y
+     b.vx=m.vx+vx-q*ex;b.vy=m.vy+vy-q*ey
+     if(b.trail)b.trail.length=0
+    }
+   }else if(!black&&r>133&&len>110){
+    let extra=d*smooth((r-133)/24)*smooth((len-110)/24)*5*(len/160)**2
+    hiddenArc(b,m,x,y,len,mu,extra)
+   }
+   continue
+  }
+  if(m.mass){
+   // Genuine escape. Once hidden, bind the throw once, keeping its closest
+   // approach and direction. Solve both turning points in the same softened
+   // gravitational potential as kick(). Never apply a continuing brake.
+   if(r<148||vx*u+vy*v<=0)continue
+   let momentum=x*vy-y*vx,energy2=vx*vx+vy*vy-escape2
+   let lo=0,hi=len
+   for(let j=0;j<30;j++){
+    let mid=(lo+hi)*.5
+    if(mid*mid*(energy2+2*mu/Math.sqrt(mid*mid+1))<momentum*momentum)lo=mid
+    else hi=mid
+   }
+   let near=(lo+hi)*.5,far=max(186,len+30)
+   let ep=2*mu/Math.sqrt(near*near+1),ea=2*mu/Math.sqrt(far*far+1)
+   let L2=(ep-ea)*near**2/(1-(near/far)**2)
+   let tangent=Math.sign(momentum)*Math.sqrt(L2)/len
+   let outward=Math.sqrt(max(0,escape2-ea+L2/(far*far)-tangent*tangent))
+   b.vx=m.vx+outward*u-tangent*v
+   b.vy=m.vy+outward*v+tangent*u
+   continue
+  }
+  // If the last sun was swallowed there is no gravitational focus.
+  let radial=vx*u+vy*v,excess=r-120
+  let force=excess*22+max(0,radial)*2.8*smooth(excess/20)
+  b.vx-=d*force*u;b.vy-=d*force*v
+  let damping=d*smooth(excess/22)*1.45
+  b.vx-=vx*damping;b.vy-=vy*damping
+ }
+}
+// An arcade assist only for sustained, tightly bound orbits. A grazing
+// ellipse always has enough energy to cross the guard radius and is exempt.
+function liftTrapped(group,d,pin,black,live){
+ for(let b of group){
+  if(b.star)continue
+  if(black||b===pin||pin?.star){b.lift=null;continue}
+  let a=b.lift?.sun,r=Infinity
+  if(a&&group.includes(a))r=H(b.x-a.x,b.y-a.y)
+  else{
+   b.lift=null
+   for(let s of group)if(s.star){
+    let dist=H(b.x-s.x,b.y-s.y)
+    if(dist<r){a=s;r=dist}
+   }
+  }
+  if(!a||!r||!Number.isFinite(r))continue
+  let limit=1.28*(a.r||a.core)+.8*b.core
+  if(!b.lift?.far&&r>limit){b.lift=null;continue}
+  let x=(b.x-a.x)/r,y=(b.y-a.y)/r,vx=b.vx-a.vx,vy=b.vy-a.vy
+  let radial=vx*x+vy*y,tangent=vy*x-vx*y,mu=G*(a.mass+b.mass)
+  let potential=q=>mu/Math.sqrt(q*q+1),circular=Math.sqrt(mu*r*r/(r*r+1)**1.5)
+  // Give the sun the opposite impulse so the barycenter stays on course.
+  function impulseTo(speed,k){
+   let dv=speed-tangent,dx=(-y*dv-x*radial)*k,dy=(x*dv-y*radial)*k,f=b.mass/(a.mass+b.mass)
+   b.vx+=dx*(1-f);b.vy+=dy*(1-f)
+   a.vx-=dx*f;a.vy-=dy*f
+  }
+  if(b.lift?.far){
+   let q=b.lift
+   q.flight+=d
+   if(q.flight>4){b.lift=null;continue}
+   if(r>=q.far*.997||q.flight>.12&&radial<=0){
+    if(r>limit)impulseTo(q.dir*circular,1)
+    b.lift=null
+   }
+   continue
+  }
+  if(.5*(vx*vx+vy*vy)-potential(r)>=.5*(r*tangent/limit)**2-potential(limit)){
+   b.lift=null;continue
+  }
+  let q=b.lift??={sun:a,age:0,dir:Math.sign(tangent)||b.dir||1}
+  q.age+=d
+  if(q.age<.86)continue
+  let charge=smooth((q.age-.86)/.76)
+  if(live)b.heat=charge
+  if(q.age<1.62){impulseTo(q.dir*circular,1-Math.exp(-d*16*charge));continue}
+  // Two tangential boosts, one to leave the corona and one at the far point.
+  let far=limit+13
+  let best=-Infinity
+  for(let lane=limit+12;lane<limit+37;lane+=2){
+   let gap=20
+   for(let other of group)if(other!==b&&other!==a)
+    gap=min(gap,abs(H(other.x-a.x,other.y-a.y)-lane)-other.core)
+   let score=gap-.21*abs(lane-limit-21)
+   if(score>best){best=score;far=lane}
+  }
+  q.far=far;q.flight=0
+  impulseTo(q.dir*Math.sqrt(2*(potential(r)-potential(far))/(1-(r/far)**2)),1)
+  if(live){b.heat=1;energy=max(energy,.48)}
+ }
+}
+function advance(group,d,pin,black,clock,mode){
+ if(black)capture(group,black,clock,mode===1)
+ kick(group,d*.5,pin,black,clock)
+ for(let b of group)if(b!==pin){b.x+=b.vx*d;b.y+=b.vy*d}
+ if(black)capture(group,black,clock+d,mode===1)
+ for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
+  if(resolve(group[j],group[i],pin,mode===1)&&mode===0)return false
+ }
+ kick(group,d*.5,pin,black,clock+d)
+ if(mode!==0){liftTrapped(group,d,pin,black,mode===1);keepVisible(group,pin,d,black)}
+ return true
+}
+function stepSpace(d){
+ advance(bodies,d,held(hand),hole,t,1)
+ let focus=companions.length?center(bodies,true):sun
+ for(let b of planets){
+  let L=(b.x-focus.x)*(b.vy-focus.vy)-(b.y-focus.y)*(b.vx-focus.vx)
+  if(abs(L)>1)b.dir=Math.sign(L)
+ }
+}
+function preflight(trial){
+ let group=snapshot(),first=group[0],span=36,dt=step
+ // No interaction, boundary assistance, collisions or scripted stabilization allowed.
+ for(let n=0;n<span/dt;n++){
+  if(trial)trial.seconds=n*dt
+  if(!advance(group,dt,null,null,0,0))return false
+  if(n%24)continue
+  let m=center(group,true)
+  for(let b of group){
+   // Eccentric and counter-orbiting stars can cross the original radius.
+   // Require the whole group to stay on screen and reject actual impacts.
+   if(b.star&&first.dance){
+    if(!(H(b.x-m.x,b.y-m.y)<101))return false
+    continue
+   }
+   if(b===first)continue
+   let a=b.star?first:m,x=b.x-a.x,y=b.y-a.y,q=x*x+y*y
+   if(!(q>(b.lane*.80)**2&&q<min(117,b.lane*1.20)**2))return false
+  }
+ }
+ return true
+}
+function populate(count,cargo=[]){
+ // Generate the normal local population first. An arriving planet never
+ // competes for a native slot, even when their visual types are identical.
+ let guests=cargo.filter(b=>!b.star),lights=cargo.filter(b=>b.star)
+ let priority=[5,2,4,6,0,7,1,3]
+ let pool=planets.slice(),number=home?8:any([3,4,5,6,7,8])
+ let base=rand()*T
+ for(let attempt=0;attempt<(cargo.length?64:24);attempt++){
+  let safe=attempt>=6
+  if(safe&&!home)number=min(number,5)
+  planets=pool.filter(p=>priority.indexOf(p.i)<number)
+  let separation=count===2?(safe?21:22+rand()*4):(safe?30:32+rand()*6)
+  let total=solarMass*(home?1:.78+rand()*.5)
+  let ratio=count===2?.24+rand()*.62:count===3?.008+rand()*.006:0
+  starSize=home?15:count===2?9.6:count===3?13:climate===4?19:11+rand()*9
+  Object.assign(sun,{trail:[],h:spectrum,dance:false,soft2:0,lane:0,mass:total/(1+ratio*(count-1)),r:starSize,core:starSize*.89,star:true,x:120,y:120,vx:0,vy:0})
+  // The binary velocity is replaced below for hierarchical triples.
+  let omega=Math.sqrt(G*total/Math.pow(separation*separation+1,1.5))
+  companions=list(count-1,i=>{
+   let a=base+i*PI/3,r=count===2?7+ratio*2:6.2
+   return {star:true,r,core:r*.9,h:spectrum+(i+1)*2.38,lane:separation,mass:sun.mass*ratio,
+     x:120+separation*C(a),y:120+separation*S(a),vx:0,vy:0,hit:-20,trail:[]}
+  })
+  let stars=[sun,...companions]
+  sun.visitor=false
+  let m=center(stars)
+  for(let b of stars){
+   b.x+=120-m.x;b.y+=120-m.y;b.vx=-omega*(b.y-120);b.vy=omega*(b.x-120)
+  }
+  // A native triple gets a fast inner binary and an outer counter-orbit.
+  let triple=count===3&&attempt<12?arrangeSuns(stars,attempt>=3?.72:.18):null
+  let orientation=rand()*T,inner=count===1?33:count===2?separation*2.84:(triple?.inner??separation*2.02)
+  planets.forEach((p,j)=>{
+   let i=p.i,f=j/(number-1)
+   let lane=home?[26,37,49,61,74,89,101,111][i]:mix(inner,107,f)
+   let a=home?[-1.4,2.87,.65,1.97,-.43,-2.26,2.72,1.34][i]:orientation+j*2.4+rand()*.45
+   let dir=home?1:climate===1?(j%2?-1:1):rand()<.32?-1:1
+   if(triple){
+    // Keep the outer sun clear of the planetary lanes, including at apoapsis.
+    dir=triple.dir
+    if(attempt>=3){
+     lane=attempt%2?99:(j%2?87:104)
+     a=orientation+T*j/number
+    }
+   }
+   let size=home?[3.6,5.6,6.8,4.6,12.8,10.9,7.2,6.7][i]:4.1+rand()*(safe?3.5:5.2)+(i===4&&!safe?2:0)
+   let rho=home?density[i]:size>8?.48+rand()*1.6:2+rand()*5.6
+   let earthR=home?Math.cbrt(earthMass[i]*5.514/rho):.46*(size/4)**2.85
+   let mass=home?earthMass[i]:earthR**3*rho/5.514
+   let h=home?[188,32,207,355,18,46,172,244][i]:(spectrum*180/PI+j*[44,13,158,113,26,75][climate]+rand()*23)%360
+   let speed=dir*Math.sqrt(G*(total+mass)*lane*lane/Math.pow(lane*lane+1,1.5))
+   if(triple)speed*=1+.375*triple.spread/(lane*lane)
+   if(count===2)speed*=1+.375*ratio/(1+ratio)**2*(separation/lane)**2
+   if(!home&&!safe)speed*=1+(rand()-.5)*.046
+   Object.assign(p,{r:size,core:min(size*.53,1.55+.58*Math.cbrt(earthR**3)),mass,rho,earthR,h,lane,dir,
+     x:120+lane*C(a),y:120+lane*S(a),vx:-speed*S(a),vy:speed*C(a),name:home?homes[i]:null,spin:home?0:rand()*12,trail:[]})
+  })
+  for(let b of planets){b.skin=climate;b.pattern=cycle*1.26}
+  bodies=[...stars,...planets]
+  let cm=center(bodies)
+  for(let b of bodies){b.vx-=cm.vx;b.vy-=cm.vy}
+  if(home||preflight()){
+   stability={attempt:attempt+1,seconds:home?0:36,locals:planets.length}
+   stability.localSuns=stars.length
+   if(lights.length){
+    let cluster=combineSuns(stars,lights)
+    addVisitors(guests,stars,cluster.inner,ratio,separation,cluster)
+   }else if(guests.length)addVisitors(guests,stars,inner,ratio,separation,triple)
+   prepareSlots(8+guests.length)
+   return
+  }
+ }
+ throw Error('No stable opening found')
+}
+// Keep every native star. Transferred stars receive independent physics and
+// drawing slots, even if their colors and masses match a local one.
+function combineSuns(stars,lights){
+ for(let b of lights){
+  let guest={...b,visitor:true,trail:[],hit:-20}
+  companions.push(guest);stars.push(guest)
+ }
+ return arrangeSuns(stars)
+}
+// A seed for the integrator only. Position and velocity are the two axes
+// of an ellipse, rotated into the display. No path is imposed during play.
+function seedEllipse(b,a,tilt,major,minor,sign){
+ let u=C(tilt),v=S(tilt),x=major*C(a),y=minor*S(a)
+ let dx=-sign*major*S(a),dy=sign*minor*C(a)
+ b.x=u*x-v*y;b.y=v*x+u*y
+ b.vx=u*dx-v*dy;b.vy=v*dx+u*dy
+}
+function arrangeSuns(stars,compact=0){
+ let ordered=stars.slice().sort((a,b)=>b.mass-a.mass)
+ let n=stars.length,split=2
+ while(split<n&&ordered[split].mass>.065*solarMass&&split<6)split++
+ let inner=ordered.slice(0,split),outer=ordered.slice(split)
+ let total=center(stars).mass,heavy=center(inner).mass
+ let tilt=rand()*T,phase=rand()*T,dir=rand()<.5?1:-1
+ let close=inner[0].r+inner[1].r+5-3.5*compact
+ let minor=close/(2*S(PI/split)),major=minor*(1.22+.14*rand()-.15*compact)
+ if(split===2){
+  // Launch the central binary near periapsis, with a little extra
+  // tangential speed. Its gravity is never softened beyond the usual core.
+  major=minor;phase=0
+ }
+ for(let j=0;j<split;j++){
+  let skew=split===2?0:.085*(1-compact)*S(phase+.7+j*2.4)
+  seedEllipse(inner[j],phase+j*T/split,tilt+skew,major*(1+skew),minor,dir)
+ }
+ let cm=center(inner),reach=0
+ for(let b of inner){
+  b.x-=cm.x;b.y-=cm.y;b.vx-=cm.vx;b.vy-=cm.vy
+  reach=max(reach,H(b.x,b.y),H(b.vx,b.vy))
+ }
+ let coreRadius=split===2?close:2.24*major
+ let e=split===2?(.12+.065*rand())*(1-compact):0
+ let apo=reach*(1+e)/(1-e)
+ let near=cl(apo+inner[0].r+(outer[0]?.r||0)+3,42,61)
+ let far=max(near+7,(n>7?75:68)-compact*14)
+ let soft=outer.length===1?(far+apo)*1.05:2.07*far
+ // Within each softened group the relative field is linear. Inner stars
+ // feel the outer tide plus their faster mutual gravity.
+ let w=Math.sqrt(G*total/(soft*soft+1)**1.5)
+ let coreW=Math.sqrt((1+e)*G*heavy/(coreRadius*coreRadius+1)**1.5+G*(total-heavy)/(soft*soft+1)**1.5)
+ for(let b of inner){
+  b.soft2=split===2?0:coreRadius*coreRadius+1
+  b.vx*=coreW;b.vy*=coreW
+ }
+ let axis=tilt+PI*.37
+ outer.forEach((b,j)=>{
+  let a=phase+T*j/outer.length+.5
+  seedEllipse(b,a,axis+.15*S(j*2.4),far-4*(j%2),near+3*C(j*2.2),-dir)
+  b.soft2=soft*soft+1
+  b.vx*=w;b.vy*=w
+ })
+ let m=center(stars),spread=0
+ for(let b of stars){
+  b.dance=true;b.x+=120-m.x;b.y+=120-m.y;b.vx-=m.vx;b.vy-=m.vy
+  b.lane=H(b.x-sun.x,b.y-sun.y)
+  spread+=b.mass*((b.x-120)**2+(b.y-120)**2)/total
+ }
+ return {inner:outer.length?max(81,far+15):cl(3.9*Math.sqrt(spread),64,89),spread,dir}
+}
+function addVisitors(guests,stars,inner,ratio,separation,cluster=null){
+ let locals=planets.slice(),original=[...stars,...locals].map(b=>({...b}))
+ let incoming=guests.map((g,j)=>({...g,slot:8+j,visitor:true,trail:[],focus:0,heat:0,hit:-50,name:null}))
+ planets=locals.concat(incoming)
+ bodies=[...stars,...planets]
+ let total=center(stars).mass
+ function place(b,lane,a,dir){
+  let v=dir*Math.sqrt(G*(total+b.mass)*lane*lane/(lane*lane+1)**1.5)
+  if(cluster)v*=1+.375*cluster.spread/(lane*lane)
+  else if(stars.length===2)v*=1+.375*ratio/(1+ratio)**2*(separation/lane)**2
+  Object.assign(b,{lane,dir,x:120+lane*C(a),y:120+lane*S(a),vx:-v*S(a),vy:v*C(a)})
+ }
+ let order=planets.slice().sort((a,b)=>b.mass-a.mass)
+ let best=null,crowded=planets.length>16
+ // Give a nearly stable first crossing another set of orientations.
+ // Keep the original work limit on repeated, crowded transfers.
+ let attempts=cluster?(crowded?24:64):crowded?10:18
+ for(let attempt=0;attempt<attempts;attempt++){
+  original.forEach((b,i)=>Object.assign(bodies[i],b))
+  let start=rand()*T
+  if(cluster){
+   let dominant=stars.length===3&&stars[0].mass>.9*total
+   // If the planet family is tightly packed, try a different orientation
+   // and progressively less eccentric launch before settling on a layout.
+   if(attempt===4||attempt===9||attempt===15||(attempt>=20&&attempt%5===0)){
+    cluster=arrangeSuns(stars,attempt===4?.42:attempt===9?.76:1)
+    inner=cluster.inner
+    stars.forEach((b,i)=>Object.assign(original[i],b))
+   }
+   // Recompute all orbits when stars arrive. Try separate lanes first,
+   // then test groups with wider radial spacing and opposite circulation
+   // to the suns, which avoids strong prograde resonances.
+   let n=order.length,lanes=attempt===0?n:attempt%5===2?1:attempt%5===4?3:2
+   let outer=attempt===0?106:100+rand()*7
+   let low=attempt===0?inner:cl(inner-7+rand()*13,65,outer-16)
+   if(stars.length===2&&attempt>=9)low=72+rand()*11
+   let rings=list(lanes,()=>[])
+   let split=attempt>3&&attempt%3===0?Math.floor(rand()*n):0
+   order.forEach((b,j)=>{
+    let row=j%lanes
+    if(split&&lanes===2)row=j<split?0:1
+    rings[row].push(b)
+   })
+   rings.forEach((ring,row)=>{
+    let lane=lanes===1?outer:mix(outer,low,row/(lanes-1))
+    let angle=start+row*2.4
+    let dir=attempt===0?0:attempt%5===3&&row===0?cluster.dir:-cluster.dir
+    // The low-mass outer sun of a native triple sweeps past the planets.
+    // Launch against that outer orbit to avoid prolonged close encounters.
+    if(dominant)dir=cluster.dir
+    ring.forEach((b,j)=>place(b,lane,angle+j*T/ring.length,dir||b.dir||1))
+   })
+  }else if(crowded||attempt>=10){
+   // Keep the largest perturber clear of the crowded outer lanes.
+   let groups=attempt%3===0?3:2,remaining=order.slice()
+   let lanes=groups===3?[106,(inner+106)/2,inner]:[105,inner+4]
+   if(attempt%2===0)lanes.reverse()
+   for(let k=0;k<groups;k++){
+    let lane=lanes[k],n=Math.max(1,Math.round(remaining.length*lane/lanes.slice(k).reduce((a,b)=>a+b,0)))
+    if(k===0&&groups===3)n=Math.max(1,Math.floor(n*.52))
+    for(let j=0;j<n;j++){
+     let b=j===0?remaining.shift():remaining.splice(Math.floor(rand()*remaining.length),1)[0]
+     place(b,lane,start+k*2.4+j*T/n,k%2?-1:1)
+    }
+   }
+  }else if(attempt<3){
+   // Try the widest gaps between the locals without disturbing their lanes.
+   let lanes=locals.map(p=>p.lane).concat(inner-3,111).sort((a,b)=>a-b)
+   for(let j=0;j<incoming.length;j++){
+    let k=1
+    for(let i=2;i<lanes.length;i++)if(lanes[i]-lanes[i-1]>lanes[k]-lanes[k-1])k=i
+    let lane=(lanes[k]+lanes[k-1])/2
+    lanes.splice(k,0,lane)
+    place(incoming[j],lane,start+j*2.4,rand()<.5?-1:1)
+   }
+  }else{
+   // Separate the largest bodies, distributing each group around a shared lane.
+   let groups=attempt<6?3:attempt<13?2:1
+   let left=order.slice()
+   for(let k=0;k<groups;k++){
+    let n=Math.ceil(left.length/(groups-k)),offset=start+k*2.4
+    let lane=groups===1?100:mix(106,inner+3,k/(groups-1))
+    let dir=k%2?-1:1
+    for(let j=0;j<n;j++){
+     let b=j===0?left.shift():left.splice(Math.floor(rand()*left.length),1)[0]
+     place(b,lane,offset+j*T/n,dir)
+    }
+   }
+  }
+  let cm=center(bodies)
+  for(let b of bodies){b.vx-=cm.vx;b.vy-=cm.vy}
+  let trial={seconds:0,transferAttempt:attempt+1}
+  if(preflight(trial)){stability.transferAttempt=attempt+1;return}
+  if(!best||trial.seconds>best.trial.seconds)best={trial,initial:snapshot()}
+ }
+ // After many repeated transfers, even the best orbit can be short-lived.
+ // Keep all bodies in the longest-tested layout and let gravity take over.
+ best.initial.forEach(({x,y,vx,vy,lane,dir,soft2},i)=>Object.assign(bodies[i],{x,y,vx,vy,lane,dir,soft2}))
+ Object.assign(stability,best.trial)
+}
+
+let arrived=-100,collapses=[],infall=[],stellarTap=null
+function openHole(x,y,r,sign,gate=null){
+ let f=cl(r/110,0,1)
+ hole={x,y,gate,r:5+.39*r,mass:solarMass*(.095+.7*f+3.3*f*f),start:t,sign,eaten:0,heat:0,phase:0,flash:0,palette:[]}
+ selected=null;energy=1
+}
+function recount(){
+ let n=companions.length+Number(!sun.gone)
+ $('#status').textContent=(home?'MILKY WAY':climates[climate].toUpperCase())+'  ·  '+n+(n===1?' SUN':' SUNS')+'  ·  '+planets.length+(planets.length===1?' PLANET':' PLANETS')
+}
+function retire(b){
+ b.gone=true
+ planets=planets.filter(p=>p!==b)
+ companions=companions.filter(p=>p!==b)
+ if(selected===b)selected=null
+ if(held(hand)===b){hand=press=pending=null;stellarTap=null}
+ recount()
+}
+function capture(group,black,clock,live){
+ let rim=black.r*strength(clock-black.start)
+ if(rim<.12)return
+ for(let i=group.length-1;i>=0;i--){
+  let b=group[i],x=b.x-black.x,y=b.y-black.y
+  if(x*x+y*y>rim*rim)continue
+  group.splice(i,1)
+  if(live){
+   let a=A(y,x),h=b.star?(b===sun?spectrum:b.h)*57.3:b.h
+   // Only live horizon crossings can transfer. The trajectory predictor uses copies.
+   if(black.gate){
+    let cargo=black.gate.cargo??=[]
+    let {mass,r,core,i,rho,earthR,spin,skin,pattern}=b
+    cargo.push(b.star?{star:true,mass,r,core,h:b===sun?spectrum:b.h}:
+      {mass,r,core,i,rho,earthR,spin,h,skin,pattern})
+   }
+   let size=b.r*(1+.11*(b.heat||0)+.5*(b.focus||0))
+   infall.push({x:black.x,y:black.y,r:rim,a,h,start:t,sign:black.sign,star:b.star,
+    source:black,i:b.i,slot:b.slot,skin:b.skin,pattern:b.pattern,size,spin:b.spin||0,duration:b.star?.95:1.68})
+   black.palette.push(h)
+   black.flash=1
+   retire(b);black.eaten++
+  }
+  black.mass+=b.mass
+  black.r=Math.min(56,Math.sqrt(black.r**2+b.core*b.core*.62))
+ }
+}
+function brightStar(p){
+ let winner=null,best=7
+ for(let b of skyDepth){
+  if(b.z<=.86||b.gone)continue
+  let d=H(p.x-b.px,p.y-b.py)
+  if(d<best){winner=b;best=d}
+ }
+ return winner
+}
+function implode(b,sky=false){
+ let x=sky?b.px:b.x,y=sky?b.py:b.y
+ collapses.push({x,y,h:sky?b.h:(b===sun?spectrum:b.h)*57.3,r:sky?5:b.r,sky,start:t,mass:b.mass})
+ if(sky)b.gone=true
+ else{bodies.splice(bodies.indexOf(b),1);retire(b)}
+}
+function updateCollapse(){
+ for(let f of collapses){
+  if(t-f.start>=.88&&!f.closed){
+   f.closed=true
+   if(!f.sky&&!hole){
+    openHole(f.x,f.y,24+f.r,1)
+    hole.mass=f.mass
+   }
+  }
+ }
+ collapses=collapses.filter(f=>t-f.start<1.45)
+ infall=infall.filter(f=>t-f.start<f.duration&&f.source===hole)
+}
+function collapseLight(){
+ c.save();c.globalCompositeOperation='lighter'
+ for(let f of collapses){
+  let age=t-f.start,u=cl(age/.88,0,1),s=1-smooth((u-.18)/.82),flash=1-smooth(abs(age-.88)/.24)
+  let r=f.r*(1+.54*smooth(u/.22))*s
+  c.save();c.translate(f.x,f.y)
+  if(r>.04){
+   glow(0,0,r*3.1,hue(f.h+64*u,49))
+   let core=c.createRadialGradient(-r*.2,-r*.24,0,0,0,r)
+   core.addColorStop(0,'#ffffec');core.addColorStop(.64,hue(f.h+36*u,69));core.addColorStop(1,hue(f.h+100*u,51))
+   dot(0,0,r,core)
+   for(let i=0;i<8;i++){
+    c.save();c.rotate(i*PI/4+age*2.3)
+    c.beginPath();c.ellipse(0,0,r*(1.25+.35*S(4*u+i)),r*.67,0,0,T)
+    c.lineWidth=.7;c.strokeStyle='hsla('+(f.h+45*i)+',96%,78%,.54)';c.stroke();c.restore()
+   }
+   for(let j=0;j<54;j++){
+    let a=j*2.39996+u*u*3,k=(.22+.78*((j*71)%53)/53)
+    let d=r+(f.r*1.7+11)*k*s
+    c.beginPath();c.moveTo(C(a)*d,S(a)*d)
+    c.quadraticCurveTo(C(a+.18)*d*.92,S(a+.18)*d*.92,C(a+.45)*d*.65,S(a+.45)*d*.65)
+    c.strokeStyle='hsla('+(f.h+100*k)+',100%,74%,.7)';c.lineWidth=.58;c.stroke()
+   }
+  }
+  if(flash>0){
+   c.globalAlpha=flash
+   glow(0,0,f.r*2.6,'#8acaff');dot(0,0,3.5*flash,'white')
+   line(-3*f.r*flash,0,3*f.r*flash,0,.9,'#d3fdff')
+  }
+  if(age>.88){
+   c.globalAlpha=1-smooth((age-.88)/.57)
+   c.strokeStyle=hue(f.h,82);c.lineWidth=.8;c.beginPath();c.arc(0,0,(age-.88)*f.r*5,0,T);c.stroke()
+  }
+  c.restore()
+ }
+ for(let f of infall){
+  if(!f.star)continue
+  c.save();c.translate(f.x,f.y)
+  let u=cl((t-f.start)/f.duration,0,1)
+  for(let j=0;j<(f.star?46:24);j++){
+   let k=j/46,a=f.a+f.sign*(u*(4+6*k)+k*.8)
+   let d=f.r*(1.09+(.4+k)*S(PI*u)),w=(1-u)*(f.star?1.6:1)
+   c.globalAlpha=.8*(1-u)
+   c.strokeStyle=hue(f.h+85*k+u*46,70);c.lineWidth=w+.12
+   c.beginPath();c.arc(0,0,d,a,a+.15+u*.34);c.stroke()
+  }
+  c.restore()
+ }
+ c.restore()
+}
+
+function trace(h,x,y){
+ if(h.cast)return
+ let path=h.loop
+ if(!path)path=h.loop=[[h.startX,h.startY]]
+ let prev=path.at(-1)
+ if(H(x-prev[0],y-prev[1])<1.5)return
+ path.push([x,y])
+ if(path.length<8||h.path<74)return
+ let X=path.map(p=>p[0]),Y=path.map(p=>p[1]),cx=(min(...X)+max(...X))/2,cy=(min(...Y)+max(...Y))/2
+ let w=(max(...X)-min(...X))/2,v=(max(...Y)-min(...Y))/2,r=(w+v)/2
+ if(min(w,v)<10||min(w,v)/max(w,v)<.56||H(x-X[0],y-Y[0])>r*.68)return
+ let turn=0,total=0,error=0
+ for(let i=1;i<path.length;i++){
+  let ax=X[i-1]-cx,ay=Y[i-1]-cy,bx=X[i]-cx,by=Y[i]-cy
+  let da=A(ax*by-ay*bx,ax*bx+ay*by)
+  turn+=da;total+=abs(da);error+=abs(H(bx,by)-r)
+ }
+ if(abs(turn)<5.5||abs(turn)<total*.8||error/path.length>r*.24)return
+ // Link only a deliberate circle enclosing a spiral core, never a stellar collapse.
+ let gate=nearest(cx,cy,min(26,r*.95))
+ openHole(cx,cy,r,Math.sign(turn),gate)
+ h.cast=true;selected=null;energy=1
+}
+function canvasInfall(){
+ for(let f of infall){
+  if(f.star||f.source!==hole)continue
+  let age=cl((t-f.start)/f.duration,0,1),rim=hole.r*strength(t-hole.start)
+  let wind=smooth(age/.84)
+  for(let j=-60;j<=60;j++){
+   let u=j/60,w=f.size*Math.sqrt(1-u*u)*(1-.6*wind)
+   let a=f.a+f.sign*(.88*age+7.35*age*age-2.51*wind*u)
+   let r=mix(rim*1.63,rim*.77,smooth((age-.11)/.89))+u*f.size*(1-.76*wind)
+   if(r<rim-.5)continue
+   c.save();c.translate(f.x+r*C(a),f.y+r*S(a));c.rotate(a)
+   c.fillStyle=hue(f.h+65*S(f.spin+u*6+4*age),57+16*C(9*u+age*7))
+   c.fillRect(-.6,-w,1.2,2*w);c.restore()
+  }
+ }
+}
+function feedDisk(d){
+ if(!hole)return
+ let goal=1-Math.exp(-hole.eaten*.38)
+ hole.heat=mix(hole.heat,goal,1-Math.exp(-d*3.6))
+ hole.flash*=Math.exp(-d*2.6)
+ hole.phase+=d*hole.sign*(5+hole.heat*6+hole.flash*3)
+}
+function lens(){
+ if(hand?.loop&&!hand.cast){
+  c.save();c.strokeStyle='#97ebffb0';c.lineWidth=.95;c.setLineDash([1,2]);c.beginPath()
+  for(let p of hand.loop)c.lineTo(...p)
+  c.stroke();c.restore()
+ }
+ if(!hole)return
+ let age=t-hole.start,k=strength(age)
+ if(age>=5.2){hole=null;return}
+ if(k<=0)return
+ let r=hole.r*k,Ht=hole.heat,pulse=hole.flash,phase=hole.phase
+ c.save();c.translate(hole.x,hole.y);c.rotate(-.39+Ht*.084*S(phase*.49))
+ c.globalCompositeOperation='lighter'
+ for(let i=0;i<10;i++){
+  c.beginPath();c.arc(0,0,r*(1+i*.061),0,T);c.lineWidth=1.4;c.strokeStyle='rgba(142,85,255,'+(.36*k/(1+i*.5))+')';c.stroke()
+ }
+ function disk(front){
+  c.save();c.scale(1,.31+Ht*.09)
+  c.beginPath();c.rect(-r*4,front?0:-r*4,r*8,r*4);c.clip()
+  // Inner bands shear past the outer bands. Ingested hues ride individual filaments.
+  for(let i=0;i<78;i++){
+   let q=i/78,a=phase/(1+q*3)+i*2.39996,rad=r*(1.19+q*1.94+.043*S(a*3))
+   let hue0=42-110*q-95*q*q,lum=54+(36-17*Ht)*(1-q)**3
+   let tint=hue0+Ht*(q*640+92*S(phase*.45+q*13))
+   let pigment=hole.palette[i%max(1,hole.eaten)]??hue0
+   c.beginPath();c.arc(0,0,rad,0,T)
+   c.lineWidth=r*.061
+   c.strokeStyle='hsla('+tint+',100%,'+lum+'%,'+((.25-.12*Ht)*(1-q)**2*k)+')';c.stroke()
+   let spread=1.15+S(q*50)*.6
+   c.beginPath()
+   if(Ht<.005)c.arc(0,0,rad,a,a+spread)
+   else for(let j=0;j<=22;j++){
+    let b=a+spread*j/22
+    let wave=S(3*b-phase*.74+q*9)+.52*S(7*b+phase*.82-q*13)
+    let rr=rad+r*Ht*(.079+.31*q)*wave
+    c.lineTo(rr*C(b),rr*S(b)+Ht*r*.31*S(4*b+q*11-phase))
+   }
+   c.lineWidth=.36+r*.033
+   let hueBand=i%4?tint:mix(hue0,pigment+28*C(phase+q*5),min(1,Ht*3))
+   c.strokeStyle='hsla('+hueBand+',100%,'+min(94,lum+8+6*pulse)+'%,'+(.76*(1-q)*k)+')';c.stroke()
+  }
+  if(hole.eaten)for(let i=0;i<88;i++){
+   let q=(i*.61803)%1,a=i*2.4+phase*(1.15-.73*q)
+   let rr=r*(1.25+q*1.69+Ht*.34*S(5*a-phase+q*8)+pulse*.26)
+   let w=k*Ht*(.5+.5*C(phase*.61+i))
+   c.beginPath();c.arc(0,0,rr,a,a+.04+.18*w)
+   c.lineWidth=.45+r*.041
+   c.strokeStyle='hsla('+(hole.palette[i%hole.eaten]+q*164)+',100%,76%,'+w+')';c.stroke()
+  }
+  c.restore()
+ }
+ if(Ht>.04){
+  for(let j=0;j<26;j++){
+   let phi=j*2.39996+phase*(.47+j%5*.07)
+   let b=1.24+Ht*(.52+.35*S(phi*3-phase))
+   c.beginPath()
+   for(let n=0;n<=22;n++){
+    let v=n/22,a=phi+v*hole.sign*.94,d=r*(b+.31*v)
+    c.lineTo(d*C(a),d*S(a)*.46+Math.sign(S(phi))*r*Ht*.5*S(PI*v)*S(j+phase*.48))
+   }
+   c.strokeStyle='hsla('+(hole.palette[j%hole.eaten]+j*41)+',100%,68%,'+(k*Ht*.68)+')'
+   c.lineWidth=.44+.65*Ht;c.stroke()
+  }
+ }
+ disk(false);c.globalCompositeOperation='source-over'
+ dot(0,0,r*1.036,'#fff3cd');dot(0,0,r,'#03010a')
+ c.globalCompositeOperation='lighter';disk(true);c.restore()
+}
+function starTrails(){
+ if(!companions.length)return
+ for(let b of [sun,...companions]){
+  if(b.gone)continue
+  if(!b.trail)b.trail=[]
+  if(!b.trail.length||t-b.trail.at(-1).t>.022)b.trail.push({x:b.x,y:b.y,t})
+  let length=b.dance?1.65:.9
+  while(b.trail.length&&b.trail[0].t<t-length)b.trail.shift()
+  for(let i=1;i<b.trail.length;i++){
+   let a=b.trail[i-1],q=b.trail[i]
+   let f=i/b.trail.length
+   let color=(b.h??spectrum)*57+(b.dance?82*(1-f):0)
+   brush.strokeStyle='hsla('+color+',92%,79%,'+(b.dance?.78*f*f:.53*f)+')'
+   brush.beginPath();brush.lineWidth=b.dance?.28+1.32*f:.95;brush.moveTo(a.x,a.y);brush.lineTo(q.x,q.y);brush.stroke()
+  }
+ }
+}
+function portals(){
+ c.save();c.globalCompositeOperation='lighter'
+ for(let g of islands){
+  let live=hole?.gate===g,n=g.cargo?.length||0
+  if(!live&&!n)continue
+  let r=live?hole.r*strength(t-hole.start):0
+  c.save()
+  if(r>2){
+   c.translate(hole.x,hole.y);c.rotate(t*hole.sign)
+   c.globalAlpha=.8*smooth(r/6);c.drawImage(g.map,-r,-r,2*r,2*r)
+  }else c.translate(g.x,g.y)
+  let radius=live&&r>2?r*.8:g.size+2
+  for(let i=0;i<2;i++){
+   let a=t*1.35+PI*i
+   c.beginPath();c.arc(0,0,radius,a,a+2.14);c.lineWidth=.68;c.strokeStyle='#7bffe4';c.stroke()
+  }
+  for(let j=0;j<n;j++){
+   let b=g.cargo[j],a=t*1.35+T*j/n
+   let x=radius*C(a),y=radius*S(a)
+   glow(x,y,4,hue(b.star?b.h*57.3:b.h,52));dot(x,y,b.star?1.65:1,'#ffffee')
+  }
+  c.restore()
+ }
+ if(t-arrived<5){
+  c.globalAlpha=1-smooth((t-arrived-3)/2)
+  for(let b of bodies)if(b.visitor){
+   for(let i=0;i<2;i++){
+    let a=PI*i+t*1.35
+    c.beginPath();c.arc(b.x,b.y,b.r+3+S(t*4),a,a+2.14)
+    c.lineWidth=.85;c.strokeStyle='#7bffe4';c.stroke()
+   }
+  }
+ }
+ c.restore()
+}
+function portalText(){
+ if(hole?.gate)return 'Passage open  ·  '+hole.eaten+' sent  ·  Triple-tap to follow'
+ if(t-arrived<5){
+  let guests=planets.filter(b=>b.visitor).length
+  let incoming=companions.filter(b=>b.visitor).length
+  if(incoming){
+   let local=companions.length+Number(!sun.gone)-incoming
+   return 'Suns '+local+' + '+incoming+' arrived'+(guests?'  ·  Planets '+(planets.length-guests)+' + '+guests:'')
+  }
+  if(guests)return (planets.length-guests)+' local + '+guests+' arrived  ·  '+planets.length+' planets'
+  return 'Through the passage  ·  '+bodies.filter(b=>b.visitor).length+' arrived'
+ }
+ if(islands.some(g=>g.cargo?.length))return 'Triple-tap a marked spiral to follow'
+ return ''
+}
+function guide(){
+ let b=held(hand),active=b||(t<selectedUntil&&selected),readout=$('#physics')
+ if(!active||transit||b?.star&&press&&!press.moved){
+  readout.textContent=transit?'':portalText()||(hole?'Black hole  ·  '+(hole.mass/solarMass).toFixed(2)+' suns  ·  '+hole.eaten+' swallowed':!bodies.length?'Triple-tap a spiral to find a new system.':'')
+  return
+ }
+ let velocity=b?releaseVelocity(hand):[active.vx,active.vy]
+ let mass=active.star?(active.mass/solarMass).toFixed(3)+' M☉':Number(active.mass.toPrecision(3))+' M⊕'
+ readout.textContent='Mass '+mass+(active.star?'':'   ·   '+active.rho.toFixed(2)+' g/cm³')+'   ·   '+(b?'Release ':'Speed ')+R(H(...velocity))+' u/s'
+ let duration=selectedUntil-t
+ if(!b&&duration<1.1)return
+ let pool=snapshot(),p=pool[bodies.indexOf(active)],future=hole?{...hole}:null
+ if(!p)return
+ ;[p.vx,p.vy]=velocity
+ if(b&&!b.star){c.beginPath();c.arc(b.x,b.y,b.r*(1+.5*b.focus)+4,0,T);c.lineWidth=.8;c.strokeStyle='#fffbee';c.stroke()}
+ c.save()
+ for(let j=0;j<240;j++){
+  advance(pool,1/80,null,future,t+j/80,2)
+  if(!pool.includes(p))break
+  if(j%6===0){c.globalAlpha=(b?.94:.74*smooth((duration-1.1)/.8))*(1-j/255);dot(p.x,p.y,j%30===0?1.12:.64,'#fffbed')}
+ }
+ c.restore()
+}
+function releaseVelocity(h,now=performance.now()){
+ let obj=held(h)
+ if(obj.star){
+  let paused=t-(h.moved??h.t)>.095
+  return launchVector(h,paused)
+ }
+ return launchVector(h,false,now-(h.lastMotion??now))
+}
+
+function spaceUp(e,cancel=false){
+if(e.pointerId!==hand?.id)return
+if(hand.sun||hand.star)return releaseStar(e,cancel)
+lastPlay=t;let h=hand,p=h.obj
+if(!cancel){
+ let raw=rawPoint(e),last=h.samples.at(-1)
+ if(p?H(raw.x-last.x,raw.y-last.y)>1:H(world(e).x-h.x,world(e).y-h.y)>1)spaceMove(e)
+}
+hand=null
+if(well){source={x:well.x,y:well.y};well=null;universe(true);bang=1;if(!cancel)burst(source.x,source.y,125);return}
+if(p){selectBody(p);[p.vx,p.vy]=cancel?launchVector(h,true):releaseVelocity(h,e.timeStamp);p.hit=t;p.heat=1;if(!cancel&&h.path>3)remember(p,true)
+if(!cancel)ripple(p.x,p.y,h.path<4?.55:.25+.75*min(1,H(p.vx,p.vy)/200))
+energy=min(1,energy+H(p.vx,p.vy)/510);if(h.path<4)burst(p.x,p.y,9)}
+else if(!cancel&&h.path<7){ripple(h.x,h.y,.85);burst(h.x,h.y,19)
+for(let b of planets){let dx=b.x-h.x,dy=b.y-h.y,k=14000*impulse(b)/(dx*dx+dy*dy+430);b.vx+=k*dx;b.vy+=k*dy;remember(b);b.hit=t;b.heat=.7}energy=.7}
+}
+
+function sparks(d){
+c.save();localSpace(c,3);c.globalCompositeOperation='lighter'
+for(let p of dust){let x=p.x,y=p.y;p.x+=p.vx*d;p.y+=p.vy*d;p.vx*=Math.exp(-d*2.3);p.vy*=Math.exp(-d*2.3);p.life-=d*1.48
+c.globalAlpha=cl(p.life,0,1)
+line(x-p.vx*.024,y-p.vy*.024,p.x,p.y,.82,hue(p.h,75))}
+dust=dust.filter(p=>p.life>0)
+for(let w of waves){w.r+=d*72;let k=cl(1-w.r/32,0,1)
+c.globalAlpha=k*k;glow(w.x,w.y,w.r*.6+4,hue(w.h,65))
+for(let j=0;j<3;j++){let a=w.h+j*T/3+w.r*.025;c.beginPath();c.arc(w.x,w.y,w.r,a,a+1.28*k);c.lineWidth=.22+1.6*k;c.strokeStyle=hue(w.h+40*j,77);c.stroke()}}
+waves=waves.filter(p=>p.r<32);c.restore()}
+function sphere(x,y,r,h,i,pulseTime){
+c.save();c.translate(x,y);c.rotate(i===6?1.3:-.32);glow(0,0,r*2,hue(h,43))
+function ring(a){for(let j=0;j<4;j++){c.beginPath();c.ellipse(0,0,r*(1.45+j*.14),r*(.32+j*.05),0,a,a+PI);c.strokeStyle=hue(h+j*41,66);c.lineWidth=.43;c.stroke()
+let w=((i===5?1:-1)*pulseTime*(2.1-j*.23)+j*1.9+T*1000)%T
+if(w>=a&&w<a+PI)dot(r*(1.45+j*.14)*C(w),r*(.32+j*.05)*S(w),1.12,'#fff7cd')}}
+if(i===5||i===6){c.rotate(.16*S(pulseTime*.92+i));ring(PI)}
+c.save();dot(0,0,r,hue(h));c.clip()
+for(let j=-12;j<=12;j++){let y=j*r/12;c.beginPath();for(let k=-12;k<=12;k++){let x=k*r/12;c.lineTo(x,y+r*(.12*S(x/r*3+t+i)+.06*C(j+x/r*4+t*2)))}c.lineWidth=r*.115;c.strokeStyle=hue(h+24*S(j*2)+((i===2&&S(j+t)>0)?-65:0),56+16*S(j*1.6));c.stroke()}
+if(i===4)dot(3,3,2,'#e93662')
+let g=c.createRadialGradient(-r*.36,-r*.5,0,0,0,r);g.addColorStop(0,'#ffffffbd');g.addColorStop(.55,'#ffffff00');g.addColorStop(1,'#150335b0');dot(0,0,r,g);c.restore();if(i===5||i===6)ring(0);c.restore()}
+const cosmos=document.createElement('canvas'),silk=document.createElement('canvas'),brush=silk.getContext('2d')
+cosmos.width=cosmos.height=420;silk.width=silk.height=480
+function galaxy(capacity,starSlots){
+let gl=cosmos.getContext('webgl',{alpha:false,antialias:false})
+if(!gl)return
+let prog=gl.createProgram()
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
+shader(gl.VERTEX_SHADER,'attribute vec2 point;void main(){gl_Position=vec4(point,0.,1.);}')
+shader(gl.FRAGMENT_SHADER,`precision highp float;
+uniform vec3 styles[${capacity}];uniform vec4 tidal[${capacity}];uniform vec3 singularity;uniform float biome; uniform vec2 motion[${capacity}]; uniform vec4 twins[${starSlots}];uniform vec2 solar;
+uniform vec4 pos[${capacity}],core,clock,impact;
+uniform sampler2D trails;uniform vec4 pulses[2];
+float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float noise(vec2 p){vec2 f=fract(p),q=f*f*(3.-2.*f),i=floor(p);return mix(mix(hash(i),hash(i+vec2(1.,0.)),q.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),q.x),q.y);}
+float fb(vec2 p){float s=0.;for(int i=0;i<4;i++){s+=noise(p)*(.54/exp2(float(i)));p=mat2(1.64,1.18,-1.18,1.64)*p+7.3;}return s;}
+mat2 rot(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+vec3 dye(float h){return .52+.48*cos(h+vec3(0.,4.19,2.09));}
+float sparks(vec2 p,float t){vec2 id=floor(p),q=fract(p)-.5;float n=hash(id);return smoothstep(.8,1.,n)*(.62+.38*sin(t+n*942.))*exp(-dot(q,q)*530.);}
+void main(){
+vec2 uv=gl_FragCoord.xy/420.;uv.y=1.-uv.y;
+vec2 p=uv*240.;
+if(singularity.z>.01){
+ vec2 toHole=singularity.xy-p;
+ float radius=singularity.z;
+ float falloff=radius*radius/(dot(toHole,toHole)+radius*radius*.25);
+ p+=toHole*falloff*1.45;
+ uv=p/240.;
+}
+vec2 q=p-core.xy;
+float t=clock.x,phase=clock.y,hot=clock.z,warp=clock.w,r=length(q),a=atan(q.y,q.x);
+float shrink=core.z,consume=core.w;
+// Only the deep sky is displaced. Keep p, uv and q fixed for the
+// interactive stars, galaxy portals, paths and planetary surfaces.
+vec2 space=p-120.-(core.xy-120.)*.08;
+float bendSky=warp*(.8+.32*sin(length(space)*.046-t*.94+phase));
+space=rot(bendSky)*space;
+float wake=0.;
+for(int j=0;j<2;j++){
+ vec4 pulse=pulses[j];
+ if(pulse.w<=0.)continue;
+ vec2 d=p-pulse.xy;
+ float radius=length(d),age=pulse.z;
+ float offset=(radius-age*109.)/27.;
+ float strength=pulse.w*smoothstep(0.,.1,age)*(1.-smoothstep(.54,2.1,age))*exp(-offset*offset*.6);
+ vec2 normal=d/max(radius,6.);
+ space+=rot(bendSky)*(normal*sin(offset*2.6)*14.+vec2(-normal.y,normal.x)*cos(offset*2.)*5.)*strength;
+ wake+=strength;
+}
+vec2 n=rot(phase*.31+.1*sin(t*.08))*(space/83.)+vec2(t*.008,phase);
+float l=length(space)/120.,a0=atan(space.y,space.x+.001);
+float haze=fb(n*1.7+vec2(.3*sin(t*.09),t*.013));
+float fog=fb(n*2.2+2.6*haze);
+float veil=fb(n*3.8+fog*2.+.14*cos(t*.15));
+float band=exp(-2.8*abs(n.y-phase+.35*sin(n.x*2.+phase)+1.6*(haze-.5)));
+float ribs=.5+.5*cos(17.*fog+5.*veil);
+vec3 nebula=mix(dye(phase+3.65+fog*2.),dye(phase+1.25+veil*2.),ribs);
+float glowDust=(.06+band*.92)*pow(veil,2.)+.19*smoothstep(.43,.76,fog)*ribs;
+if(biome<0.)nebula=mix(vec3(.09,.32,.81),vec3(.82,.21,.69),haze*ribs);
+float f=a0*3.+l*9.-t*.19+3.*fog;
+if(biome==0.)glowDust+=.26*pow(.5+.5*cos(25.*haze+8.*fog),6.);
+if(biome==1.){glowDust+=.32*pow(.5+.5*sin(f),3.);nebula=mix(vec3(.23,.12,.95),vec3(.98,.08,.69),ribs);}
+if(biome==2.){glowDust+=.32*pow(.5+.5*sin(14.*n.y+7.*haze+2.*sin(3.*n.x+t*.3)),6.);}
+if(biome==3.)glowDust+=.6*smoothstep(.5,.78,veil);
+if(biome==4.)glowDust*=.42;
+if(biome==5.)glowDust+=.38*pow(.5+.5*cos(27.*l+3.*sin(8.*a0+t*.36)+3.*fog),7.);
+glowDust*=1.+.67*hot+.28*abs(warp)+.56*wake;
+vec3 col=vec3(.008,.012,.052)+vec3(.046,.023,.094)*haze+nebula*glowDust*(.47+.53*smoothstep(.15,.7,l));
+vec2 sky=rot(.002*t)*space;
+col+=vec3(.72,.86,1.)*(sparks(sky*.23,t*1.2)+sparks(sky*.39+12.,t)*.74);
+col+=vec3(.55,.68,.95)*band*smoothstep(.84,1.,hash(floor(space*2.)))*veil;
+
+float s=sin(a*7.+r*.12+sin(t+r*.12)*3.);
+float web=pow(.5+.5*cos(r*.56+s*2.5-t*2.),9.);
+col+=hot*hot*.21*web*dye(phase+a*2.+t+r*.05);
+float radius=solar.x*shrink;
+if(radius>.01){
+float edge=r/radius;
+float rays=fb(vec2(cos(a),sin(a))*9.+vec2(.18*t,edge*.8-t*.35));
+float flare=impact.x;
+col+=mix(vec3(1.,.16,.023),dye(solar.y),biome<0.?0.:.85)*exp(-max(edge-1.,0.)*1.45)*(.34+flare*.5);
+float plume=exp(-abs(edge-1.)*(3.2+3.*sin(a*5.+t)+1.2))*(.28+flare*.22);
+col+=mix(vec3(1.,.25,.04),dye(solar.y+.24),biome<0.?0.:.8)*plume*pow(rays*1.8,3.);
+if(edge<1.4){
+vec2 m=q/radius;
+float plasma=fb(rot(t*.25+edge*2.)*m*4.+t*.16+3.*fb(m*4.-t*.4));
+float vein=.5+.5*cos(plasma*32.+edge*3.+t);
+vec3 sun=mix(vec3(.93,.07,.06),vec3(1.,.79,.13),plasma*1.1);
+sun+=vec3(.48,.54,.3)*(vein*.72+pow(min(edge,1.),5.)*.7);
+if(biome>=0.)sun=mix(sun,sun*(.45+dye(solar.y+plasma)*.88)+dye(solar.y)*.3,.82);if(biome==4.)sun=mix(vec3(.015,.006,.044),dye(solar.y+edge)*2.,smoothstep(.72,.98,edge));
+if(biome==5.)sun+=dye(a*6.+t)*sin(edge*22.+3.*sin(a*8.-t*2.))*.53;
+col=mix(col,sun,1.-smoothstep(.96,1.03,edge));}
+}
+vec4 tr=texture2D(trails,uv);col+=tr.rgb;
+for(int n=0;n<${starSlots};n++){
+ vec4 star=twins[n];if(star.z<.1)continue;
+ vec2 st=(p-star.xy)/star.z;
+ float dist=length(st),th=atan(st.y,st.x+.001);
+ vec3 dyeStar=dye(star.w);
+ col+=dyeStar*exp(-max(0.,dist-1.)*1.7)*(.77+.32*sin(th*9.+t*3.+dist*2.));
+ if(dist<1.1){
+ float f=fb(rot(t*.4+dist)*st*3.+t*.4);
+ col=mix(col,dyeStar*(1.+f)+vec3(.48+.33*sin(f*23.+t*3.)),1.-smoothstep(.91,1.04,dist));}
+}
+vec2 surface=vec2(biome,phase);vec2 chosenUV=vec2(0.);float torn=0.;vec4 nearRing=vec4(0.);int ringOwner=-1;vec4 chosen=vec4(0.);vec2 movement=vec2(0.);int index=-1;int chosenSlot=-1;
+for(int slot=0;slot<${capacity};slot++){
+vec4 b=pos[slot];if(b.z<.25)continue;
+int i=int(styles[slot].z);
+vec2 u=(p-b.xy)/b.z;
+vec4 fall=tidal[slot];
+if(fall.w!=0.){
+ // Invert a sheared spiral in lens space. The inner edge runs ahead of the far edge.
+ vec2 raw=gl_FragCoord.xy/420.;raw.y=1.-raw.y;
+ vec2 rel=raw*240.-singularity.xy;
+ float d=length(rel),rim=singularity.z;
+ if(d<rim||rim<.04)continue;
+ float age=fall.x,stretch=smoothstep(0.,.84,age);
+ float radial=d*(1.-1.45*rim*rim/(d*d+rim*rim*.25));
+ float centerR=mix(fall.y,-.26*rim-.48*b.z,smoothstep(.11,1.,age));
+ float width=b.z*(1.-.76*stretch);
+ float across=(radial-centerR)/width;
+ if(abs(across)>2.65)continue;
+ float angle=atan(rel.y,rel.x);
+ float shear=fall.w*(.88*age+7.35*age*age-2.51*stretch*clamp(across,-1.25,1.25));
+ float delta=angle-fall.z-shear;
+ vec2 tangent=vec2(cos(fall.z),sin(fall.z));
+ float transverse=max(radial,.66*fall.y)*sin(delta)/(b.z*(1.+.52*stretch));
+ float along=across+(cos(delta)-1.)*max(radial,.8*fall.y)/width;
+ u=tangent*along+vec2(-tangent.y,tangent.x)*transverse;
+ if(cos(delta)<-.1&&stretch>.12)continue;
+}
+float dist=length(u);if(dist>2.55)continue;
+float id=float(i),h=b.w,tilt=i==6?1.16:i==5?-.41:.19*sin(id*2.);
+vec2 m=rot(tilt)*u;
+vec3 tint=dye(h);col+=tint*.25*exp(-abs(dist-1.)*3.4);
+if(i==5||i==6||(styles[slot].x==2.&&i==4)){
+ float tick=motion[slot].x,travel=tick*(i==5?2.05:-2.45);
+ vec2 disc=rot(tilt+.16*sin(.92*tick+id))*u;
+ float slope=.37+.096*sin(1.23*tick+id);
+ vec2 localRing=disc/vec2(1.,slope);
+ float ring=length(localRing),theta=atan(localRing.y,localRing.x+.0001);
+ if(disc.y>0.||dist>1.){
+  float inner=1.-smoothstep(.075,.21,abs(ring-1.41));
+  float outer=1.-smoothstep(.075,.2,abs(ring-1.94));
+  float a1=theta-travel,a2=theta-.68*travel+2.6;
+  float arc1=.5+.5*cos(2.*a1),arc2=.5+.5*cos(3.*a2);
+  float dust=.62+.38*cos(11.*a1+3.*sin(a1));
+  vec3 base1=dye(h+1.25*sin(a1)+.42);
+  vec3 base2=dye(h+1.7+1.3*cos(a2));
+  vec3 ribbon=inner*(.18+.87*arc1)*(.19+base1)*(.8+.2*dust)
+             +outer*(.24+.77*arc2)*(.25+base2);
+  if(styles[slot].x<0.)ribbon*=1.3;
+  float alpha=inner*(.48+.44*arc1)+outer*(.43+.51*arc2);
+  vec3 beads=vec3(0.);
+  for(int j=0;j<3;j++){
+   float fj=float(j),an=j==0?travel:.68*travel-2.6+fj*2.094395;
+   vec2 pt=(j==0?1.41:1.94)*vec2(cos(an),sin(an)*slope);
+   vec2 diff=disc-pt;
+   float dd=dot(diff,diff);
+   beads+=(.36*exp(-dd*13.)*(j==0?base1:base2)+vec3(1.,.98,.86)*1.45*exp(-dd*(j==0?56.:78.)));
+  }
+  if(disc.y>0.&&dist<1.02){nearRing=vec4(ribbon+beads,alpha);ringOwner=slot;}
+  else col=col*(1.-alpha)+ribbon+beads;
+ }}
+if(dist>1.02)continue;
+surface=styles[slot].xy;chosen=b;chosenUV=u;torn=fall.x;movement=motion[slot];index=i;chosenSlot=slot;}
+if(index>=0){
+int i=index;vec4 b=chosen;vec2 u=chosenUV;
+float dist=length(u),id=float(i),h=b.w,tilt=i==6?1.16:i==5?-.41:.19*sin(id*2.);
+vec2 m=rot(tilt)*u;vec3 tint=dye(h);
+float z=sqrt(max(0.,1.-dist*dist));vec3 normal=vec3(u,z);
+vec2 dir=normalize(core.xy-b.xy+vec2(.01));
+float lum=dot(normal,normalize(vec3(dir,.45)));
+// Work in a curved disc chart. Longitude compresses towards the limb.
+float local=movement.x, charge=movement.y;
+vec2 plane=m*(1.+.36*(1.-z));
+float lon=atan(m.x,z+.001);
+float lat=asin(clamp(m.y,-1.,1.));
+float tm=local+.4*id;
+vec2 pole=plane-.21*vec2(cos(tm*.43+id),sin(tm*.61));
+float rho=length(pole),angle=atan(pole.y,pole.x+.00001);
+float bend=sin(3.*lon+tm+2.*sin(3.*lat-tm*.61));
+float wave=0.;
+vec3 dark,mid,light;
+if(i==0){
+ // Mercury: rings travelling through liquid silver.
+ wave=13.*rho-3.1*tm+.86*bend;
+ dark=vec3(.11,.055,.41);mid=vec3(.19,.86,.99);light=vec3(1.,.93,.96);
+}else if(i==1){
+ // Venus: slowly opening rose spiral.
+ wave=2.*angle+8.*rho-2.4*tm+.65*sin(3.*angle+tm);
+ dark=vec3(.49,.025,.39);mid=vec3(1.,.34,.18);light=vec3(1.,.94,.49);
+}else if(i==2){
+ // Earth: interleaved blue and green currents.
+ float current=sin(4.*lon+2.7*lat+tm);
+ wave=7.*lat+3.2*current+2.*sin(4.*lat+tm*.7-current)-tm;
+ dark=vec3(.015,.1,.54);mid=vec3(.02,.84,.76);light=vec3(.75,1.,.44);
+}else if(i==3){
+ // Mars: radiating, four-lobed lava flows.
+ wave=10.*rho-2.6*tm+1.6*sin(angle*4.+tm-2.*rho);
+ dark=vec3(.31,.012,.22);mid=vec3(1.,.105,.17);light=vec3(1.,.76,.2);
+}else if(i==4){
+ // Jupiter: pull the bands into a storm with a moving eye.
+ vec2 storm=plane-vec2(.32*sin(.59*tm),.13*cos(.85*tm));
+ float d0=length(storm);
+ vec2 curl=rot(5.3*exp(-2.4*d0)+.32*sin(tm))*storm;
+ float arms=atan(curl.y,curl.x+.00001)*2.+7.5*d0-2.35*tm;
+ float bands=10.*curl.y+1.25*sin(4.*curl.x+tm)+.38*bend;
+ float whirl=mix(sin(arms),sin(bands),smoothstep(.43,1.08,d0));
+ wave=asin(clamp(whirl,-1.,1.))+.22*sin(3.*arms);
+ dark=vec3(.33,.018,.38);mid=vec3(1.,.22,.13);light=vec3(1.,.91,.51);
+}else if(i==5){
+ wave=10.*lat+1.8*sin(3.*lon+tm+lat)+.45*bend-1.7*tm;
+ dark=vec3(.48,.10,.55);mid=vec3(1.,.49,.26);light=vec3(1.,.98,.66);
+}else if(i==6){
+ wave=9.*rho-2.5*tm+1.35*cos(3.*angle-1.6*tm);
+ dark=vec3(.015,.23,.49);mid=vec3(.06,.96,.72);light=vec3(.88,1.,.95);
+}else{
+ wave=2.*angle-9.*rho+2.6*tm+sin(rho*6.+tm);
+ dark=vec3(.095,.025,.50);mid=vec3(.62,.15,.99);light=vec3(.29,.9,1.);
+}
+wave+=1.85*sin(surface.y+rho*(5.+mod(surface.y+id,8.))+sin(tm+surface.y)*2.+angle*floor(2.+mod(surface.y+id,5.)));
+dark=mix(dark,.23*dye(h-1.),.78);mid=mix(mid,dye(h),.8);light=mix(light,.46+.6*dye(h+1.9),.75);
+float flow=.5+.5*sin(wave);
+vec3 rock=mix(dark,mid,smoothstep(.05,.62,flow));
+rock=mix(rock,light,smoothstep(.6,.98,flow));
+float filament=pow(.5+.5*cos(2.*wave+.7),8.);
+rock+=.18*filament*light;
+float bloom=pow(.5+.5*cos(13.*rho-5.*local),6.)*charge;
+rock=mix(rock,.08+.95*dye(h+2.8*flow+local*.39),.23*min(surface.y,1.)+.34*bloom);
+rock+=bloom*.38*light;
+rock=mix(rock,mid,.43*smoothstep(.85,1.,dist)+.28*(1.-smoothstep(2.,7.,b.z)));
+if(surface.x<0.){
+ vec3 acid=rock;
+ vec2 landUV=vec2(lon+.22*local,lat);
+ float rockNoise=fb(landUV*4.);
+ if(i==0)rock=vec3(.93,.85,.79)*(.42+.69*rockNoise);
+ if(i==1)rock=mix(vec3(.91,.47,.12),vec3(1.,.94,.66),fb(landUV*vec2(1.,5.)+bend*.34));
+ if(i==2){
+  float land=fb(landUV*1.78+1.26);
+  rock=mix(vec3(.02,.23,.85),mix(vec3(.14,.75,.29),vec3(.86,.81,.41),smoothstep(.48,.77,land)),smoothstep(.472,.52,land));
+  rock=mix(rock,vec3(.92,1.,1.),max(smoothstep(.85,1.22,abs(lat)),smoothstep(.59,.74,fb(landUV*vec2(3.,7.)+tm*.18))));
+ }
+ if(i==3)rock=mix(vec3(.49,.091,.043),vec3(1.,.48,.22),rockNoise);
+ if(i==4){
+  float bands=sin(18.*lat+1.7*rockNoise)+.62*cos(8.*lat);
+  rock=mix(vec3(.63,.32,.17),vec3(1.,.89,.7),smoothstep(-1.3,.64,bands));
+  rock=mix(rock,vec3(.83,.22,.08),1.-smoothstep(.12,.26,length((m-vec2(.38*sin(tm*.4),.27))*vec2(1.,1.9))));
+ }
+ if(i==5)rock=mix(vec3(.88,.61,.29),vec3(1.,.94,.71),.54+.23*cos(16.*lat+rockNoise));
+ if(i==6)rock=vec3(.34,.9,1.)*(.92+.06*sin(9.*lat+.55*rockNoise));
+ if(i==7)rock=vec3(.1,.36,1.)*(.99+.18*cos(8.*lat+2.*rockNoise));
+ float curl=angle*(2.+mod(id,3.))+rho*(8.+mod(id,4.))-tm*2.3+1.5*sin(3.*angle+tm);
+ float pulse=.5+.5*sin(curl);
+ vec3 iridescence=dye(h+1.86*sin(curl)+.5*sin(2.*wave+tm));
+ float intensity=(i==2?.41:i==4?.66:.81);
+ rock=mix(rock,mix(acid,iridescence,.59),intensity);
+ rock=clamp((rock-.48)*1.34+.48,0.,1.);
+ rock+=.25*pow(pulse,5.)*dye(h+1.4+rho*4.)+.24*pow(.5+.5*cos(wave),6.);
+ if(i==4)rock=mix(rock,vec3(1.,.12,.18),1.-smoothstep(.12,.24,length((m-vec2(.38*sin(tm*.4),.27))*vec2(1.,1.9))));
+}else{
+ float pattern=wave;
+ if(surface.x==0.)pattern=10.*length(fract(plane*1.8+.2*sin(tm+plane.yx*3.))-.5)+tm;
+ if(surface.x==1.)pattern=angle*3.+14.*rho-3.*tm+sin(tm+lon*5.);
+ if(surface.x==2.)pattern=lat*16.+sin(lon*5.+tm)*3.+sin(tm+lon*4.+lat*5.);
+ if(surface.x==3.)pattern=fb(plane*4.+tm*.3)*35.+tm;
+ if(surface.x==4.)pattern=18.*rho-3.*tm+sin(angle*6.+tm)*1.3;
+ if(surface.x==5.)pattern=cos(6.*angle+tm)*3.+rho*11.-tm;
+ rock=mix(rock,dye(h+1.75*sin(pattern)+.48*sin(tm))*(.78+.43*cos(pattern*.95)),.61);
+ rock+=pow(.5+.5*cos(pattern),8.)*.43;
+}
+
+vec3 ball=rock*(.36+.79*smoothstep(-.46,.86,lum));
+ball+=.34*pow(1.-z,2.)*(.67+tint)+.29*pow(max(0.,lum),13.);
+for(int k=0;k<${starSlots};k++){
+ vec4 companion=twins[k];
+ if(companion.z>0.){vec2 d=companion.xy-b.xy;
+ ball+=rock*dye(companion.w)*max(0.,dot(normal,normalize(vec3(d,2.))))*min(.8,23./(length(d)+1.));}}
+if(torn>0.){
+ float filament=.5+.5*cos(rho*12.-local*2.);
+ ball=mix(ball,dye(h+rho*3.+local*.5)*(.56+filament*.54),.5*torn);
+ ball+=torn*.34*filament*dye(h+5.*rho+local);
+}
+if(chosenSlot==ringOwner)ball=ball*(1.-nearRing.a)+nearRing.rgb;
+col=mix(col,ball,1.-smoothstep(.96,1.02,dist));}
+if(consume>0.){
+float k=consume*(1.-smoothstep(.90,1.,consume)),hz=15.*k;
+vec2 f=rot(-.38)*q;float lens=length(vec2(f.x,f.y*3.8));
+float disk=exp(-abs(lens-hz*1.84)*.16)*k*(1.32+.35*sin(a*9.+t*10.));
+col+=disk*dye(a+phase+t*3.)*2.2;
+col+=vec3(1.,.6,.28)*k*exp(-abs(r-hz)*1.3);
+col*=smoothstep(hz-.5,hz+.6,r);
+col=mix(col,vec3(1.,.86,.94)*exp(-r*.9)*(1.9+.6*sin(t*9.)),smoothstep(.78,1.,consume));}
+float nova=impact.y;
+if(nova>0.)col+=nova*exp(-abs(r-(1.-nova)*192.)*.085)*dye(.07*r+phase)*1.8;
+gl_FragColor=vec4(col,1.);
+}`)
+gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))
+gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+let idx=gl.getAttribLocation(prog,'point');gl.enableVertexAttribArray(idx);gl.vertexAttribPointer(idx,2,gl.FLOAT,false,0,0)
+let loc=n=>gl.getUniformLocation(prog,n),surfaceMotion=loc('motion[0]'),arr=loc('pos[0]'),core=loc('core'),time=loc('clock'),impact=loc('impact')
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());for(let f of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,f,gl.CLAMP_TO_EDGE)
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+let pulseLoc=loc('pulses[0]'),stylesLoc=loc('styles[0]'),tidalLoc=loc('tidal[0]'),singularity=loc('singularity'),biomeLoc=loc('biome');let starsLoc=loc('twins[0]'),sunLoc=loc('solar')
+return (x,y,z,pull,points)=>{
+let arr2=new Float32Array(4*starSlots)
+pulseData.fill(0)
+skyPulses.forEach((w,j)=>{if(t-w.born<2.1)pulseData.set([w.x,w.y,t-w.born,w.power],4*j)})
+gl.uniform4fv(pulseLoc,pulseData)
+gl.uniform3fv(stylesLoc,styles);gl.uniform4fv(tidalLoc,tidalData)
+companions.forEach((p,i)=>arr2.set([sx(p.x),sy(p.y),p.r,p.h],4*i))
+gl.uniform3f(singularity,hole?.x??0,hole?.y??0,hole?hole.r*strength(t-hole.start):0);gl.uniform1f(biomeLoc,climate);gl.uniform4fv(starsLoc,arr2);gl.uniform2f(sunLoc,sun.gone?0:starSize,spectrum)
+if(gl.isContextLost())return false
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,silk)
+gl.uniform2fv(surfaceMotion,phaseData);gl.uniform4fv(arr,points);gl.uniform4f(core,x,y,z,pull);gl.uniform4f(time,t%10000,cycle*1.26,energy,spin)
+gl.uniform4f(impact,flare,bang,sx(well?.x??120),sy(well?.y??120));gl.drawArrays(gl.TRIANGLES,0,3);c.drawImage(cosmos,0,0,240,240);return true}}
+// Shader slots identify individual bodies. Surface type i is independent
+// of slot, so repeated transfers can include several copies of one type.
+let skyPaint,styles,phaseData,tidalData,positions,capacity=0,starSlots=0
+function prepareSlots(needed){
+ if(needed<=capacity&&companions.length<=starSlots)return
+ starSlots=max(starSlots,2,2*Math.ceil(companions.length/2))
+ capacity=max(capacity,8*Math.ceil(needed/8))
+ styles=new Float32Array(capacity*3)
+ phaseData=new Float32Array(capacity*2)
+ tidalData=new Float32Array(capacity*4)
+ positions=new Float32Array(capacity*4)
+ try{skyPaint=galaxy(capacity,starSlots)}catch(e){skyPaint=null;console.warn(e)}
+}
+function orbit(d){
+
+if(hand)lastPlay=t
+if(well)well.age+=d
+energy*=Math.exp(-d*.76);flare*=Math.exp(-d*3.2);spin*=Math.exp(-d*1.3)
+bang=max(0,bang-d*.92)
+let pull=well?smooth(well.age/2.65):0,z=well?1-pull:1-bang**3
+let x=sun.x,y=sun.y
+acc+=d;while(acc>=step){stepSpace(step);acc-=step}
+x=sun.x;y=sun.y;let points=positions.fill(0)
+feedDisk(d);tidalData.fill(0)
+for(let f of infall){
+ if(f.star||f.source!==hole)continue
+ let u=cl((t-f.start)/f.duration,0,1)
+ styles.set([f.skin,f.pattern,f.i],3*f.slot)
+ points.set([f.x+f.r*C(f.a),f.y+f.r*S(f.a),f.size,f.h*PI/180],f.slot*4)
+ phaseData.set([f.spin+u*3,u*.6],f.slot*2)
+ tidalData.set([u,f.r,f.a,f.sign],f.slot*4)
+}
+brush.setTransform(2,0,0,2,0,0);brush.clearRect(0,0,240,240);starField();paintIslands();starTrails();localSpace(brush,2);brush.lineCap='butt';brush.lineJoin='round';brush.globalCompositeOperation='lighter'
+for(let p of planets){
+p.heat*=Math.exp(-d*1.6)
+let boost=cl(p.heat*.75+max(0,H(p.vx,p.vy)-80)/500+(hand?.obj===p ? .65:0),0,1)
+p.spin+=d*(.91+.055*p.i+1.75*boost)
+styles.set([p.skin,p.pattern,p.i],3*p.slot);phaseData[p.slot*2]=p.spin;phaseData[p.slot*2+1]=boost
+let px=p.x,py=p.y
+if(well){let a=(6+p.i*.71)*pull,dx=p.x-well.x,dy=p.y-well.y
+px=well.x+z*(dx*C(a)-dy*S(a));py=well.y+z*(dx*S(a)+dy*C(a))}
+p.focus=mix(p.focus,hand?.obj===p?1:0,1-Math.exp(-d*9))
+let r=p.r*Math.sqrt(z)*(1+.11*p.heat+.5*p.focus)
+points.set([sx(px),sy(py),r*sun.scale,p.h*PI/180],4*p.slot)
+let trail=p.trail,last=trail.at(-1)
+if(!last||t-last.t>.024||H(last.x-px,last.y-py)>2.8)trail.push({x:px,y:py,t})
+while(trail.length&&trail[0].t<t-2.25)trail.shift()
+let count=trail.length
+if(count<2)continue
+let f=p.heat+.42*energy
+for(let strand=-1;strand<=1;strand++){
+let px0=trail[0].x,py0=trail[0].y,old=-1
+for(let j=1;j<=count;j++){
+let b=trail[j]||{x:px,y:py,t},a=trail[j-1],n=trail[j+1]||b,k=cl(1-(t-b.t)/2.25,0,1)
+let dx=n.x-a.x,dy=n.y-a.y,offset=strand*(1.05+3.2*f)*S(PI*k)/max(.01,H(dx,dy))
+let X=b.x+dy*offset,Y=b.y-dx*offset
+let x1=(px0+X)*.5,y1=(py0+Y)*.5
+let band=Math.floor(k*16)
+if(band!==old){
+if(old>=0)brush.stroke()
+brush.beginPath();brush.moveTo(j===1?px0:lastX,j===1?py0:lastY)
+brush.globalAlpha=cl((home?.92:1)*(strand?.25:.84)*k*k*(.93+f*.32),.001,1)
+brush.strokeStyle=hue(p.h+(home?164:205)*(1-k)+strand*32+cycle*13,strand?55:72)
+brush.lineWidth=strand?.4+2.5*k:.35+1.35*k;old=band}
+brush.quadraticCurveTo(px0,py0,x1,y1)
+var lastX=x1,lastY=y1;px0=X;py0=Y}
+brush.lineTo(px,py);brush.stroke()}}
+brush.globalAlpha=1
+x=sx(x);y=sy(y);z*=sun.scale;if(!skyPaint?.(x,y,z,pull,points)){
+bg('#10092c','#080522','#180936')
+for(let [u,v,a,h] of stars)dot(u,v,.45,hue(h,85))
+c.drawImage(silk,0,0,240,240);canvasInfall();if(z>.03){if(!sun.gone){glow(x,y,42*z,'#ff3941');dot(x,y,starSize*z,hue(spectrum*57,78))}
+for(let b of companions){glow(sx(b.x),sy(b.y),b.r*3,hue(b.h*57));dot(sx(b.x),sy(b.y),b.r,hue(b.h*57,84))}
+for(let p of planets)sphere(points[p.slot*4],points[p.slot*4+1],points[p.slot*4+2],p.h,p.i,p.spin)}
+if(well){dot(sx(well.x),sy(well.y),14*pull,'black');dot(sx(well.x),sy(well.y),1,'white')}}
+collapseLight();lens();portals();guide()
+}
+function rawPoint(e){
+ let b=cv.getBoundingClientRect()
+ return {x:(e.clientX-b.left)*240/b.width,y:(e.clientY-b.top)*240/b.height}
+}
+function point(e){
+ let p=rawPoint(e),x=p.x-120,y=p.y-120,k=min(1,118/H(x,y))
+ return {x:120+x*k,y:120+y*k}
+}
+
+let islands=[],companions=[],starSize,spectrum,jump=0,transit=null,contacts=new Map(),tap=null,pending=null
+const any=a=>a[Math.floor(rand()*a.length)]
+seed=1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483645
+function spiral(i,offset){
+ let size=16+rand()*5,theta=offset+T*i/3+rand()*.27,d=64+rand()*23,h=(i*121+offset*58)%360,arms=any([2,3,4]),pitch=2+rand()*3
+ let grains=[],map=document.createElement('canvas');map.width=map.height=360
+ let g=map.getContext('2d');g.translate(180,180);g.scale(160,160)
+ g.globalCompositeOperation='lighter'
+ function cloud(x,y,r,f){let z=g.createRadialGradient(x,y,0,x,y,r);z.addColorStop(0,f);z.addColorStop(1,'transparent');g.fillStyle=z;g.fillRect(x-r,y-r,2*r,2*r)}
+ cloud(0,0,1.1,'hsla('+h+',88%,43%,.48)')
+ for(let k=0;k<3400;k++){
+  let u=rand(),r=.03+.91*u,a=k%arms*T/arms+pitch*Math.sqrt(u)+(rand()+rand()-1)*.53
+  let x=r*C(a),y=r*S(a),alpha=(1-u*.84)
+  if(k%9===0)cloud(x,y,.12,'hsla('+(h+u*65)+',95%,50%,'+alpha*.37+')')
+  g.fillStyle='hsla('+(h+u*70+rand()*38)+',90%,81%,'+alpha*.81+')'
+  grains.push({x,y,z:(rand()-.5)*.58,r:.4+rand(),col:g.fillStyle});g.fillRect(x,y,.006+rand()*.016,.007+rand()*.014)
+ }
+ cloud(0,0,.38,'#ffd783');cloud(0,0,.16,'white')
+ return {x:120+d*C(theta),y:120+d*S(theta),h,size,map,grains,tilt:rand()*T,aspect:.58+rand()*.34,spin:rand()-.5,count:i+1}
+}
+function paintIslands(){
+ brush.save();brush.globalCompositeOperation="lighter"
+ for(let g of islands){
+  brush.save();brush.translate(g.x,g.y);brush.rotate(g.tilt);brush.scale(1,g.aspect)
+  brush.rotate(t*(.17+g.spin*.26));let r=g.size*1.22
+  brush.drawImage(g.map,-r,-r,2*r,2*r);brush.restore()
+ }
+ brush.restore()
+}
+const homes=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']
+const climates=['Prism reef','Violet cyclone','Solar ribbons','Star nursery','Eclipse','Electric lotus']
+let home=true,climate=0,skyDepth=[],lastClimate=-1,selection=null
+
+function makeSystem(dest){
+ jump++;dust=[];waves=[];hand=well=selection=null;bang=0;universe()
+ hole=selected=null;sun.gone=false;collapses=[];infall=[];stellarTap=null
+ home=!dest
+ climate=home?-1:lastClimate<0?Math.floor(rand()*6):(lastClimate+1+Math.floor(rand()*5))%6
+ if(!home)lastClimate=climate
+ cycle=home?0:1+rand()*14
+ let count=dest?.count??1
+ spectrum=home?.68:dest.h*PI/180
+ populate(count,dest?.cargo)
+ count=companions.length+1
+ arrived=dest?.cargo?.length?t:-100
+ let a=rand()*T;islands=list(3,i=>spiral(i,a))
+ let destinations=[1,2,3]
+ for(let g of islands)g.count=destinations.splice(Math.floor(rand()*destinations.length),1)[0]
+ skyDepth=list(470,i=>({x:rand()*280-20,y:rand()*280-20,z:.13+rand()**3*.87,ph:rand()*T,h:any([42,200,214,282,330])}))
+ $('h1').textContent=home?'Our Solar System':dest.title||nextTitle()
+ $('#status').textContent=home?'MILKY WAY  ·  8 PLANETS':climates[climate].toUpperCase()+'  ·  '+count+(count===1?' SUN':' SUNS')+'  ·  '+planets.length+' PLANETS'
+ document.body.style.setProperty('--accent',home?'#ffd496':hue(spectrum*57,79))
+}
+
+function grabStar(e,s){
+ let p=point(e),x=s?sx(s.x):sun.x,y=s?sy(s.y):sun.y
+ hand={id:e.pointerId,sun:!s,star:s,t,path:0,x:p.x,y:p.y,ox:x-p.x,oy:y-p.y,vx:0,vy:0,last:e.timeStamp}
+ let b=s||sun;selected=null;hand.initial={vx:b.vx,vy:b.vy};b.vx=b.vy=0;b.hit=t
+ cv.setPointerCapture(e.pointerId)
+}
+function steerStar(e){
+ let h=hand,p=point(e),dx=p.x-h.x,dy=p.y-h.y,d=max(.008,(e.timeStamp-h.last)*.001)
+ h.path+=H(dx,dy);h.moved=t;twist(p.x,p.y,dx,dy)
+ if(d>.09)h.vx=h.vy=0
+ h.vx=mix(h.vx,dx/d,.57);h.vy=mix(h.vy,dy/d,.57);h.x=p.x;h.y=p.y;h.last=e.timeStamp
+ let align=1-smooth(h.path/15),x=p.x+h.ox*align,y=p.y+h.oy*align
+ if(h.sun)moveSun(x,y)
+ else{let s=h.star,k=min(1,108/max(1,H(x-120,y-120)));s.x=120+(x-120)*k;s.y=120+(y-120)*k;s.hit=t}
+}
+function releaseStar(e,cancel){
+ let h=hand,s=h.star
+ if(!cancel){let p=point(e);if(H(p.x-h.x,p.y-h.y)>.1)steerStar(e)}
+ let b=s||sun;selectBody(b)
+ ;[b.vx,b.vy]=launchVector(h,cancel||e.timeStamp-h.last>95)
+ if(!cancel&&h.path>3)ripple(b.x,b.y,min(1,.25+h.path/90))
+ hand=null
+}
+function starField(){
+ brush.save();brush.globalCompositeOperation='lighter'
+ for(let b of skyDepth){
+  if(b.gone)continue
+  let z=b.z,x=b.x+z*(9*C(t*.13)+.13*(sun.x-120)),y=b.y+z*(9*S(t*.17)+.13*(sun.y-120))
+  b.px=x;b.py=y
+  let f=.71+.29*S(t*(.7+z)+b.ph),r=.25+z*z*.76
+  brush.globalAlpha=(.49+.49*z)*f
+  brush.fillStyle=hue(b.h,86);brush.beginPath();brush.arc(x,y,r,0,T);brush.fill()
+  if(z>.86){
+   let l=r*(2+2*f)
+   brush.fillRect(x-l,y-.22,l*2,.44);brush.fillRect(x-.22,y-l,.44,l*2)
+   let g=brush.createRadialGradient(x,y,0,x,y,6);g.addColorStop(0,hue(b.h,72));g.addColorStop(1,'transparent')
+   brush.globalAlpha=.38*f;brush.fillStyle=g;brush.fillRect(x-6,y-6,12,12)
+  }
+ }
+ brush.restore()
+}
+
+
+function nearest(x,y,limit=29){
+ let best=null
+ for(let g of islands){let r=H(g.x-x,g.y-y);if(r<limit){limit=r;best=g}}
+ return best
+}
+// Seven rows of seven bits, with a stepped rake and wider-than-tall pixels.
+const glyphs={
+ A:[62,127,99,99,127,99,99],B:[126,127,99,126,99,127,126],
+ C:[63,127,96,96,96,127,63],D:[124,126,103,99,103,126,124],
+ E:[127,127,96,126,96,127,127],F:[127,127,96,126,96,96,96],
+ G:[63,127,96,111,99,127,62],H:[99,99,99,127,99,99,99],
+ I:[63,63,12,12,12,63,63],J:[31,31,3,3,99,127,62],
+ K:[99,102,108,120,108,102,99],L:[96,96,96,96,96,127,127],
+ M:[99,119,127,107,99,99,99],N:[99,115,123,107,111,103,99],
+ O:[62,127,99,99,99,127,62],P:[126,127,99,127,126,96,96],
+ Q:[62,127,99,99,107,126,61],R:[126,127,99,127,124,102,99],
+ S:[63,127,96,62,3,127,126],T:[127,127,12,12,12,12,12],
+ U:[99,99,99,99,99,127,62],V:[99,99,99,99,54,62,28],
+ W:[99,99,99,107,127,119,99],X:[99,119,54,28,54,119,99],
+ Y:[99,99,54,28,12,12,12],Z:[127,127,6,28,48,127,127],
+ 0:[62,127,103,107,115,127,62],1:[12,28,60,12,12,63,63],
+ 2:[126,127,3,62,96,127,127],3:[126,127,3,30,3,127,126],
+ 4:[99,99,99,127,63,3,3],5:[127,127,96,126,3,127,126],
+ 6:[62,127,96,126,99,127,62],7:[127,127,3,6,12,24,24],
+ 8:[62,127,99,62,99,127,62],9:[62,127,99,63,3,127,62]
+}
+function nameplate(title,k){
+ if(k<=.336||k>=.724)return
+ let enter=smooth((k-.336)/.054),exit=smooth((k-.659)/.065)
+ let letters=title.toUpperCase(),w=Math.min(8,Math.floor(550/(letters.length*8-4))),h=Math.min(6,w-1)
+ let length=(letters.length*8-4)*w
+ c.save();c.setTransform(1,0,0,1,360,445);c.globalAlpha=enter*(1-exit)
+ let fade=c.createLinearGradient(0,-58,0,58)
+ fade.addColorStop(0,'transparent');fade.addColorStop(.42,'#030721e8');fade.addColorStop(.61,'#030721e8');fade.addColorStop(1,'transparent')
+ c.fillStyle=fade;c.fillRect(-360,-58,720,116)
+ c.beginPath();c.rect(-325*enter,-44,650*enter,88);c.clip()
+ for(let pass=0;pass<3;pass++){
+  let x=-length/2
+  for(let ch of letters){
+   if(ch===' '){x+=4*w;continue}
+   for(let j=0;j<7;j++){
+    let y=Math.round((j-3.5)*h),skew=(1-Math.floor(j/2))*Math.floor(w*.5)
+    c.fillStyle=pass===0?'#0a0823':pass===1?'#6942bb':ch.match(/[0-9]/)?'#ffcf81':j<3?'#fffef1':j===3?'#d2fcff':'#78ecff'
+    for(let i=0;i<7;i++)if(glyphs[ch][j]&(64>>i)){
+     let xx=x+i*w+skew
+     if(!pass)c.fillRect(xx-2,y-2,w+4,h+7)
+     else c.fillRect(xx,y+(pass===1?3:0),w,h)
+    }
+   }
+   x+=w*8
+  }
+ }
+ c.restore()
+}
+
+function nextTitle(){
+ let n=1+Math.floor(rand()*300)
+ let name=any(['Ve','Iri','Na','Astra','Fae','Eo','Thal','Or','Ly','Syl','Ar','Ny'])+any(['lune','xis','phora','ra','dara','vyn','ma','tis','elle','ion','mir','sea'])
+ return name+' '+String(n).padStart(2,'0')
+}
+let hover=null,press=null
+const tapWindow=850
+function highlight(){
+ if(tap&&performance.now()-tap.time>tapWindow)tap=null
+ let g=tap?.g||hover
+ if(!g||transit||hand&&press?.moved)return
+ let r=g.size+3+S(t*3)*.6
+ c.save();c.translate(g.x,g.y);c.lineCap='round'
+ for(let i=0;i<3;i++){
+  let lit=i<(tap?.count||0),a=-PI/2+i*T/3
+  c.beginPath();c.arc(0,0,r,a+.11,a+T/3-.11)
+  c.lineWidth=lit?2.55:1.5;c.strokeStyle='#070927ad';c.stroke()
+  c.strokeStyle=lit?'#9cfff7':'#ffffffad';c.lineWidth=lit?1.65:.62
+  c.shadowColor='#4ccaff';c.shadowBlur=lit?9:0;c.stroke();c.shadowBlur=0
+ }
+ c.restore()
+}
+function markGalaxy(g){
+ let now=performance.now()
+ let count=tap?.g===g&&now-tap.time<=tapWindow?tap.count+1:1
+ tap={g,count,time:now}
+ if(count===3){show(0);highlight();fly(g)}
+}
+function aim(g){
+ hover=g
+ cv.style.cursor=g?'pointer':'grab'
+}
+cv.onpointerleave=()=>aim(null)
+function fly(g){
+ if(!g||transit)return
+ aim(null);press=null;g.title=nextTitle()
+
+ const shot=document.createElement('canvas')
+ shot.width=shot.height=720;shot.getContext('2d').drawImage(cv,0,0)
+ let field=list(1450,i=>{
+  let a=rand()*T,r=8+rand()**.7*150
+  return {x:r*C(a),y:r*S(a),z:rand()*9+.1,r:.19+rand()**5*1.15,h:i%3?g.h+rand()*62:194+rand()*45}
+ })
+ let cloud=document.createElement('canvas');cloud.width=cloud.height=640
+ let m=cloud.getContext('2d')
+ m.globalCompositeOperation='lighter'
+ for(let i=0;i<1550;i++){
+  let a=rand()*T,r=35+rand()*243,x=320+r*C(a),y=320+r*S(a),size=rand()*24+2
+  let intensity=.45+.44*S(a*4+r*.015+S(r*.05))
+  let grad=m.createRadialGradient(x,y,0,x,y,size)
+  grad.addColorStop(0,'hsla('+(g.h+90*S(a+r*.007))+',98%,64%,'+intensity*.13+')')
+  grad.addColorStop(1,'transparent');m.fillStyle=grad;m.fillRect(x-size,y-size,2*size,2*size)
+ }
+ transit={g,shot,start:performance.now(),changed:false,field,cloud,phase:t*(.17+g.spin*.26)}
+ hand=pending=tap=null;contacts.clear()
+}
+function flight(now,d){
+ let {g,shot,field,cloud,phase}=transit
+ let k=cl((now-transit.start)/3990,0,1),pan=smooth(k/.28)
+ let cx=mix(g.x,120,pan),cy=mix(g.y,120,pan),roll=.7*pan+.56*smooth((k-.26)/.58)
+ let zoom=Math.exp(3.9*smooth(k/.49))
+ let accelerate=smooth((k-.14)/.32),brake=smooth((k-.62)/.37),speed=accelerate*(1-brake)
+ let distance=8*(k<.5?k*k*2:1-2*(1-k)**2)
+ c.fillStyle='#030415';c.fillRect(0,0,240,240)
+ if(k<.42){
+  c.save();c.translate(cx,cy);c.rotate(roll);c.scale(zoom,zoom)
+  c.globalAlpha=1-smooth((k-.21)/.21)
+  c.drawImage(shot,-g.x,-g.y,240,240)
+  c.restore()
+ }
+ // Reproject the destination's spiral in depth as the camera crosses its disc.
+ if(k<.62){
+  c.save();c.translate(cx,cy);c.rotate(g.tilt+roll);c.globalCompositeOperation='lighter'
+  let u=smooth((k-.1)/.29),s=g.size*zoom,az=phase+u*.75
+  c.scale(1,mix(g.aspect,1,u));c.rotate(az)
+  c.globalAlpha=.68*smooth(k/.16)*(1-smooth((k-.21)/.2))
+  c.drawImage(g.map,-s*1.15,-s*1.15,s*2.3,s*2.3)
+  for(let b of g.grains){
+   let z=1+u*b.z-.98*smooth((k-.29)/.36)
+   if(z<.02)continue
+   let scale=s/z,px=b.x*scale,py=b.y*scale
+   if(H(px,py)>180)continue
+   let size=cl(scale*.004*b.r,.2,2.2)
+   c.globalAlpha=.53*u*(1-smooth((k-.38)/.22))
+   c.fillStyle=b.col;c.beginPath();c.arc(px,py,size*.58,0,T);c.fill()
+  }
+  c.restore()
+ }
+ if(k>.54){
+  if(!transit.changed){makeSystem(g);transit.changed=true}
+  let arrival=smooth((k-.54)/.46),scale=.018+.982*smooth((k-.54)/.4)**1.65
+  c.save();c.translate(120,120);c.rotate(.42*(arrival-1));c.scale(scale,scale);c.translate(-120,-120)
+  c.beginPath();c.arc(120,120,120,0,T);c.clip()
+  show(d)
+  c.restore()
+  if(arrival<1){
+   let r=120*scale,g2=c.createRadialGradient(120,120,.23*r,120,120,r)
+   let a=1-smooth((k-.94)/.06)
+   g2.addColorStop(0,'transparent');g2.addColorStop(.74,'rgba(3,4,21,'+a*.68+')');g2.addColorStop(1,'rgba(3,4,21,'+a+')')
+   c.fillStyle=g2;c.fillRect(0,0,240,240)
+  }
+ }
+ c.save();c.translate(cx,cy);c.rotate(roll);c.globalCompositeOperation='lighter'
+ for(let i=0;i<5;i++){
+  let z=(i+5-distance%5)%5
+  let r=258/(z+.01)
+  c.save();c.rotate(1.4*i+.28*distance);c.globalAlpha=.68*speed*smooth(z/.55)*smooth((5-z)/1.5)
+  c.drawImage(cloud,-r,-r,2*r,2*r);c.restore()
+ }
+ c.globalAlpha=speed
+ glow(0,0,75,hue(g.h,25));glow(0,0,26,hue(g.h,51));glow(0,0,8,'#fffbd7')
+ for(let b of field){
+  let z=b.z-distance
+  if(z<.03||z>4.8)continue
+  let x=b.x/z,y=b.y/z,r=H(x,y)
+  if(r>182)continue
+  let tail=z/(z+.23*speed),w=cl(b.r/z,.19,1.8)
+  c.globalAlpha=smooth(k/.24)*(1-smooth((k-.76)/.24))*smooth((4.8-z)/2)*min(1,.85/z+.22)
+  line(x*tail,y*tail,x,y,w,hue(b.h,73))
+  if(w>.57){dot(x,y,w*.8,'white');if(w>1.06)glow(x,y,w*6,hue(b.h,45))}
+ }
+ c.restore()
+ nameplate(g.title,k)
+ if(k===1)transit=null
+}
+
+function show(d){
+
+ updateCollapse();orbit(d);sparks(d)
+}
+function tapStar(body,p){
+ let now=performance.now(),prior=stellarTap
+ let count=prior?.body===body&&now-prior.time<=tapWindow?prior.count+1:1
+ stellarTap={body,x:p.x,y:p.y,time:now,count}
+ if(count===3){
+  stellarTap=null
+  implode(body,!body.star)
+ }
+}
+let prev=0
+function tick(now){
+ let d=min(.045,(now-prev)/1000);prev=now;t+=d;c.setTransform(3,0,0,3,0,0)
+ if(transit){
+ flight(now,d)
+ }else{
+ show(d);highlight()
+ }
+ requestAnimationFrame(tick)
+}
+function abortPress(){
+ if(hand?.frozen)Object.assign(hand.frozen.body,hand.frozen.prior)
+ press=pending=hand=tap=stellarTap=null
+}
+cv.onpointerdown=e=>{
+ if(transit||e.button!==0)return
+ let p=point(e);cv.setPointerCapture(e.pointerId);contacts.set(e.pointerId,p)
+ if(contacts.size>1){abortPress();return}
+ let g=nearest(p.x,p.y,25)
+ press={...p,g,moved:false,born:performance.now(),bright:brightStar(p)}
+ if(tap?.g!==g)tap=null
+ aim(null)
+ let local=world(e),planet=selectPlanet(local.x,local.y),s=companions.find(b=>H(local.x-b.x,local.y-b.y)<b.r+4)
+ if(s||planet||(!sun.gone&&H(local.x-sun.x,local.y-sun.y)<starSize+3)){
+  let backup=[s,planet,sun].filter(Boolean).map(body=>({body,prior:{vx:body.vx,vy:body.vy,hit:body.hit,heat:body.heat}}))
+  spaceDown(e);if(hand)hand.frozen=backup.find(a=>a.body===held(hand))
+ }else pending=e
+}
+cv.onpointermove=e=>{
+ if(transit)return
+ let p=point(e)
+ if(!contacts.has(e.pointerId)){
+  if(e.pointerType==='mouse')aim(nearest(p.x,p.y,25))
+  return
+ }
+ if(!press||contacts.size!==1)return
+ if(!press.moved&&H(p.x-press.x,p.y-press.y)<(press.g||press.bright||held(hand)?.star?4:1.5))return
+ press.moved=true;tap=stellarTap=null
+ if(pending){spaceDown(pending,true);pending=null}
+ if(hand)spaceMove(e)
+}
+cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
+ if(!contacts.delete(e.pointerId))return
+ if(e.type!=='pointerup'||!press){abortPress();return}
+ let origin=press,p=point(e);press=null
+ if(origin.g&&!origin.moved&&H(p.x-origin.x,p.y-origin.y)<5){
+  if(hand?.frozen)Object.assign(hand.frozen.body,hand.frozen.prior)
+  stellarTap=null;hand=pending=null;markGalaxy(origin.g);return
+ }
+ tap=null
+ if(!origin.moved&&H(p.x-origin.x,p.y-origin.y)<5){
+  let b=held(hand),last=stellarTap,body=b?.star?b:origin.bright
+  // A fast moving sun may have drifted away from the previous tap.
+  if(last&&!last.body.gone&&performance.now()-last.time<tapWindow&&H(p.x-last.x,p.y-last.y)<6&&(!body||!body.star))body=last.body
+  if(body&&!body.gone){
+   if(hand?.frozen)Object.assign(hand.frozen.body,hand.frozen.prior)
+   hand=pending=selected=null
+   if(performance.now()-origin.born<=500)tapStar(body,p)
+   else stellarTap=null
+   return
+  }
+ }
+ stellarTap=null
+ if(pending)spaceDown(pending,true)
+ pending=null;if(hand)spaceUp(e)
+}
+cv.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&e.deltaY<0&&!contacts.size&&!transit){let p=point(e);fly(nearest(p.x,p.y,24))}}
+cv.ongesturestart=cv.ongesturechange=e=>e.preventDefault()
+makeSystem();requestAnimationFrame(tick)
+</script></body></html>

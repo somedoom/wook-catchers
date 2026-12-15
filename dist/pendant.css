@@ -21,9 +21,13 @@
 :is(#presetPanel,#loopTransfer) button:enabled:hover{background:#fff7ca}
 :is(#presetPanel,#loopTransfer) button:active{box-shadow:var(--sink)}
 #presetPanel #sendStatus,#loopTransfer #loopTransferStatus{padding:8px 10px;margin-bottom:0;background:var(--paper);font-size:13px;box-shadow:var(--sink)}
-#presetPanel #presetPalette{display:flex;align-items:center;gap:3px;padding:9px;box-shadow:var(--sink);background:var(--paper);margin-top:8px}
-#presetPalette i{width:clamp(19px,6vw,30px);height:25px;border:1px solid var(--edge)}
-#presetPalette i:first-child{margin-left:auto}
+#presetPanel #presetPalette{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:12px;padding:10px 7px;box-shadow:var(--sink);background:var(--paper);margin-top:9px}
+#presetPalette i{display:block;height:28px;border:1px solid var(--edge);box-shadow:inset 2px 2px #ffffff55,inset -2px -2px #30234744;margin-bottom:5px}
+#presetPanel .version-note{font-size:13px}
+#presetPanel a{color:#493578;text-decoration:underline}
+#presetPanel #sendLegacy[hidden]{display:none}
+#presetPanel #sendLegacy{width:100%;margin-bottom:6px;background:#ffecba}
+@media(max-width:370px){#presetPanel #presetPalette{font-size:10px;gap:2px;padding-inline:4px}}
 #loopTransfer progress{width:100%;accent-color:#147960}
 #loopTransfer #loopTransferStatus{margin-bottom:10px}
 @media(max-width:365px){

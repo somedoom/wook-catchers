@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ouroboros · Wook Studio</title>
+<link rel="icon" href="assets/paint-desk/ouroboros.svg"><link rel="stylesheet" href="preset-window.css"></head>
+<body class="ouroboros">
+<main>
+<header><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros<i></i><a href="./" id="studio">Back to Studio</a></header>
+<section><canvas width=720 height=720 aria-label="Ouroboros snake game"></canvas></section>
+<footer><div class="reading"><div id="score"></div><h1>Ouroboros</h1></div><div class="tools"><nav><button>Play</button><button id="reset" aria-label="New game">New game</button></nav><details><summary>Touch guide</summary><p></p></details><a class="switch" href="orbit.html"><img alt="" src="assets/paint-desk/orbit.svg">Orbit Explorer</a></div></footer>
+</main>
+<script>
+document.getElementById('studio').onclick=()=>{if(history.length===1)window.close()};
+</script>
+<script>
+const $=q=>document.querySelector(q),cv=$('canvas'),c=cv.getContext('2d'),buttons=[...document.querySelectorAll('button')]
+const {sin:S,cos:C,hypot:H,atan2:A,PI,min,max,abs,exp,sqrt}=Math,T=PI*2,cl=x=>max(0,min(x,1)),mix=(a,b,f)=>a+(b-a)*f,smooth=x=>cl(x)**2*(3-2*cl(x))
+let seed=33,rand=()=>((seed=seed*16807%2147483647)/2147483647),list=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)),col=(h,l=60,a=1)=>'hsla('+h+',92%,'+l+'%,'+a+')'
+function dot(x,y,r,f,b=r,a=0){c.fillStyle=f;c.beginPath();c.ellipse(x,y,r,b,a,0,T);c.fill()}
+function line(p,f,w=.5,fill=false){c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);if(fill){c.fillStyle=f;c.fill()}else{c.lineWidth=w;c.strokeStyle=f;c.stroke()}}
+function curve(d,f,w=0){let path=new Path2D(d);if(w){c.lineWidth=w;c.strokeStyle=f;c.stroke(path)}else{c.fillStyle=f;c.fill(path)}}
+function gradient(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
+function aura(x,y,r,f){dot(x,y,r,gradient(c.createRadialGradient(x,y,0,x,y,r),[f,'transparent']))}
+function at(x,y,a=0,s=1){c.save();c.translate(x,y);c.rotate(a);c.scale(s,s)}
+function end(){c.restore()}
+function star(x,y,r,f){line([x-r,y,x-r*.2,y-r*.2,x,y-r*1.5,x+r*.2,y-r*.2,x+r,y,x+r*.2,y+r*.2,x,y+r*1.5,x-r*.2,y+r*.2],f,0,true)}
+const sky=list(285,i=>[rand()*240-120,rand()*240-120,rand(),i])
+let t,mode,finger,dt,chain,angle,pull,blooms,forest,particles,rings,wind,charge,last,background
+function burst(x,y,h,n=24){for(let i=0;i<n;i++){let a=rand()*T,v=6+rand()*42;particles.push({x,y,h:h+rand()*42,vx:C(a)*v,vy:S(a)*v-12,life:1,r:rand()*.9+.25})}particles=particles.slice(-440)}
+function ring(x,y,h){rings.push({x,y,h,born:t})}
+function dust(){
+ for(let [x,y,r,i] of sky){let u=mode===2?120-((t*(r+1)*4+y+120)%240):y+2*C(t+i);let l=.5+.45*S(t*2+i);dot(x+S(i+t)*2,u,.15+.49*r,col([43,177,68][mode],78,l));if(r>.962)star(x+S(i+t)*2,u,l*2,'#fffada')}
+ for(let p of particles){p.life-=dt*.44;p.x+=dt*(p.vx+6*S(t*3+p.y*.1));p.y+=dt*p.vy;p.vx*=exp(-1.4*dt);p.vy=mix(p.vy,-14,dt*2);if(p.life<=0)continue
+ aura(p.x,p.y,p.r*5,col(p.h,55,p.life*.52));dot(p.x,p.y,p.r*p.life,col(p.h,82))}
+ particles=particles.filter(p=>p.life>0)
+ for(let p of rings){let k=cl((t-p.born)/1.5);c.beginPath();c.arc(p.x,p.y,k*137,0,T);c.lineWidth=.2+1.3*(1-k);c.strokeStyle=col(p.h,73,(1-k)**2);c.stroke()}
+ rings=rings.filter(p=>t-p.born<1.5)
+}
+function buildSky(){
+ let g=gradient(c.createRadialGradient(0,-15,2,0,0,140),[['#3b1846','#171335','#10091e'],['#083668','#07193a','#02061e'],['#275657','#13263b','#180e31']][mode]);c.fillStyle=g;c.fillRect(-120,-120,240,240)
+ for(let i=0;i<80;i++)aura(rand()*240-120,rand()*240-120,rand()*55+10,col([260,198,180][mode]+rand()*70,48,.065))
+ if(mode===2)woods()
+ for(let i=0;i<11000;i++)dot(rand()*240-120,rand()*240-120,rand()*.36,'#ede2ff12')
+ background=document.createElement('canvas');background.width=background.height=cv.width;background.getContext('2d').drawImage(cv,0,0)
+}
+// A logarithmic stack of rosettes. A layer enters at the pupil, expands,
+// and fades beyond the bezel. Its index determines the petal geometry.
+const petalPaths=['M0 1 Q-.97 .1 0 0 Q.97 .1 0 1Z','M0 1 Q-.6 .4 -.3 .22 L0 0 .3 .22 Q.6 .4 0 1Z','M0 1 L-.37 .46 Q-.52 .16 0 0 Q.52 .16 .37 .46Z','M0 1 C-.06 .66 -.68 .28 0 0 C.68 .28 .06 .66 0 1Z'].map(d=>new Path2D(d))
+const lozenge=new Path2D('M0 .94 Q-.23 .4 0 .12 Q.23 .4 0 .94Z')
+function circle(r,color,w){
+ c.beginPath();c.arc(0,0,r,0,T);c.strokeStyle=color;c.lineWidth=w;c.stroke()
+}
+function blossom(n,r,hue,variant,phase,rich){
+ at(0,0,phase)
+ const d=petalPaths[variant%4]
+ for(let i=0;i<n;i++){
+  c.rotate(T/n)
+  let h=hue+32*S(i*T/n*3+t*.63)
+  at(0,-r,0,r*.69)
+  c.scale(8/n,1)
+  c.fillStyle=col(h,35,.28);c.fill(d)
+  c.lineWidth=(rich?.77:.48)/(r*.69);c.strokeStyle=col(h+17,73,.9);c.stroke(d)
+  c.strokeStyle=col(h+70,66,.84);c.stroke(lozenge)
+  end()
+  if(rich){dot(0,-r*.84,r*.056,col(h+38,73),r*.109);dot(0,-r*.84,r*.022,'#fffbea')}
+  else{
+   dot(0,-r*.91,max(.49,r*.011),'#ffd585')
+   if(r>32)line([0,-r*.85,0,-r*.58],col(h+78,80,.8),.36)
+  }
+ }
+ end()
+}
+function solar(){
+ let heat=1-exp(-points*.23),flash=exp(-max(0,t-bite)*1.55)
+ let darkness=.65+.26*rest
+ let base=Math.floor(depth)
+ aura(0,0,105,col(236+palette,27,.43));aura(0,0,52,'#090522ef')
+ for(let layer=base-4;layer<=base+1;layer++){
+  let r=82*2.08**(depth-layer),id=layer+4096
+  let strength=smooth((r-4)/11)*(1-smooth((r-92)/130))
+  if(strength<=0)continue
+  let n=[12,8,14,10,16,9][id%6],h=palette+layer*39+253+18*S(.65*t+layer)
+  let phase=id*.863+(id%2?1:-1)*(.054*t+depth*.24)
+  at(0,0,phase);c.globalAlpha=strength*darkness
+  blossom(n,r,h,id,0,false)
+  blossom(n,r*.85,h+68,id+1,PI/n+.068*S(t+layer),false)
+  circle(r*.48,col(h+45,82,.74),.45)
+  if(r>29){
+   circle(r*.965,'#ffd591a8',.44)
+   for(let j=0;j<n;j++){
+    c.rotate(T/n)
+    line([0,-r*.96,r*S(PI/n)*.57,-r*.64,0,-r*.44,-r*S(PI/n)*.57,-r*.64,0,-r*.96],col(h+125,75,.61),.39)
+    star(0,-r*.72,1.38,'#ffdf9c')
+    if(r>55)for(let k=1;k<=4;k++)dot(.93*r*S(k*T/(n*5)),-.93*r*C(k*T/(n*5)),.36+k*.035,col(h+76,79))
+   }
+   if(heat>.13||flash>.15){
+    c.globalAlpha*=min(1,heat+.45*flash);c.rotate(-phase*1.5)
+    let p=[]
+    for(let m=0;m<=256;m++){let u=m*T/256,w=r*(.74+.13*S(n*u+t)+.048*C(n*2*u-t*1.2));p.push(w*C(u),w*S(u))}
+    line(p,col(h+138,72),.52);circle(r*.63,col(h,74,.62),.36)
+   }
+  }
+  end()
+ }
+ aura(0,0,14,'#09041b');circle(3.9,col(palette+290,80,.55),.4);star(0,0,2.2,'#fff5cf')
+}
+function galacticFruit(){
+ const {x,y,h}=food,n=6+points%4
+ let pulse=1+.044*S(t*4),r=9.6
+ at(x,y,.14*S(t*2),pulse)
+ aura(0,0,23,col(h,58,.87))
+ // Crescent stem and two aurora leaves.
+ curve('M-1 -7 Q-2 -12 3 -15','#ffcf7c',1.35)
+ curve('M0 -9 Q1 -17 10 -15 Q6 -8 0 -9','#44ffc2')
+ curve('M0 -9 Q-6 -8 -8 -14 Q-2 -15 0 -9','#94ff7b')
+ line([1,-10,7,-14],'#05506b',.66)
+ let tilt=.54*S(t*.83+points)
+ function orbitHalf(start){
+  c.beginPath();c.ellipse(0,1,14.4,3.5,tilt,start,start+PI);c.lineWidth=.76;c.strokeStyle=col(h+98,84);c.stroke()
+ }
+ orbitHalf(PI)
+ const body=new Path2D('M0 -7.4 C12 -13 12 4 5 9 Q2 11 0 9.5 Q-4 11 -7 7 C-12 -1 -10 -12 0 -7.4Z')
+ c.fillStyle=gradient(c.createRadialGradient(-2,-2,.5,0,1,11),['#ffeb99',col(h+64,48),col(h,22),col(h,72)])
+ c.fill(body);c.strokeStyle='#fff0b4';c.lineWidth=.8;c.stroke(body)
+ c.save();c.clip(body);c.translate(0,.65)
+ for(let j=0;j<3;j++){
+  let a=t*1.3+j*T/3
+  for(let i=0;i<30;i++){
+   let z=i/30,u=a+z*3.9,w=z*10
+   dot(w*C(u),w*S(u),.28+.23*C(i*3)**2,col(h+160*z,84,.85))
+  }
+ }
+ blossom(n,r*.93,h+88,points,-t*.66,true)
+ blossom(n,r*.57,h+186,points+1,t*.81,true)
+ dot(0,0,1.8,'#fff4af');star(0,0,2.18,'white');end()
+ orbitHalf(0)
+ let a=t*2.6
+ dot(14.4*C(a)*C(tilt)-3.5*S(a)*S(tilt),1+14.4*C(a)*S(tilt)+3.5*S(a)*C(tilt),1.16,'#fffcd0')
+ end()
+}
+function scaleHue(i,j){
+ let wave=S(i*.14-t*2.1)
+ return 168+31*S(i*.115-t)+j*8+charge*150+palette+rest*(54*wave+26*S(.45*t))
+}
+const tile=new Path2D('M-6 0 Q-2 -5 5 -3 L7 0 L5 3 Q-2 5 -6 0')
+function crown(skull){
+ c.save();c.clip(new Path2D(skull))
+ for(let j=-3;j<=3;j++)for(let k=0;k<6;k++){
+  let x=-15+k*5.4+(abs(j)%2)*2.6,y=j*(3.6-.23*k),h=scaleHue(-k,j)
+  at(x,y,-.11*j,.55-.035*k)
+  c.fillStyle=col(h,23+7*S(t*3-k*.9+j));c.fill(tile)
+  c.strokeStyle=col(h+28,73,.85);c.lineWidth=.76;c.stroke(tile)
+  line([-3,0,2,-1],col(h+64,81),.68);end()
+ }
+ end()
+}
+
+function drawSnake(){
+ for(let i=chain.length-1;i>0;i--){
+ let p=chain[i],q=chain[i-1],a=A(q.y-p.y,q.x-p.x),r=(7.6+rest*1.35)*(1-.93*(i/chain.length)**(5+rest*6))*(1+.075*S(i*.36+t*3))
+ at(p.x,p.y,a);dot(0,0,5,'#190e24',r+1.3)
+ for(let j=-2;j<=2;j++){
+ let y=j*r*.36,b=1-abs(j)*.15,x=-abs(j)*1.45,h=scaleHue(i,j)
+ at(x,y,j*.12,b);c.scale(1,r/12)
+ c.fillStyle=col(h,22+9*C(i*.3-t*2)-j*3+5*rest);c.fill(tile)
+ c.strokeStyle=abs(j)===2||i%6===0?'#ffce7d':col(h,65);c.lineWidth=.52;c.stroke(tile)
+ line([-4,0,2,-1,4,0],col(h,72,.7),.7);end()}
+ if(i%3===0)dot(0,0,1.15,'#ffeab3')
+ end()}
+ let p=chain[0]
+ at(p.x,p.y,heading(),.72+.23*rest)
+ if(t-bite<.45||S(t*2)>.76){let x=24+3*S(16*t);line([14,0,x,2*S(13*t),x+5,-3],'#fa5a91',.8);line([x,2*S(13*t),x+5,3],'#fa5a91',.8)}
+ let skull='M-16 0 Q-18 -17 -6 -14 Q4 -13 10 -7 Q22 -5 17 0 Q22 5 10 7 Q4 13 -6 14 Q-18 17 -16 0'
+ curve(skull,'#082536');crown(skull);curve(skull,'#ffe096',1)
+ for(let s of [-1,1]){c.save();c.scale(1,s)
+ curve('M-6 7 Q-18 9 -26 18 Q-11 15 -4 11','#ffc56b')
+ curve('M-13 4 Q-8 16 3 10 L14 4 L5 2 Z',col(scaleHue(0,s),37,.5))
+ curve('M-14 2 L-6 8 Q-2 1 9 4 L16 1','#6ffff1',.7)
+ curve('M-5 8 Q0 1 8 6 Q3 13 -5 8','#ffb333');dot(2,7,1.2,'#1c0922',2.8,.4);dot(3,6,.7,'white')
+ dot(13,2.7,1.9,'#051627',.8,-.2);end()}
+ line([-14,0,-8,-4,0,0,-8,4],'#fed574',0,true);dot(-8,0,2.3,'#ed3e7e');end()
+}
+function coords(e){let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*240/r.width-120,y=(e.clientY-r.top)*240/r.height-120,k=min(1,112/(H(x,y)||1));return {x:x*k,y:y*k}}
+let target,points,food,state,bite,boost,rotate=0,topScore=0
+let rest=1,depth=0,palette=0,zoom=0,orbitAngle=-1,grip=null,ending=0,fade=1
+const active=$('button'),count=140
+function label(){
+ $('#score').textContent='FRUIT '+points+'   ·   BEST '+topScore
+ active.textContent=({idle:'Play',play:'Pause',pause:'Resume',unwind:'Returning',pull:'Play'})[state]
+ active.disabled=state==='unwind'
+ $('h1').textContent=state==='pause'?'Paused':'Ouroboros'
+ $('p').textContent=state==='idle'||state==='pull'?'Pull the serpent’s head into the center to begin. Each fruit takes you deeper into the mandala.':state==='unwind'?'The circle closes.':'Drag to steer. Eat the mandala fruit and avoid your coils. Every third bite opens a kaleidoscope.'
+}
+function rim(a){
+ let r=103+3.1*S(5*a-1.9*t)+1.3*C(9*a+t*2.2)
+ return {x:r*C(a),y:r*S(a)}
+}
+function around(){
+ chain=list(count,i=>rim(orbitAngle-i*(T-.11)/(count-1)))
+ angle=A(chain[0].y-chain[2].y,chain[0].x-chain[2].x)
+}
+function ready(){
+ points=0;rest=fade=1;state='idle';grip=target=finger=null;bite=boost=-20;charge=0
+ food={x:0,y:0,h:316};around();label()
+}
+function init(){
+ mode=0;particles=[];rings=[];t=0;orbitAngle=-.92;palette=depth=zoom=0
+ c.setTransform(3,0,0,3,360,360);c.lineJoin=c.lineCap='round';buildSky();ready()
+}
+function beginPull(p=chain[0]){
+ grip={start:p,auto:false,steer:null}
+ state='pull';label()
+}
+function play(){
+ if(state==='pause'){state='play';label();return}
+ if(state==='idle')beginPull()
+ if(state!=='pull'||grip.auto)return
+ grip.auto=true
+ grip.startRadius=H(chain[0].x,chain[0].y)
+ grip.age=0
+ angle=heading()
+}
+function dragHead(p){
+ let g=grip,a=g.start
+ if(!g.auto&&(H(a.x,a.y)-H(p.x,p.y)>15||H(p.x,p.y)<62))play()
+ if(g.auto)g.steer=p
+}
+function swim(d,v,goal,turnRate){
+ let h=chain[0],turn=A(S(goal-angle),C(goal-angle))
+ angle+=max(-d*turnRate,min(d*turnRate,turn))
+ h.x+=v*d*C(angle);h.y+=v*d*S(angle)
+ let r=H(h.x,h.y)
+ if(r>107){h.x*=107/r;h.y*=107/r}
+ for(let i=1;i<chain.length;i++){
+  let p=chain[i],q=chain[i-1],x=p.x-q.x,y=p.y-q.y,k=min(1,4.55/max(.001,H(x,y)))
+  p.x=q.x+x*k;p.y=q.y+y*k
+ }
+}
+function reel(){
+ let g=grip
+ if(!g.auto){orbitAngle+=dt*.255;around();return}
+ // Swim through the turn using exactly the same joints as live play.
+ // Shed the long outer train in place rather than remapping the whole body.
+ let h=chain[0]
+ for(let j=0;j<4;j++){
+  g.age+=dt/4
+  let r=H(h.x,h.y),v=mix(27,114,smooth(g.age/.29))-62*smooth((58-r)/29)
+  swim(dt/4,v,A(-h.y,-h.x),5.5)
+ }
+ let r=H(h.x,h.y)
+ rest=1-smooth((g.startRadius-r)/(g.startRadius-33))
+ let n=Math.round(mix(27,count,rest))
+ while(chain.length>n){
+  let p=chain.pop()
+  particles.push({x:p.x,y:p.y,h:scaleHue(chain.length,0),vx:-.26*p.x,vy:-.26*p.y,life:.43,r:1.38})
+ }
+ if(r<=32){
+  state='play';rest=0;grip=null;target=g.steer;label()
+ }
+}
+function finish(){
+ state='unwind';ending=t;target=finger=null
+ let p=chain[0];orbitAngle=A(p.y,p.x)
+ ring(p.x,p.y,42);burst(p.x,p.y,43,32);zoom+=.66;label()
+}
+function homeward(){
+ let elapsed=t-ending
+ fade=1-smooth((elapsed-.18)/.92)
+ if(elapsed<1.1)return
+ if(elapsed>=3.18){ready();return}
+ let u=smooth((elapsed-1.1)/2.08)
+ rest=1;fade=smooth((elapsed-1.1)/.26)
+ orbitAngle+=dt*(.26+T*6*(elapsed-1.1)*(3.18-elapsed)/2.08**3)
+ around()
+ chain.length=max(3,Math.ceil(count*u))
+}
+active.onclick=()=>{if(state==='play'){state='pause';label()}else play()}
+$('#reset').onclick=init
+cv.onpointerdown=e=>{
+ if(finger!==null||state==='unwind')return
+ let p=coords(e)
+ if(state==='idle'){
+  if(H(p.x-chain[0].x,p.y-chain[0].y)>24)return
+  beginPull(p)
+ }else if(state==='pause')play()
+ if(state==='play')target=p
+ cv.setPointerCapture(e.pointerId);finger=e.pointerId
+}
+cv.onpointermove=e=>{
+ let p=coords(e)
+ if(state==='idle')cv.style.cursor=H(p.x-chain[0].x,p.y-chain[0].y)<24?'grab':'default'
+ if(finger!==e.pointerId)return
+ if(state==='pull')dragHead(p)
+ if(state==='play')target=p
+}
+cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=e=>{
+ if(finger!==e.pointerId)return
+ if(state==='pull'&&!grip.auto){
+  if(e.type==='pointerup')dragHead(coords(e))
+  if(!grip.auto){state='idle';grip=null;label()}
+ }
+ finger=null
+}
+onkeydown=e=>{
+ let k=['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].indexOf(e.key)
+ if(k>=0){e.preventDefault();if(state!=='play')play();if(grip)grip.steer={angle:k*PI/2};else target={angle:k*PI/2}}
+ if(e.key===' '&&e.target===document.body){e.preventDefault();active.click()}
+}
+
+function eat(){
+ zoom+=.96;points++;topScore=max(points,topScore);bite=t
+ if(points%3===0)boost=t
+ burst(food.x,food.y,food.h,55);ring(food.x,food.y,food.h);label()
+ for(let i=0;i<5;i++)chain.push({...chain.at(-1)})
+ let best=-1,chosen
+ for(let i=0;i<70;i++){
+ let a=rand()*T,r=sqrt(rand())*91,x=r*C(a),y=r*S(a)
+ let near=chain.reduce((d,p)=>min(d,H(x-p.x,y-p.y)),200)
+ if(near>best){best=near;chosen={x,y,h:(food.h+137)%360}}
+ if(near>43)break
+ }
+ food=chosen
+}
+function move(d){
+ let h=chain[0],goal=angle
+ if(target){
+ if('angle' in target)goal=target.angle
+ else if(H(target.x-h.x,target.y-h.y)<10)target=null
+ else goal=A(target.y-h.y,target.x-h.x)
+ }
+ let radius=H(h.x,h.y),out=A(h.y,h.x)
+ if(radius>93&&C(goal-out)>-.14){
+ let side=S(angle-out)>=0?1:-1
+ goal=out+side*(PI*.55+smooth((radius-93)/15)*.66)
+ }
+ swim(d,52+min(34,points*2.8),goal,4.6)
+ if(reachesFruit())eat()
+ if(bitesCoil())finish()
+}
+function heading(){
+ return A(chain[0].y-chain[2].y,chain[0].x-chain[2].x)
+}
+function reachesFruit(){
+ // The swept face and the fruit's luminous ring count, even on an oblique turn.
+ let a=heading(),x=food.x-chain[0].x,y=food.y-chain[0].y
+ let forward=x*C(a)+y*S(a),side=y*C(a)-x*S(a)
+ return H(forward-min(11,max(-5,forward)),side)<21.5
+}
+function bitesCoil(){
+ // Use the rendered snout, independent of the much more generous fruit reach.
+ let a=heading(),x=chain[0].x+10.7*C(a),y=chain[0].y+10.7*S(a)
+ for(let i=7;i<chain.length;i++){
+  let p=chain[i-1],q=chain[i],dx=q.x-p.x,dy=q.y-p.y
+  let u=cl(((x-p.x)*dx+(y-p.y)*dy)/(dx*dx+dy*dy||1))
+  let hit=1.55+4.8*(1-.93*((i-1+u)/chain.length)**5)
+  if((x-p.x-u*dx)**2+(y-p.y-u*dy)**2<hit*hit)return true
+ }
+ return false
+}
+function render(now){
+ dt=min(.04,(now-rotate)/1000);rotate=now
+ if(state!=='pause'){
+ t+=dt
+ if(state==='idle'){orbitAngle+=dt*.255;around()}
+ else if(state==='pull')reel()
+ else if(state==='unwind')homeward()
+ else for(let j=0;j<4&&state==='play';j++)move(dt/4)
+ let shift=zoom*(1-exp(-dt*2.6))
+ depth+=dt*(.092+min(points,12)*.004)+shift;zoom-=shift
+ palette+=shift*47+dt*(4+rest*5)
+ charge=smooth((t-boost)/.35)*(1-smooth((t-boost-3)/1.5))
+ c.drawImage(background,-120,-120,240,240);dust()
+ solar()
+ if(charge>0){
+ at(0,0,t*.25);c.globalCompositeOperation='lighter'
+ for(let i=0;i<12;i++){
+ c.rotate(T/12)
+ for(let j=0;j<chain.length;j+=2){
+ let b=chain[j];dot(b.x,b.y,3.4,col(j*7+t*74+i*24,52,charge*.15))}
+ }
+ end()}
+ if(state==='play')galacticFruit()
+ if(state==='idle'||state==='pull'){
+  let h=chain[0];aura(h.x,h.y,25,'#ffcf554e')
+  at(0,0,0,1+rest*.53);galacticFruit();end()
+ }
+ c.save();c.globalAlpha=fade;drawSnake();end()
+ if(state==='unwind'){
+  let u=cl((t-ending)/1.1)
+  if(u<1){
+   for(let i=0;i<chain.length;i++){
+    let p=chain[i],f=smooth((u-.42*i/chain.length)/.58)
+    let a=A(p.y,p.x)+f*3.9,r=H(p.x,p.y)*(1-f)
+    if(f>0&&f<1){aura(r*C(a),r*S(a),6,col(48+160*f,64,.8));star(r*C(a),r*S(a),1.8,'#fff3bc')}
+   }
+  }
+ }
+ }
+ requestAnimationFrame(render)
+}
+init();requestAnimationFrame(render)
+</script></body></html>

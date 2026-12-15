@@ -329,6 +329,29 @@ def check_clear_loop(page):
     print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
 
 
+def check_paint_desk(page):
+    q = page.locator
+    assert q("#toolName").inner_text() == "Soap bubbles · Free play"
+    q("#guide").click()
+    assert q("#dialog details").count() == 5
+    q("#dialog summary").last.click()
+    assert q("#dialog details").last.locator("p").first.is_visible()
+    q("#close").click()
+    page.get_by_role("button", name="Koi", exact=True).press("Enter")
+    assert q(".material:focus").inner_text() == "Koi"
+    q("#matNext").click()
+    page.get_by_role("button", name="Prism bloom", exact=True).press("Enter")
+    assert q(".mode:focus").inner_text() == "Prism bloom"
+    assert q("#toolName").inner_text() == "Koi · Prism bloom"
+    assert q("#audioModes canvas").count() == 6 and q("#audioSetA").is_hidden()
+    q("#audioModes button").first.click()
+    assert q("#toolName").inner_text() == "Bass Ripple"
+    q("#audioBack").click()
+    assert q("#screen").evaluate("el=>el===document.activeElement")
+    assert q("#toolName").inner_text() == "Koi · Prism bloom"
+    print("PASS paint desk focus, active tools, guide, visualizers and return", flush=True)
+
+
 def use_silent_track(page):
     # Exercise the same local file picker used by Studio.
     import io
@@ -638,6 +661,9 @@ def smoke(url):
         check_glitter(page)
         assert q("#touchMode").count() == 0
         assert q("#materialCount").inner_text() == "10"
+        check_paint_desk(page)
+        page.reload()
+        q(".material").first.wait_for()
         shelf = q(".material").all_inner_texts()
         q("#matNext").click()
         shelf += q(".material").all_inner_texts()

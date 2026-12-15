@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
+Local follow-up to v37. Added the brush and mode readout, pixel pencil, coordinates and illustrated audio buttons. Kept keyboard focus on selected tools. Fixed the Canvas link opening an audio preview after a reload. Audio controls now accept dropped tracks and put the file picker beside the visualizer controls on phones. Help and Device info use paint desk windows.
+
 Polished the paint desk menus and tool labels while keeping the Silkscreen headings and pixel art. Restored lavender selection feedback, paired Export and Clear loop on small phones and aligned shelf links below the mixer.
 
 Restored the original pixel paint desk, simulator and gesture guide. Retained the strangedream footer and local file playback. The release checks use a silent WAV from the browser file picker.

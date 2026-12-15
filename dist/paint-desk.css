@@ -215,3 +215,79 @@
 .studio-credit {padding:14px 4px 6px;text-align:center;color:var(--muted);font-size:13px}
 .studio-credit span {font-weight:600}
 #audioTrackName {overflow-wrap:anywhere;max-width:100%}
+
+/* Paint tools and the display ruler */
+#canvas {scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
+.paint-desk .stage-foot {container-type:inline-size;gap:6px;padding-block:3px;letter-spacing:0}
+#toolStatus {min-width:0;gap:4px;font:12px Tahoma,Geneva,Arial,sans-serif;color:var(--ink)}
+#toolStatus i {--icon-size:20px}
+#toolStatus i[hidden] {display:none}
+#toolStatus #toolName {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
+#pixelPosition {justify-content:end;min-width:12ch;white-space:pre}
+@container (max-width:420px){.paint-desk .stage-foot>span:first-child {display:none}}
+.paint-desk #screen.drawing {cursor:url("assets/paint-desk/pencil.svg") 2 21,crosshair}
+.paint-desk #screen:focus-visible {outline:2px dashed #b8ffdb;outline-offset:3px}
+.paint-desk #studio .material[aria-pressed=true] {background:#d9f0da;border-color:#3f6355}
+.paint-desk #studio #palettePresets button[aria-pressed=true] {background:#342945;color:white}
+.paint-desk #studio :is(.bank,.mode,.free-mode,.material,#audioModes button,#palettePresets button):focus-visible {outline-offset:0}
+@media (hover:hover) and (pointer:fine){
+ .paint-desk #studio :is(.material,.mode,.bank,.free-mode,#audioModes button,#palettePresets button):not(:disabled,[aria-pressed=true]):hover {background:#fff9db;border-color:#65517c}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .paint-desk .material:hover .tool-pixel {transform:translateY(-2px)}
+ .paint-desk .material:active .tool-pixel {transform:translateY(1px)}
+}
+
+/* Give the six sound tools their own pictures, like the effect shelf. */
+.paint-desk #audioModes button {min-width:0;gap:7px;padding:5px 7px;line-height:1.25}
+#audioModes canvas {flex:none;image-rendering:pixelated;box-shadow:0 0 0 1px #181526,1px 1px #fffdf3}
+#audioControls[data-empty] :is(.audio-loop,.audio-source,.audio-timeline) {display:none}
+#audioControls[data-empty] .audio-transport {grid-column:1/-1;justify-content:flex-start;gap:12px}
+#audioControls[data-empty] #audioStatus {text-align:left}
+#studio #audioControls[data-empty] #audioPlay {background:#c2efdd;color:#22362f}
+#studio #audioControls.is-dragging {outline:2px dashed #5f4777;outline-offset:2px;background:#e2d9f0}
+#studio .audio-loop-marks {color:#604888}
+#studio #audioScrub,#studio #audioLoopCycle {accent-color:#695199}
+#studio #audioTrackName {font-size:12px;color:#493e58}
+#studio .audio-preview {min-width:0}
+#studio #audio-preview .audio-preview-heading {gap:4px}
+#studio .audio-heading-actions button {white-space:nowrap}
+@media(max-width:1100px){
+ .paint-desk #audioModes button {gap:5px}
+}
+@media(max-width:720px) {
+ .paint-desk #audioModes button {flex-direction:column;gap:4px;line-height:1.15;padding:6px 3px}
+ #audioModes canvas {width:20px;height:20px}
+ #audio-preview .audio-preview {padding:8px;gap:6px}
+ #studio .audio-controls {gap:6px}
+ #studio .audio-transport {flex-wrap:wrap}
+ #studio #audioStatus {flex:1 1 110px}
+ #studio .sim-controls:has(#gesture:not([hidden])) #gesture {order:1;flex-basis:100%;text-align:center}
+ #studio #audio-preview:has(#audioBack:not([hidden])) #canvas {scroll-margin-top:8px}
+ #studio #audio-preview .audio-preview {border-block:1px solid #938697;background:var(--paper)}
+ #studio #audio-preview .audio-preview-heading {background:#ddd3ed;margin:-8px -8px 0;padding:6px 8px}
+ #studio #audio-preview .audio-preview-heading>div:first-child {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+ .menu-bar nav a.nav-active {background:#514274;box-shadow:var(--sink);color:#fff}
+}
+@media(max-width:380px) {
+ .paint-desk #audioModes button {flex-direction:row;min-height:40px}
+}
+
+/* The two help windows stay independent of the tank and USB dialogs. */
+#dialog {width:min(456px,94vw);max-height:86dvh;padding:3px;border:2px solid var(--edge);border-radius:0;background:var(--chrome);color:var(--ink);box-shadow:var(--lift),5px 6px #28203a80;font:13px/1.45 Tahoma,Geneva,Arial,sans-serif}
+#dialog[open]{display:flex;flex-direction:column}
+#dialog::backdrop {background:#21183460;backdrop-filter:none}
+#dialog .dialog-top {padding:4px 5px;gap:6px;margin:1px;background:#423260;color:#fff7dd}
+#dialog .dialog-top img {margin:0;width:27px;image-rendering:pixelated}
+#dialog #windowTitle {font:16px/1.2 var(--pixel);letter-spacing:-.5px;margin:0;flex:1}
+#dialog #close {width:29px;height:28px;border:1px solid var(--edge);border-radius:0;background:var(--chrome);box-shadow:var(--lift);color:var(--ink)}
+#dialog #close:active {box-shadow:var(--sink)}
+#dialogBody {overflow:auto;padding:8px;min-height:0}
+#dialogBody :is(li,p) {font:inherit;color:var(--ink);margin:8px 2px}
+#dialogBody a {color:#513675}
+#dialogBody details {border:1px solid #796e80;background:var(--paper);margin-bottom:4px}
+#dialogBody summary {cursor:pointer;box-shadow:var(--lift);padding:8px 10px;font-weight:bold;background:#ede6d9}
+#dialogBody details[open] summary {background:#c1e4d8;box-shadow:var(--sink)}
+#dialogBody summary:hover {background:#fff6cc}
+#dialogBody details p {margin:10px 12px}
+#dialogBody .statrow {border-color:#aca2aa}

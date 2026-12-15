@@ -21,7 +21,7 @@ const cap=x=>min(1,max(0,x));
 // Local coordinates make each deposit a sculpted footprint. The same field drives
 // edge softness, surface normals and refraction when a mode folds the pigment.
 function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint){
- const rx=radius*aspect,ry=radius/aspect,reach=max(rx,ry);
+ const rx=radius*aspect,ry=radius/aspect,reach=max(rx,ry)+(mat===4?1:0);
  const ca=cos(angle),sa=sin(angle);
  const fluid=mat===0||mat===10||mat===11;
  for(let py=max(0,floor(y-reach));py<=min(S-1,Math.ceil(y+reach));py++){
@@ -34,6 +34,10 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
     const width=(1-u)*.53;
     bump=cap(1-abs(v)/width)*sqrt(1-u*u);
    }else if(shape==='facet')bump=1-abs(u)-abs(v);
+   else if(shape==='hex'){
+    const edge=max(abs(u),.5*abs(u)+.8660254*abs(v));
+    bump=cap((.8660254-edge)*min(rx,ry)+.5);
+   }else if(shape==='strip')bump=cap(min(rx*(1-abs(u)),ry*(1-abs(v)))+.5);
    else if(shape==='flake')bump=cap((1-max(abs(u),abs(v)))*5);
    else if(shape==='film'){
     if(r2>=1)continue;
@@ -147,6 +151,12 @@ export function makePigment(){
    if(hasMetal&&metal[i]>.74&&metal[i]>.5*h){workIds[i]=3;chrome(i,x,y,metal[i],t,bg);continue;}
    if(h<.016)continue;
    const mat=workIds[i],color=rgb[mat],opts=optics[mat];
+   if(mat===4){
+    // The whole foil face reflects one colour. Only coverage fades at its edge.
+    const foil=tints[i];
+    out[i*4]=foil>>16&255;out[i*4+1]=foil>>8&255;out[i*4+2]=foil&255;
+    out[i*4+3]=255*cap(h/3.2);continue;
+   }
    if(mat===5){
     // Thin suspended wisps scatter lavender light. Dense cores absorb it.
     const transmission=Math.exp(-h*.59),opacity=1-Math.exp(-h*1.48);
@@ -189,7 +199,6 @@ export function makePigment(){
      pigment=[11,12,32][k]+[59,84,196][k]*ribbon+[71,39,99][k]*fresnel;
      glass=.13;highlight=shine*214+ribbon**5*110+fresnel*28;
     }
-    if(mat===4){const flash=max(0,cos(finish[i]+t*3.2))**10;pigment=100+81*cos(k*2.1+finish[i]+nx*.6);highlight=flash*148+shine*98;glass=.17;}
     if(mat===16){pigment=(131+98*cos(k*2.1+finish[i]))*(.77+.23*light);highlight=8*light;glass=.06;}
     if(mat===7){pigment=[92,166,207][k]*(.55+.50*light)+[45,44,38][k]*fresnel;highlight+=50*caustic;}
     if(mat===9){const star=max(0,cos(t*2.8+finish[i]))**12;pigment=[245,196,147][k]+[5,29,90][k]*cos(finish[i]);highlight=star*105+shine*42;glass=.16;}

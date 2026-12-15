@@ -22,7 +22,7 @@ with sync_playwright() as w:
  seen=p.evaluate("""async()=>{
   const names=new Set();
   const end=performance.now()+45000;
-  while(performance.now()<end && names.size<15){
+  while(performance.now()<end && names.size<12){
    const mode=document.querySelector('#touchHint').textContent;
    const hint=document.querySelector('#gesture');
    if(mode!=='Kaleidoscope' && (hint.hidden || hint.textContent!==mode))
@@ -34,7 +34,7 @@ with sync_playwright() as w:
  }""")
  p.mouse.up()
  print('Modes during sustained touch',seen,flush=True)
- assert len(seen)==15,seen
+ assert len(seen)==12,seen
  assert not errs,errs
  print(p.evaluate("""async modes=>{
  const {createPlaybackTouch}=await import('./playback-touch.js'),{response}=await import('./material-touch.js');

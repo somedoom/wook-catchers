@@ -29,10 +29,13 @@ byId('sendPet').onclick = () => {
     swatch.style.background = 'color(srgb-linear ' + rotatePigment(pigments[tissue], angle, tissue).join(' ') + ')';
     palette.append(swatch);
   }
-  const selection = byId('petColours').querySelector('[aria-pressed=true]');
+  const selection = byId('petBase').selectedOptions[0];
+  const custom = byId('petEditor').dataset.custom === 'true';
   const note = byId('presetHueNote');
-  note.hidden = selection.value === 'aurelia';
-  note.textContent = selection.title + ' is a Studio palette. The pendant uses the single hue previewed here.';
+  note.hidden = selection.value === 'aurelia' && !custom;
+  note.textContent = custom
+    ? 'Part colours stay in Studio. The pendant uses the single base hue shown above.'
+    : selection.textContent + ' is a Studio palette. The pendant uses the single hue previewed here.';
   status.textContent = initial;
   panel.showModal();
 };

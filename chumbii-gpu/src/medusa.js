@@ -105,7 +105,8 @@ export class Medusa {
 
     static async initStatic(physics) {
         Medusa.uniforms.matrix = uniform(new THREE.Matrix4());
-        for(const key of ["crown","rim","fold","pearl","underside"]) Medusa.uniforms[key]=uniform(new THREE.Vector3());
+        for(const key of ["crown","rim","fold","pearl","underside",
+            "curl","curlShade","curlEdge","curlPearl","threadEdge","threadPearl"]) Medusa.uniforms[key]=uniform(new THREE.Vector3());
         Medusa.uniforms.burstColor = uniform(new THREE.Color());
         Medusa.uniforms.burstPower = uniform(0);
         Medusa.uniforms.burstTravel = uniform(0);

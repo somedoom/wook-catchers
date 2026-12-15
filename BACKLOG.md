@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Chumbii’s colour editor now separates bell, rim, underside, curls and tentacles. A part keeps its custom colour until its arrow resets it. Eight named base palettes remain available. CHUM1 still carries one base hue and a swim seed. Browser checks cover separate colours, saving and reset. Physical verification remains pending.
+
 Added seven optional Chumbii palettes and restored the lock after the approved colour-only change. Aurelia retains the original slider. The browser saves the palette and angle. CHUM1 still stores only the angle and swim seed. Verify the base hue on hardware separately.
 
 Added Send loop for standalone Chumbii firmware. Check transfer, playback timing, power-cycle retention, switch and interruption recovery on physical hardware. Browser tests use simulated serial streams.

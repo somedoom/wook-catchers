@@ -50,36 +50,62 @@ export function tissueColours(style,angle){
   return result;
 }
 
-// A miniature bell and three trailing arms, sampled from the actual
-// palette. The buttons keep their home colours while the slider turns.
-export function swatch(style){
-  const pixels=[
-    '     cccc     ',
-    '   cppccccr   ',
-    '  cppcccccrr  ',
-    ' ccpcccccrrrr ',
-    ' ccccrcrcrrfr ',
-    'rcrcrrrcrrrrfr',
-    'rrfrfrfrfrfrff',
-    ' uufuffufufuu ',
-    '  r  pfrf  r  ',
-    ' r  fp rf   r ',
-    ' r  fr pf   r ',
-    '  r  rf pr r  ',
-    '  r  rp rf r  ',
-    ' r  rpf  r  r ',
-    '    r f     r ',
-    '   r    f     '
-  ];
-  const {crown:c,rim:r,fold:f,pearl:p,underside:u}=tissueColours(style,style.angle);
-  const canvas=document.createElement('canvas');
-  canvas.width=14;canvas.height=16;
-  const ctx=canvas.getContext('2d');
-  for(const [symbol,rgb] of Object.entries({c,r,f,p,u})){
-    ctx.fillStyle='color(srgb-linear '+rgb.join(' ')+')';
-    pixels.forEach((line,y)=>{
-      for(let x=0;x<line.length;x++)if(line[x]===symbol)ctx.fillRect(x,y,1,1);
-    });
+// Source colours repeat deliberately. They used to be shared by different
+// surfaces. The original appearance survives until a part is edited.
+export const parts=[
+  {id:'bell', name:'Bell', sample:'crown'},
+  {id:'rim', name:'Rim', sample:'rim'},
+  {id:'underside', name:'Underside', sample:'underside'},
+  {id:'curls', name:'Curls', sample:'curl'},
+  {id:'threads', name:'Tentacles', sample:'thread'}
+];
+
+// Three.js starts the thin filaments at sRGB #ddddff.
+const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+const pale=linear(221/255);
+
+export function partColours(style,angle,edits={}){
+  const base=tissueColours(style,angle);
+  const filament=rotatePigment([pale,pale,1],angle);
+  // Preserve depth within a section. Shadows lean cooler, highlights
+  // have less pigment, and every layer keeps its base luminance.
+  function paint(source,part,offset=0,strength=.28){
+    const ink=edits[part];
+    if(!ink)return source;
+    return tint([ink.hue+offset,strength*ink.saturation],0,luminance(source));
   }
-  return canvas;
+  return {
+    crown:paint(base.crown,'bell'),
+    fold:paint(base.fold,'bell',-18,.32),
+    pearl:paint(base.pearl,'bell',12,.06),
+    rim:paint(base.rim,'rim'),
+    underside:paint(base.underside,'underside',0,.34),
+    curl:paint(base.fold,'curls',0,.32),
+    curlShade:paint(base.underside,'curls',-28,.25),
+    curlEdge:paint(base.rim,'curls',11,.23),
+    curlPearl:paint(base.pearl,'curls',22,.07),
+    thread:paint(filament,'threads'),
+    threadEdge:paint(base.rim,'threads'),
+    threadPearl:paint(base.pearl,'threads',9,.07)
+  };
+}
+
+export function inkFromRGB([r,g,b]){
+  const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
+  const m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
+  const s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+  const a=1.9779984951*l-2.428592205*m+.4505937099*s;
+  const y=.0259040371*l+.7827717662*m-.808675766*s;
+  const max=Math.max(r,g,b);
+  return {hue:Math.round(Math.atan2(y,a)*180/Math.PI+360)%360,
+    saturation:max?1-Math.min(r,g,b)/max:0};
+}
+
+export function inkFromHex(hex){
+  return inkFromRGB(hex.slice(1).match(/../g).map(pair=>linear(parseInt(pair,16)/255)));
+}
+
+export function hexFromRGB(rgb){
+  return '#'+rgb.map(v=>Math.round(255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055))
+    .toString(16).padStart(2,'0')).join('');
 }

@@ -86,3 +86,9 @@ At 5–10.5 s in Grendelkhan’s descending black sea nettle clip, the marginal 
 
 - From 0.25 to 7.75 seconds in [Guillaume Paumier’s Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), the pale folded arm stays visible through the turning rim as the bell gathers and opens. This informed the decision to match the original linear luminance separately for the crown, rim, folds, pearl and underside at every slider angle.
 - From 0.17 to 5.17 seconds in [the purple-striped jelly close-up](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), a dark band of markings turns with the pale translucent rim while the folded arm arcs behind. This informed the warm rim and deeper fold colours in Coral. The palettes are artistic choices. Two paused poses in each browser renderer were used to compare all eight colour schemes without moving the animal between selections.
+
+### Independent colours
+
+In [the Pacific sea nettle recording](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm) from 2.17 to 7.17 seconds, dark thin tentacles cross pale ruffled arms as the gold rim opens and gathers. The broad white fold on the left stays distinct from the reddish threads through the turn. This prompted separate pigments for the rim, curls and tentacles, including the highlights along their edges.
+
+From 4.75 to 10.75 seconds in [Guillaume Paumier’s clip](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), the glowing centre remains visible inside a darker rotating margin. The editor keeps the bell and underside at their original relative brightness. The individual hues are artistic choices. Two frozen poses in each renderer were compared with one section changed at a time, all five changed together and the original colours restored.

@@ -91,7 +91,27 @@
 <dialog id="petTank" aria-labelledby="petName">
   <header class="tank-bar"><h2 id="petName">Chumbii</h2><button id="sendPet" type="button" aria-haspopup="dialog">↑ Pendant</button><form method="dialog"><button aria-label="Return to Studio">Back to Studio</button></form></header>
   <div id="petFrame"><div id="petLens"><canvas id="petGlass" width="240" height="240" tabindex="0" aria-label="Chumbii’s open ocean" aria-describedby="petHelp"></canvas><canvas id="petVolume" width="240" height="240" aria-hidden="true" hidden></canvas></div><img alt="" src="assets/porthole.png"></div>
-  <footer class="tank-foot"><button id="petCall">Call Chumbii</button><div id="petColours" role="group" aria-label="Chumbii colours"></div><label class="pet-colour"><span id="petColourName">Aurelia</span><input type="range" aria-label="Palette" id="petColour" min="0" max="360" step="1" value="0"></label><details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls. Pick a little jelly, then use the slider to shift its colours. Tap it again to reset. The first jelly restores Aurelia.</p></details></footer>
+  <section id="petEditor" aria-labelledby="petEditorTitle" hidden>
+    <div class="tank-heading"><h3 id="petEditorTitle">Colour by part</h3><button id="petReset">Reset all</button></div>
+    <p>Drag a slider or tap a dot to pick a colour.</p>
+    <div id="petParts"></div>
+    <template id="petRow">
+      <div class="tank-row">
+        <input type="color"><label></label><input type="range" min="0" max="360" step="1">
+        <button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3v5h5M4 7.6a6.5 6.5 0 1 1 .3 5.6"/></svg></button>
+      </div>
+    </template>
+    <div class="tank-base">
+      <label for="petBase">Base palette</label><select id="petBase"></select>
+      <label for="petColour">Base hue</label><input type="range" aria-label="Palette" id="petColour" min="0" max="360" step="1" value="0">
+    </div>
+    <p class="tank-note">Edited parts keep their own colours.</p>
+  </section>
+  <footer class="tank-foot">
+    <button id="petCall">Call Chumbii</button>
+    <button id="petEdit" aria-controls="petEditor" aria-expanded="false"><span id="petDots" aria-hidden="true"></span><span id="petEditLabel">Edit colours</span></button>
+    <details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls.</p></details>
+  </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
 <dialog id="detailDialog" aria-labelledby="detailTitle">

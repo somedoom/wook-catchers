@@ -24,9 +24,11 @@ In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris
 
 Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back. The pendant simulation and touch coordinates use a 240 × 240 grid.
 
-Choose a little jelly beneath the porthole to try **Aurelia**, **Coral**, **Sakura**, **Iris**, **Lagoon**, **Aurora**, **Kelp** or **Opal**. The slider shifts all five pigments together. Select the same jelly to reset its hue, or the first jelly to restore Chumbii’s original colours. Studio remembers your choice in this browser.
+Open **Edit colours** beneath Chumbii to change the **Bell**, **Rim**, **Underside**, **Curls** or **Tentacles** independently. Drag a slider for hue or tap its colour dot for the colour picker. Studio adapts the pigment to the original tissue brightness and keeps the transparent layers. Use the curved arrow to return one part to the base palette. **Reset all** restores the original Aurelia colours.
 
-Choose **↑ Pendant** to see which hue the receiver gets. **Download preset** saves a single hue and a stable swim seed for this browser. The seven extra colour combinations are specific to Studio. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
+**Base palette** offers Aurelia, Coral, Sakura, Iris, Lagoon, Aurora, Kelp and Opal. **Base hue** shifts the palette. Both controls leave individually edited parts alone. **Done** closes the editor. Changes save automatically in this browser. Add `#chumbii-colours` to the Studio URL to open the editor directly.
+
+Choose **↑ Pendant** to see which hue the receiver gets. **Download preset** saves a single hue and a stable swim seed for this browser. Extra palettes and individual part colours are specific to Studio. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
 
 ## Where to pick up
 

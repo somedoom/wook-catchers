@@ -16,13 +16,9 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 ## Try the current build
 
-**Mix it up** paints a spiral with a new pairing each time. Use it on a blank canvas or add it to an existing design. The landscape button switches to a plain backdrop. Expand the canvas for a larger painting surface and use Escape or the close button to return.
-
-**Save image** downloads the visible round artwork at 240 × 240 with transparent corners. It works during drawing, replay and audio preview. The background and case stay out of the PNG.
-
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
-2. Start with a blank canvas if you plan to export. Paint added before capture appears only in the preview. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. **Export** downloads `wook_loop.bin`.
-3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap. Tap Bass Ripple or Feedback Vortex. Drag around the rim or use arrow keys on the focused display to turn the other four views. Choosing a material leaves audio or loop playback and restores the live canvas. The recorded take stays available.
+2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. **Export** downloads `wook_loop.bin`.
+3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
@@ -41,8 +37,6 @@ In the brass porthole view, move the pixel slider and choose **↑ Pendant**. **
 | Regression checks and technical notes | [Request backlog](BACKLOG.md), [simulation references](SIMULATION-REFERENCES.md), [Strangelight loop format](STRANGELIGHT-LOOPS.md) |
 
 ## Verification and pendant integration
-
-Run `python3 -B tests/release.py`. The transport uses a silent fixture and the analyser checks use synthetic levels.
 
 The release suite checks black starts in all 12 selectable modes, the 10 visible tools, and touch responses for all 21 material IDs. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
 

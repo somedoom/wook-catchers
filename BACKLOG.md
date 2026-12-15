@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## December 15, 2026
+
+Restored the original pixel paint desk, simulator and gesture guide. Retained the strangedream footer and local file playback. The release checks use a silent WAV from the browser file picker.
+
 ## December 14, 2026
 
 Studio redesign based on v33. Audio uses local files only. The visualizer picker uses static graphics and the release test selects a silent WAV. The illustrated stage can switch to a plain background. Mix it up uses normal brush commands and preserves existing paint. Save image captures the round display as a PNG. Expanded view includes a stop control, and the Touchback guide has mode search.

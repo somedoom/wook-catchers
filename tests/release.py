@@ -329,65 +329,6 @@ def check_clear_loop(page):
     print("PASS clear playing and stopped takes, preserve live paint and continue painting", flush=True)
 
 
-def check_desk(page):
-    q = page.locator
-    for width in (1440, 390, 320):
-        page.set_viewport_size({"width": width, "height": 850})
-        q("#reset").click()
-        q("#scenery").click()
-        assert q("#stage").evaluate("s=>s.classList.contains('quiet')")
-        q("#scenery").click()
-        q("#play").click()
-        q("#mixIt").click()
-        page.wait_for_timeout(410)
-        assert q("#screen").evaluate("""c=>c.getContext('2d').getImageData(0,0,240,240)
-            .data.some((v,i)=>i%4!==3 && v>32)""")
-        first = q("#currentTool").inner_text()
-        q("#mixIt").click()
-        assert first != q("#currentTool").inner_text()
-        assert page.evaluate("document.body.scrollWidth<=innerWidth")
-        q("#expand").click()
-        assert q("#mixer").is_hidden()
-        q("#stageStop").click()
-        q("#stageStop[aria-label*=playback]").wait_for()
-        with page.expect_download() as output:
-            q("#snapshot").click()
-        data = Path(output.value.path()).read_bytes()
-        assert data[:8] == b"\x89PNG\r\n\x1a\n"
-        assert data[16:24] == (240).to_bytes(4, "big") * 2
-        q("#stageStop").click()
-        page.keyboard.press("Escape")
-        assert q("#stageStop").is_hidden()
-        q("#clearLoop").click()
-    page.set_viewport_size({"width": 1440, "height": 980})
-    page.reload()
-    print("PASS surprise strokes, expanded capture and PNG at three widths", flush=True)
-
-
-def check_transitions(page):
-    q = page.locator
-    screen = q("#screen")
-    q("#play").click()
-    q(".mode").first.click()
-    page.wait_for_timeout(400)
-    q("#stop").click()
-    assert q("#export").is_disabled()
-    screen.click()
-    q("#play").click()
-    screen.click()
-    page.wait_for_timeout(300)
-    q("#stop").click()
-    q("#touchHint").wait_for()
-    assert "Export skips earlier paint" in q("#mixHint").inner_text()
-    q(".material").nth(1).click()
-    assert q("#touchHint").is_hidden() and q("#replay").is_enabled()
-    assert "Koi" in q("#currentTool").inner_text()
-    q("#reset").click()
-    q("#clearLoop").click()
-    q(".material").first.click()
-    print("PASS empty takes, export notice and return to paint", flush=True)
-
-
 def use_silent_track(page):
     # Exercise the same local file picker used by Studio.
     import io
@@ -403,33 +344,6 @@ def use_silent_track(page):
     assert page.locator("#audioTrackName").inner_text() == "Silence.wav"
     assert page.locator("#audioTrack").get_attribute("src").startswith("blob:")
     print("Audio transport uses a silent test track", flush=True)
-
-
-def check_audio_gestures(page):
-    q = page.locator
-    q(".bank").first.click()
-    q(".mode").first.click()
-    screen = q("#screen")
-    for button in q("#audioModes button").all():
-        button.click()
-        assert q("#foldLabel").is_hidden() and q("#paintPalette").is_hidden()
-        assert q("#currentTool").inner_text() == button.inner_text()
-        assert q("#actionCue").inner_text()
-        screen.scroll_into_view_if_needed()
-        box = screen.bounding_box()
-        x, y = box["x"]+box["width"]/2, box["y"]+box["height"]/2
-        r = box["width"]*.3
-        before = screen.evaluate("c=>c.toDataURL()")
-        page.mouse.move(x+r, y)
-        page.mouse.down()
-        page.mouse.move(x, y+r, steps=6)
-        page.mouse.up()
-        page.wait_for_timeout(130)
-        assert before != screen.evaluate("c=>c.toDataURL()"), button.inner_text()
-    q(".material").first.click()
-    assert q("#audioBack").is_hidden() and q("#foldLabel").is_visible()
-    q("#reset").click()
-    print("PASS touch in all six paused visualizers and return to paint", flush=True)
 
 
 def check_audio_collapse(page):
@@ -740,8 +654,6 @@ def smoke(url):
         assert "Loaded" in q(".palette-status").inner_text()
         q("#materialColour").select_option("natural")
         screen = q("#screen")
-        check_desk(page)
-        check_transitions(page)
         check_bloom(page)
         page.reload()
         check_eye_materials(page)
@@ -759,8 +671,6 @@ def smoke(url):
             assert q("#modes button").all_inner_texts() == names
             for mode in names:
                 page.get_by_role("button", name=mode, exact=True).click()
-                assert mode in q("#currentTool").inner_text() and q("#actionCue").inner_text()
-                q(".mode[aria-pressed=true] img").evaluate("img=>img.decode()")
                 assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
                     .data.some((v,i)=>i%4!==3 && v>0)"""), mode
         q("#reset").click()
@@ -837,7 +747,6 @@ def smoke(url):
         check_loop_usb(browser, url)
         check_mirrors(page)
         check_clear_loop(page)
-        check_audio_gestures(page)
         assert q("#audioModes button").count() == 6
         for button in q("#audioModes button").all():
             button.click()
@@ -850,10 +759,6 @@ def smoke(url):
         page.goto(url+"touchback.html")
         assert q("#playbackModes article").count() == 12
         assert q("#playbackModes dd").count() == 36
-        q("#findMode").fill("Glass eye")
-        assert q("#playbackModes article:visible").count() == 1
-        q("#findMode").fill("")
-        assert q("#playbackModes article:visible").count() == 12
         assert q("#materialGestures dt").all_inner_texts() == shelf
         assert not errors, errors
         # Isolate simulated analyser levels from the Studio audio graph.

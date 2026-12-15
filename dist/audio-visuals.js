@@ -6,11 +6,11 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 export const audioModes = {
   ripple: {name: 'Bass Ripple', hint: 'Tap the liquid to send a second wave through it.'},
-  kaleidoscope: {turn:true, name: 'Beat Kaleidoscope', hint: 'Drag around the glass to turn its facets.'},
-  equalizer: {name: 'Radial Equalizer', turn:true, hint:'Turn the bars around the dial · bass starts at the bottom'},
+  kaleidoscope: {name: 'Beat Kaleidoscope', hint: 'Drag around the glass to turn its facets.'},
+  equalizer: {name: 'Radial Equalizer'},
   vortex: {name: 'Feedback Vortex', hint: 'Tap the spiral to release a trail of embers.'},
-  scope: {name: 'Orbital Oscilloscope', turn:true, hint:'Drag around the rim to twist the waveform'},
-  history: {name: 'Music History Rings', turn:true, hint:'Spin the last eight seconds · bass runs along the inner rings'},
+  scope: {name: 'Orbital Oscilloscope'},
+  history: {name: 'Music History Rings'},
 };
 
 function surface(width = SIZE) {
@@ -233,7 +233,6 @@ function spectrumMeter() {
   let deflection;
   function draw(ctx, levels, state) {
     ctx.drawImage(face.canvas,-HALF,-HALF);
-    ctx.save();ctx.rotate(state.turn);
     // Mirror the logarithmic frequency axis. The bass channels meet at the bottom.
     for (let i = 0; i < spokes; i++) {
       const f = Math.abs(i-spokes/2)/(spokes/2)*(levels.bands.length-1);
@@ -243,7 +242,6 @@ function spectrumMeter() {
       const peak = clamp(Math.ceil(mix(levels.peaks[k], levels.peaks[next], f-k)*steps)-1, 0, steps-1);
       if (height && peak >= height) {ctx.fillStyle='#f5e7a9';ctx.fill(cells[i][peak]);}
     }
-    ctx.restore();
     const drive=clamp(Math.sqrt(levels.rms ?? 0)*1.64 + levels.bass*.13);
     deflection = deflection === undefined ? drive : mix(deflection,drive,1-Math.exp(-state.dt*17));
     const angle=mix(rangeStart,rangeEnd,deflection);
@@ -401,7 +399,7 @@ function phosphorScope() {
   plate.stroke();
   function draw(ctx, levels, state) {
     ctx.drawImage(plate.canvas,-HALF,-HALF);
-    const wave=levels.wave, spin=state.turn+.18*Math.sin(state.time*.31)+.31;
+    const wave=levels.wave, spin=.18*Math.sin(state.time*.31)+.31;
     const amp=clamp(9 + 44*Math.sqrt(levels.rms ?? 0),9,35);
     let max=.08;
     for (const v of wave) max=Math.max(max,Math.abs(v));
@@ -491,7 +489,6 @@ function spectralRecord() {
         engrave((history.cursor-i+history.columns)%history.columns,history);
     }
     lastRevision=history.revision;
-    ctx.rotate(state.turn);
     ctx.drawImage(record.canvas,-HALF,-HALF);
     const head=start+TAU*history.cursor/history.columns;
     // The illuminated cutting head marks the boundary between newest and oldest.

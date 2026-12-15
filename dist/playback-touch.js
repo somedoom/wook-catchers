@@ -2,7 +2,6 @@ import {makePatternTouch,isPattern} from './pattern-touch.js';
 import {makeMaterialTouch} from './material-touch.js';
 import {createSpecialEyeTouch} from './special-eye-touch.js';
 import {createIrisTouch} from './iris-touch.js';
-import {drawFolded} from './symmetry.js';
 import {rippleHoldDelay} from './touch-controls.js';
 
 const size = 240, center = size / 2, tau = 2 * Math.PI;
@@ -27,17 +26,16 @@ export function createPlaybackTouch(output) {
  const usesSpecial=()=>['compound','stardust','oracle'].includes(mode);
  const usesGaze=()=>['eye','glass','feline'].includes(mode);
  const result = output.createImageData(size, size);
- const mirroredFrame=document.createElement('canvas');mirroredFrame.width=mirroredFrame.height=size;
- const mirrorCtx=mirroredFrame.getContext('2d',{willReadFrequently:true});
  let eyePoint=null, winceStart=-Infinity, gazeUntil=-Infinity, gazeX=0, gazeY=0, dilation=0;
  let rippleStrength = 1;
  let stroke=null, releaseAt=null;
  let mode = 'ripple', contact, lastTap;
  let pulses = [], rotation = 0, scale = 0, morph = 0, hue = 0;
+ let touchAngle=0;
  let turn = 0, zoom = 0, fold = 0, colorShift = 0;
  const angles = new Float32Array(size * size), radii = new Float32Array(size * size);
  for (let i = 0; i < angles.length; i++) {
-  const x = i % size - center, y = Math.floor(i / size) - center;
+  const x = i % size + .5 - center, y = Math.floor(i / size) + .5 - center;
   angles[i] = Math.atan2(y, x);
   radii[i] = Math.sqrt(x * x + y * y);
  }
@@ -50,7 +48,7 @@ export function createPlaybackTouch(output) {
   contact = lastTap = null;
   pulses = [];
   rotation = scale = morph = hue = 0;
-  turn = zoom = fold = colorShift = 0;
+  touchAngle = turn = zoom = fold = colorShift = 0;
  }
 
  function pulse(point, now, strength, headingX=0, headingY=0, shape="wake") {
@@ -60,6 +58,7 @@ export function createPlaybackTouch(output) {
 
  function start(point, now, continuing=false) {
   if (releaseAt!==null) finish(now,true);
+  if(mode==='kaleidoscope')touchAngle=angle(point);
   stroke={origin:point,dragged:false,lastMove:-Infinity};
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
   if(isPattern(mode))return pattern.start(point,now);
@@ -209,13 +208,12 @@ export function createPlaybackTouch(output) {
   const bloom = mode === 'kaleidoscope'
    ? waves.reduce((total, wave) => total + .19 * wave.gain * Math.min(1, (now - wave.now) / 85), 0) : 0;
   const sector = tau / count;
-  const amount=holdFolds?1:fold;
-  let mirrorData;
-  if(mode==='kaleidoscope'&&amount>.008){
-   drawFolded(mirrorCtx,source.canvas,count);
-   mirrorData=mirrorCtx.getImageData(0,0,size,size).data;
-  }
-  const reflection = (1 - Math.cos(Math.PI * turn / sector)) / 2;
+  // A captured rosette already has mirrors. Stretch one recorded wedge
+  // to the requested count, using the touched sector for material motion.
+  const original=pose?.fold??count;
+  const segment=Math.floor(touchAngle*original/Math.PI);
+  const axis=(segment+(segment&1))*Math.PI/original;
+  const direction=(segment&1?-1:1)*count/original;
   const kaleidoscope = mode === 'kaleidoscope', colorFlow = mode === 'color';
   for (let y = 0; y < size; y++) {
    for (let x = 0; x < size; x++) {
@@ -225,18 +223,13 @@ export function createPlaybackTouch(output) {
      const rotated = angles[index / 4] - turn;
      const wrapped = ((rotated % sector) + sector) % sector;
      const folded = Math.min(wrapped, sector - wrapped);
-     const mirrored = folded + (sector / 2 - 2 * folded) * reflection;
+     const mirrored = axis + folded * direction;
      const radial = radii[index / 4];
      const petal = Math.cos(rotated * count);
-     const opening = zoom * (.55 + .45 * petal) + bloom * (.65 + .35 * petal);
+     const opening = (zoom+.12*fold) * (.55 + .45 * petal) + bloom * (.65 + .35 * petal);
      const r = radial / (1 + opening * Math.sin(Math.min(1,radial/130)*Math.PI*.85));
-     sx = center + r * Math.cos(rotated);
-     sy = center + r * Math.sin(rotated);
-     if (mirrorData) {
-      samplePixel(data, dest, index, sx, sy, 1);
-      samplePixel(mirrorData, dest, index, center + r * Math.cos(mirrored), center + r * Math.sin(mirrored), amount);
-      continue;
-     }
+     sx = center - .5 + r * Math.cos(mirrored);
+     sy = center - .5 + r * Math.sin(mirrored);
     } else {
      for (const wave of waves) {
       const dx = x - wave.x, dy = y - wave.y;
@@ -320,26 +313,31 @@ export function createPlaybackTouch(output) {
   const pixels=source.getImageData(0,0,size,size).data;
   const dest=result.data;
   dest.set(pixels);
-  for(let x=9;x<232;x++){
-   const u=(x-center)/112;
+  const px=pupil?.x??center,py=pupil?.y??center;
+  const width=feline?126:118,radius=feline?106:87;
+  for(let x=0;x<size;x++){
+   const u=(x-center)/width;
+   if(Math.abs(u)>=1)continue;
    // Pin the corners of the almond and leave the outer face stationary.
-   const arch=1-u*u, lid=55*arch, outer=lid+39*arch;
+   const arch=1-u*u, lid=(feline?93:85)*arch, outer=Math.min(120,lid+26);
    const opening=lid*(1-.89*blink);
    for(let y=Math.ceil(center-outer);y<center+outer;y++){
     const dy=y-center, height=Math.abs(dy);
     const sampleHeight=height<opening?height*lid/opening:
      lid+(height-opening)*(outer-lid)/(outer-opening);
     const sy=Math.sign(dy)*sampleHeight;
-    const lens=Math.max(0,1-((x-center)/86)**2-(sy/59)**2);
-    let sourceX=x-gazeX*lens*lens;
-    let sourceY=center+sy-gazeY*lens*lens;
+    // Follow the moving recorded pupil. Ease to zero at the lid and rim.
+    const lens=Math.max(0,1-((x-px)**2+(center+sy-py)**2)/(radius*radius));
+    const gain=lens*Math.min(1,(outer-sampleHeight)/24);
+    let sourceX=x-gazeX*gain;
+    let sourceY=center+sy-gazeY*gain;
     if(mode==='glass'){
-     const focus=dilation*lens*.34;
-     sourceX+=(center-sourceX)*focus;sourceY+=(center-sourceY)*focus;
+     const focus=dilation*gain*.39;
+     sourceX+=(px-sourceX)*focus;sourceY+=(py-sourceY)*focus;
     }
     if((pupil||mode==='feline')&&dilation>.002&&mode!=='glass'){
      // Stretch the slit horizontally, tapering at both tips and the outer iris.
-     const dx=sourceX-(pupil?.x??center),dy=sourceY-(pupil?.y??center);
+     const dx=sourceX-px,dy=sourceY-py;
      const mask=Math.max(0,1-(dx/82)**2-(dy/76)**2);
      sourceX-=dx*mask*mask*.76*dilation*(pupil?.weight??1);
     }

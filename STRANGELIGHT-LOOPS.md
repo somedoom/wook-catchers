@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export loop**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Koi and Anemones, version 10
+
+Takes selecting Koi (material 19) or Anemones (20) keep the version 9 command layout and six-byte colour trailer. Koi spacing is 42 display pixels and Anemones spacing is 32, scaled by brush size. Seed each placement as in the existing material solver. Each simulation shuffles its own Natural coat deck on the first natural koi and after each set of 16. Reset clears the deck. Palette fish use the active palette and stroke phase, with markings offset along that same track. See `dist/koi-coats.js` and `dist/reef.js` for the seeded markings and motion. Pendant playback requires firmware implementing version 10.
+
+The shelves omit modes 1, 2, 8, 10, 11 and 12 and materials 0, 1, 3 and 8 in addition to previously hidden tools. Their historic IDs remain reserved. Audio visualizers use a separate set of controls.
+
 ## Mirror tile grids, version 9
 
 Takes with a mirror grid command use the version 8 layout and colour trailer. Opcode 21 stores the number of tiles per side (1 to 6) in A. B and C are zero. Start with 2 × 2, restore that grid on reset and retain it across mode changes. Reflect alternate rows and columns of the full material layer. Use the same grid for touch response. The grid is independent of the fold count. Unchanged 2 × 2 takes retain their previous format. Hardware playback of custom grids requires opcode 21 support.
@@ -30,7 +36,7 @@ Each deposit keeps its palette and advances one interval every 1.25 seconds. Int
 
 A take that deposits a palette colour uses the version 4 layout and adds two four-byte commands. Opcode 14 sets the red, green and blue bytes for the next brush commands. Opcode 15 restores the material’s natural colour. The recorder writes the interpolated RGB before the affected brush command, so playback does not need the original palette or a running palette clock. Apply the colour at emission, including to ink transported with the water. The final loop colour grade is independent.
 
-In eye modes the material dish is projected into the visible iris annulus. The pupil and closed lids occlude it. Particle Iris and Stardust Eye use a second, iris-bound population of the same material solvers. See `dist/iris.js` and `dist/iris-particles.js` for the brush mapping, seeding and composition.
+In eye modes the material dish is projected into the visible iris annulus. The pupil and closed lids occlude it. Particle iris (5) and Feline gaze (16) seed an iris-bound population of the same material solvers. Glass eye (15) uses the original dish. Its focus curve and the feline slit share the same geometry for drawing and hit testing. `dist/iris.js`, `dist/iris-light.js` and `dist/iris-particles.js` define the projection, material lighting and seeding. IDs 17–19 remain valid for older takes and no longer appear on the shelf.
 
 Ripple Pool and Vortex advance their water field on the same 60 Hz clock as the material simulation. Opcode 1 introduces a tap or a held deposit and opcode 2 moves the brush. The implementation in `dist/water.js` gives the circular wall reflection, alternating splash impulses, circulation and moving vortex core. Browser replay uses the original captured frames.
 
@@ -93,6 +99,9 @@ X and Y range from 0 to 239. Pressure is C / 255. Recorded coordinates already i
 
 Mode IDs 0–20, in order. Kaleidoscope, Oil paint, Ripple pool, Vortex, Prism bloom, Particle iris, Lava lamp, Mirror tiles, Neon weave, Pixel melt, Aurora, Spiral shell, Moire silk, Crystal cave, Solar flare, Glass eye, Feline gaze, Compound eye, Stardust eye, Oracle eye, Free play.
 
+For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. These are rendering rules for existing brush commands. Physical pendant rendering requires the same behaviour in firmware.
+
+
 Material IDs 0–17, in order for version 6. In versions 1–5, ID 8 denotes the earlier Bubblegum material. Slime, Honey, Soap bubbles, Liquid chrome, Glitter, Ink drop, Lava, Ice shards, Ferrofluid, Stardust, Moss gel, Candle wax, Pearls, Plasma, Pollen, Velvet, Confetti, Sea foam.
 
 The file size is **28 + 8 × clips + 4 × commands** bytes. Waits, setting changes and origin overrides count as commands. A single clip with 600 brush commands and 120 waits is 2,916 bytes.
@@ -132,3 +141,13 @@ Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and r
 The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
+
+### Chumbii receiver proposal
+
+This is a separate 19-byte ASCII preset, independent of Wook loops and material 18. Example with LF terminator shown literally in the file as a line ending
+
+    CHUM1 045 0123abcd
+
+Require three decimal palette degrees (000–359), a space and eight lowercase hex digits for an unsigned 32-bit swim seed. Studio maps 360° to 000. Reject malformed data. The receiver supplies all animation and input handling.
+
+For a dedicated USB serial session at 115200 baud, emit one `READY CHUM1` line when opened and wait for the preset. Only after validating, persisting and reading back the exact preset, activate Chumbii and return `SAVED CHUM1 045 0123abcd` with the actual fields. On failure retain the previous preset and reply `ERROR`. Use LF or CRLF for replies, with no debug logs. Studio waits five seconds for each reply and reports unconfirmed writes if acknowledgment fails. No physical receiver has been verified.

@@ -2,15 +2,35 @@
 
 ## Shared release checks
 
-Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices. All 19 material IDs retain their original positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
+Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
+
+## December 14, 2026
+
+Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections, a second blue-green flash as pieces turn and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
+
+Added a brass diving porthole, pixel palette slider and pendant preset panel. The approved exception updates only the tank markup and CSS fingerprints. The December 11 motion, both renderers and their dependencies remain locked. Next, implement the CHUM1 receiver and native swimmer in firmware, then test saving, reboot persistence, gestures, frame time and touch latency on the pendant.
+
+Eyes now offers Particle iris, Glass eye and Feline gaze. Compound eye, Stardust eye and Oracle eye have left the shelf. IDs 17–19 remain reserved for prior loops. Material colour lights the eye only when paint is visible. The scatter control drives the live particle response. Glass focus and feline dilation now ease in and out around the recorded gaze. The 240 × 240 browser preview and the loop command format are unchanged in size.
+
+Restored Chumbii from the December 11 preview at `68bec65`, including the rolling bell and long threads between the fronds. The user locked this version. The shared release checks compare the WebGPU sources and bundle, Canvas renderer, motion dependencies and tank markup and styles with the saved snapshot. See [the lock instructions](AGENTS.md#chumbii-edits).
+
+## December 13, 2026
+
+Kaleidoscope folds every material through the moving mirrors. Koi markings remain visible at four folds with no separate foreground. Mirrored touches share a source, and playback reshapes a recorded wedge when Folds changes. The recording format stays the same.
+
+Plasma (13) grows branching streamers, links charges along a drag and excites nearby Moss gel (10). The gel supports rooted spring shoots with leaves, droplets and capsules. Both tools retain their palette tracks and touch masks.
+
+Anemones rotate through eight seeded forms and react to brushing, passing Koi and hot Lava. Lava uses a continuous heat and density field. Free play forms cooling crust and Lava lamp circulates molten lobes. Material IDs 6 and 20 retain their recorded meanings.
+
+Prism Bloom contracts during capture. Fresh strokes fill the outer ring after 1.5 seconds. A continuous stroke starts another ring after 3.2 seconds. Stop holds the last arrangement for editing, and replay follows the captured sequence.
+
+The Studio, Motion and Eyes banks omit Oil paint, Ripple pool, Neon weave, Spiral shell, Aurora and Moire silk. Soap bubbles is the default. Slime bucket, Honey spoon, Ferrofluid and Liquid chrome have left the shelf. The legacy IDs stay reserved.
+
+Koi and Anemones use the shared flow and contact simulation. Natural cycles through a shuffled set of 16 koi varieties. Rainbow and Custom colour individual fish with moving palette tracks and persistent blotch shapes. A take selecting either new tool uses loop version 10.
 
 ## Studio design rule
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
-
-## December 13, 2026
-
-Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.
 
 ## December 10, 2026
 

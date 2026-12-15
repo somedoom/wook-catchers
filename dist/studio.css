@@ -231,7 +231,9 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 #petTank .tank-bar,#petTank .tank-foot{position:static;display:flex;align-items:center;justify-content:space-between;background:none;border:0;box-shadow:none;padding:0;min-height:44px}
 #petName{margin:0;font:500 18px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:0}
 #petTank button,#petTank summary{background:none;border:0;border-radius:0;box-shadow:none;color:#b3c2c7;font:inherit;font-size:14px;padding:10px 0;cursor:pointer}
-#petLens{position:relative;place-self:center;width:min(100%,max(1px,calc(100dvh - 2 * clamp(16px,4vw,48px) - 112px)),680px);aspect-ratio:1;clip-path:circle(50%);overflow:hidden}
+#petFrame{position:relative;place-self:center;width:min(100%,max(1px,calc(100dvh - 2 * clamp(16px,4vw,48px) - 112px)),908px);aspect-ratio:1}
+#petFrame img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#petLens{position:absolute;inset:12.5%;clip-path:circle(50%);overflow:hidden}
 #petTank .tank-bar,#petTank .tank-foot{pointer-events:none;color:#f3f7fa;text-shadow:0 1px 4px #061622}
 #petTank .tank-bar button,#petTank .tank-foot>*{pointer-events:auto}
 #petTank button,#petTank summary{color:#eff5f7;text-shadow:inherit}
@@ -244,7 +246,10 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 #petHelp{position:absolute;right:0;bottom:100%;width:min(280px,78vw);padding:14px;background:#131c21;color:#d2dcde;font-size:14px;line-height:1.55}
 
 .pet-colour{display:flex;align-items:center;gap:.5rem;font-size:14px;color:#b3c2c7}
-#petColour{width:clamp(64px,14vw,148px);height:24px;appearance:none;background:transparent;cursor:pointer}
-#petColour::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,#dfaa59,#75b357,#4fb9b5,#7192de,#c472bd,#dfaa59)}
-#petColour::-webkit-slider-thumb{appearance:none;width:12px;height:16px;margin-top:-6px;border:2px solid #e9edee;border-radius:4px;background:#16232a}
-#petColour::-moz-range-track{height:4px;background:linear-gradient(to right,#dfaa59,#75b357,#4fb9b5,#7192de,#c472bd,#dfaa59)}
+#petColour{width:clamp(64px,14vw,148px);height:32px;appearance:none;background:transparent;cursor:pointer}
+#petColour:focus-visible{outline:2px solid #8be8db}
+@media(max-width:370px){#petTank .tank-foot{flex-wrap:wrap;justify-content:space-around;gap:4px}}
+#petColour::-webkit-slider-runnable-track{height:10px;border:2px solid #55371c;border-radius:0;box-shadow:0 -2px #e7b969,0 2px #a96732;background:linear-gradient(to right,#efa44e 16%,#c9d95b 16% 30%,#63dca4 30% 44%,#67cce6 44% 58%,#8185ed 58% 72%,#e482ca 72% 86%,#efa44e 86%)}
+#petColour::-moz-range-track{height:10px;border:2px solid #55371c;border-radius:0;box-shadow:0 -2px #e7b969,0 2px #a96732;background:linear-gradient(to right,#efa44e 16%,#c9d95b 16% 30%,#63dca4 30% 44%,#67cce6 44% 58%,#8185ed 58% 72%,#e482ca 72% 86%,#efa44e 86%)}
+#petColour::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000;margin-top:-8px}
+#petColour::-moz-range-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000}

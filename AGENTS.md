@@ -22,4 +22,6 @@ These rules apply to every contributor and automated editor. Use one release own
 
 ## Chumbii edits
 
-Before every Chumbii edit, use the `chumbii-real-jelly-reference` skill. Find and inspect real jellyfish video for the current change. For multi-pass refinement, use a distinct real recording for each pass, note its timestamp and compare the edited simulator with the observed movement. Use `chumbii-clipping-audit` for bell or appendage collision and all-angle checks.
+The user locked Chumbii to the December 11 snapshot `68bec65`. Keep his appearance, motion, controls and both renderers intact. Do not edit or rebuild the pinned files, change the baseline or bypass the guard unless the user explicitly asks to unlock Chumbii. This includes the shared motion dependencies `dist/current.js` and `dist/moon-jelly.js`. Preserve the tank markup and styles when changing the surrounding Studio. Run `python3 -B tests/check_chumbii_lock.py` to check the lock. The shared release suite runs it automatically. If it fails, restore the approved Chumbii files and keep unrelated work.
+
+After an explicit unlock, before every Chumbii edit, use the `chumbii-real-jelly-reference` skill. Find and inspect real jellyfish video for the current change. For multi-pass refinement, use a distinct real recording for each pass, note its timestamp and compare the edited simulator with the observed movement. Use `chumbii-clipping-audit` for bell or appendage collision and all-angle checks.

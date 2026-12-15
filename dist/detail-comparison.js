@@ -43,7 +43,7 @@ export function setupDetailComparison(light) {
   for (const button of buttons) button.setAttribute('aria-pressed', String(Number(button.dataset.material) === material));
   dialog.querySelector('#detailNote').textContent = glitter
    ? 'Look at the smallest glitter flashes. Some soften or blend together on the right.'
-   : 'Look at the thin bright edges on the chrome. They soften on the right while the larger reflections stay visible.';
+   : 'Watch the koi’s markings and translucent fin rays. The finer lines soften on the right.';
  }
 
  function draw(now) {

@@ -1,3 +1,4 @@
+import {makePrismBloom} from './prism-bloom.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
 import {createAudioFeatures} from './audio-features.js?v=5';
 import {audioModes,createAudioVisuals} from './audio-visuals.js?v=3';
@@ -16,15 +17,15 @@ import {makeResponseRecorder} from './material-touch.js';
 const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
-import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds} from './visuals.js';
+import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
 import {createPlaybackTouch} from './playback-touch.js';
-import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,eyeGesture,foldCounts,liveBanks,liveModes,modesPerBank,playbackModes,touchTuning} from './touch-controls.js';
+import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,foldCounts,liveBanks,liveModes,visibleModes,playbackModes,touchTuning} from './touch-controls.js';
 const $=id=>document.getElementById(id);
 const paths={studio:'M3 5h18v14H3z M8 5v14',loops:'M3 8h13l-2-2m2 2-2 2 M21 16H8l2 2m-2-2 2-2 M3 8v5m18 3v-5',help:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01',chip:'M7 7h10v10H7z M10 2v3m4-3v3M10 19v3m4-3v3M2 10h3m-3 4h3m14-4h3m-3 4h3',blocks:'M3 11l5-3 5 3v6l-5 3-5-3z M3 11l5 3 5-3m-5 3v6 M12 6l4-2 5 3v6l-5 3',spark:'M13 2c0 5 2 8 7 9-5 1-7 4-7 9-1-5-3-8-8-9 5-1 7-4 8-9z M4 2v5m-2-2h5',left:'M14 5l-7 7 7 7',right:'M9 5l7 7-7 7',expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',cube:'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10',reset:'M3 10a9 9 0 1 1 2 8 M3 4v6h6',record:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',play:'M5 3l15 9-15 9z',pause:'M8 5v14m8-14v14',stop:'M5 5h14v14H5z',download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',close:'M6 6l12 12M18 6 6 18'};
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(n)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>';
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
-let mat=0,mode=FREE_PLAY,matPage=0,modePage=0,blend=0,phase=.65,fold=defaultFolds,seed=crypto.getRandomValues(new Uint32Array(1))[0];
+let mat=shelfIds[0],mode=FREE_PLAY,matPage=0,modePage=0,blend=0,phase=.65,fold=defaultFolds,seed=crypto.getRandomValues(new Uint32Array(1))[0];
 const glowPhase=new WeakMap();
 let bpm=96,beatOrigin=performance.now(),beatOffset=0,taps=[];
 const beatAt=now=>beatOffset+(now-beatOrigin)*bpm/60000;
@@ -49,7 +50,7 @@ $('jellyTap').onclick=()=>{
 };
 let activePointer=null,point=null,keyboard={x:120,y:120},flowTime=0,strokeTick=0,lastActivity=-Infinity;
 let recording, recordedLoop;
-const felinePoses=new WeakMap(),irisFrames=new WeakMap();
+const pupilPoses=new WeakMap(),irisFrames=new WeakMap();
 let state='live',clips=[],timeline=[],forceClip=false,epoch=0,playStart=0,frameTotal=0,nextSample=-Infinity,lastRecorded=-Infinity;
 const screen=$('screen'),ctx=screen.getContext('2d',{willReadFrequently:true});
 const pigment=makePigment(),physics=makeMaterialPhysics(),liquidOptics=makeLiquidOptics();
@@ -114,14 +115,10 @@ for(const {id,name,min,max,initial} of touchTuning){
  label.append(name,input);$('touchTuning').append(label);
 }
 $('materialCount').textContent=shelfIds.length;
-$('modeCount').textContent=liveModes.length;
+$('modeCount').textContent=visibleModes.length;
 let playbackFolds=null;
-$('waveStrength').oninput=()=>{
- const value=Number($('waveStrength').value)/100;
- playbackTouch.setStrength(value);
- previousTouch.setStrength(value);
-};
 const warpMaterials=createMaterialEffects();
+const bloom=makePrismBloom();
 const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
 let meltDirty=false;
 function meltDeposit(...args){
@@ -145,7 +142,11 @@ function eyeStir(x,y,dx,dy,size){
 }
 let tapCandidate=null,hasPaint=false,pendingPop=null;
 function bubbleAt(p){
- const sim=isParticleEye(mode)?irisParticles.live():physics;
+ if(mode===4){
+  p=bloom.pick(p);
+  if(!p)return;
+ }
+ const sim=isParticleEye(mode)?irisParticles.live():bloom.brush??physics;
  if(!sim?.bubbles.length)return;
  function hit(x,y){
   for(let i=sim.bubbles.length-1;i>=0;i--){
@@ -175,7 +176,7 @@ function popFilm({sim,b},p){
  winceAt(p);drawLive();
 }
 function winceAt(p){
- if(isEye(mode)){eye.wince(p);activity();settleUntil=performance.now()+1400;}
+ if(isEye(mode)){eye.wince(p,mode);activity();settleUntil=performance.now()+1400;}
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const audioTrack=$('audioTrack'),audioFeatures=createAudioFeatures(audioTrack);
@@ -543,6 +544,7 @@ function controls(){
 }
 function clearContact(){
  playbackContact=null;
+ bloom.brush?.release();
  physics.release();tapCandidate=pendingPop=null;
  const pointer=activePointer;
  activePointer=point=targetPoint=null;
@@ -560,7 +562,7 @@ function activity(newClip=false){
 const pageSize=6,materialPages=Math.ceil(shelfIds.length/pageSize);
 function chooseMaterial(i){
  if(state==='recording'&&mat!==i)recording.add('material',i);
- if(i!==mat)physics.release();
+ if(i!==mat){physics.release();bloom.brush?.release();}
  mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
 }
 function materialShelf(){
@@ -569,12 +571,14 @@ function materialShelf(){
  const start=matPage*pageSize;
  shelfIds.slice(start,start+pageSize).forEach(i=>{
   const [label,,tint]=materials[i],b=document.createElement('button');b.className='material';b.style.setProperty('--tint',tint);b.draggable=true;b.title=materialNotes[i];
-  b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',mat===i);b.style.setProperty('--tool',shelfIds.indexOf(i));
+  b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',mat===i);
+  if(i in spriteIndex)b.style.setProperty('--tool',spriteIndex[i]);
+  else b.dataset.tool=materials[i][1];
   b.innerHTML='<i class="tool-pixel" aria-hidden="true"></i><span>'+label+'</span>';
   b.onclick=()=>chooseMaterial(i);b.ondragstart=e=>{e.dataTransfer.setData('application/x-wook-material',String(i));e.dataTransfer.effectAllowed='copy';};host.append(b);
  });$('matPage').textContent=(matPage+1)+' / '+materialPages;
 }
-const bankButtons=liveBanks.map((name,i)=>{
+const bankButtons=liveBanks.map(({name},i)=>{
  const button=document.createElement('button');
  button.className='bank';button.textContent=name;
  button.onclick=()=>{modePage=i;modeShelf();};
@@ -584,7 +588,7 @@ const bankButtons=liveBanks.map((name,i)=>{
 function syncFoldControl(){
  const playing=state==='playback';
  const hint=playing ? (activeMode===0 ? '' : liveModes[activeMode].name)
-                    : (isEye(mode) ? eyeGesture : liveModes[mode].hint);
+                    : liveModes[mode].hint;
  $('gesture').hidden=!hint;
  $('gesture').textContent=hint??'';
  $('mirrorLabel').hidden=playing||mode!==7;
@@ -599,6 +603,7 @@ function chooseMode(i){
   outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
   if(state==='recording')recording.add('mode',i);
   if(state==='recording'&&i===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
+  bloom.reset();
   mode=i;water.enter(mode);
   pixelMelt.reset();propertyMelt.reset();
   if(mode===9&&hasPaint){
@@ -619,9 +624,12 @@ function modeShelf(){
  bankButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===modePage));
  syncFoldControl();
 
- $('modes').replaceChildren();liveModes.slice(modePage*modesPerBank,Math.min(FREE_PLAY,(modePage+1)*modesPerBank)).forEach(({name},j)=>{
-  const i=modePage*modesPerBank+j,b=document.createElement('button');b.className='mode';b.setAttribute('aria-pressed',mode===i);
+ $('modes').replaceChildren();
+ liveBanks[modePage].ids.forEach(i=>{
+  const {name}=liveModes[i];
+  const b=document.createElement('button');b.className='mode';b.setAttribute('aria-pressed',mode===i);
   const c=document.createElement('canvas');c.width=70;c.height=56;makeRenderer(c)(i,1.1,0,8,false);
+  b.title=liveModes[i].instructions;
   b.append(c,document.createTextNode(name));b.onclick=()=>chooseMode(i);$('modes').append(b);
  });$('modePage').textContent=modePage+1+' / '+liveBanks.length;
 }
@@ -684,7 +692,12 @@ function addMaterial(x,y,pressure,motion){
   const magnification=mode===17?(fine?2.1:1.45):fine?1.45:1.12;
   motion={...motion,scale:Math.min(2.5,motion.scale*magnification)};
  }
- physics.emit(mat,p.x,p.y,pressure,seed,motion);
+ let deposit=physics.emit(mat,p.x,p.y,pressure,seed,motion);
+ if(mode===4)deposit=bloom.brush?.emit(mat,p.x,p.y,pressure,seed,motion);
+ if(deposit?.form&&!isParticleEye(mode)){
+  const hint=deposit.form.name+' · Tap the centre to draw it in. Sweep past to bend the tips.';
+  if($('materialNote').textContent!==hint)$('materialNote').textContent=hint;
+ }
  if(mode===9)meltDeposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
  irisParticles.add(mat,p.x,p.y,seed,motion,isParticleEye(mode));
 }
@@ -719,7 +732,7 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  gesture.dx=previous?Math.max(-14,Math.min(14,p.x-previous.x)):0;
  gesture.dy=previous?Math.max(-14,Math.min(14,p.y-previous.y)):0;
  gesture.x=p.x;gesture.y=p.y;hasPaint=true;
- if(isEye(mode))eye.direct(p);
+ if(isEye(mode))eye.direct(p,mode);
  activity();
  const now=performance.now(),dx=previous?p.x-previous.x:0,dy=previous?p.y-previous.y:0;
  if(mode===2){
@@ -750,8 +763,12 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
   recording.brush(p,pressure,previous,rim,materialSize);
  }
  const motion={dx,dy,scale,tint,speed:distance*1000/Math.max(6,now-lastBrushTime),held:!previous||distance<.15};
+ if(mode===4){
+  bloom.stroke(fresh);
+  if(previous)bloom.brush?.stir(p.x,p.y,dx,dy,scale);
+ }
  if(previous)(isEye(mode)?eyeStir:physics.stir)(p.x,p.y,dx,dy,mode===1?scale*1.5:scale);
- settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
+ settleUntil=Math.max(settleUntil,now+Math.max(colours.cycleMs,mat===18?Math.max(4500,240000/bpm):mat===19||mat===20||mat===10||mat===13?4200:mat===6?5600:0,mode===9?meltDuration:mode===2?2550:mode===3?2100:mat===15?650:1400));
  if(!previous){
   brushDistance=0;addMaterial(p.x,p.y,pressure,motion);
  }else if(distance>0){
@@ -885,24 +902,39 @@ screen.onkeydown=e=>{
  }
 };
 function updateTime(s){$('timer').innerHTML=String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s)%60).padStart(2,'0')+'<span>.'+Math.floor((s%1)*10)+'</span>';}
+function drawMaterial(){
+ if(mode===4 && bloom.current?.sealed){
+  bloom.draw(ctx,null);
+  return;
+ }
+ if(mode===4){
+  if(!bloom.current)bloom.advance(0,false,null);
+  gesture.bloom=bloom.current;
+ }
+ const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
+ const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode);
+ const properties=state==='recording'||mode===9 ? pigment : null;
+ const raw=liquidOptics(layer,source,studioLight,beatAt(gesture.now),properties);
+ if(mode===4){
+  const petals=warpMaterials(raw,4,flowTime+phase,fold,gesture);
+  bloom.draw(ctx,petals);
+ }
+ else if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
+ else if(mode===9){
+  pixelMelt.draw(ctx,raw,gesture.now);
+  if(meltDirty)meltResponse();
+ }
+ else if(isEye(mode))irisView(ctx,raw,mode,geometry(),false,gesture);
+ else ctx.drawImage(warpMaterials(raw,mode,mode===2?flowTime:flowTime+phase,fold,gesture),0,0);
+}
 function drawLive(){
  ctx.fillStyle='#000';ctx.fillRect(0,0,240,240);
  if(!hasPaint)return;
  const since=(performance.now()-lastActivity)/1000;
  gesture.held=activePointer!==null;gesture.pulse=Math.exp(-since*2);
  gesture.now=performance.now();
- gesture.scatter=Number($('irisScatter').value)/100;
- const source=isParticleEye(mode)?irisParticles.live()??physics:physics;
- const layer=pigment.shade(studioLight,flowTime+phase,source,fold);
- const properties=state==='recording'||mode===9 ? pigment : null;
- const raw=liquidOptics(layer,source,studioLight,beatAt(gesture.now),properties);
- if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
- else if(mode===9){
-  pixelMelt.draw(ctx,raw,gesture.now);
-  if(meltDirty)meltResponse();
- }
- else if(isEye(mode))irisView(ctx,raw,mode,geometry());
- else ctx.drawImage(warpMaterials(raw,mode,mode===2?flowTime:flowTime+phase,fold,gesture),0,0);
+ if(mode===5)gesture.scatter=$('irisScatter').valueAsNumber/100;
+ drawMaterial();
  grade(ctx,canvasGrade);
  const progress=Math.min(1,(performance.now()-transitionStart)/TRANSITION_MS);
  if(progress<1){
@@ -935,6 +967,7 @@ async function stop(){
  if(state==='playback'){live();return;}
  if(state!=='recording')return;
  if(lastActivity>lastRecorded){drawLive();record(performance.now());}
+ if(mode===4)bloom.stop();
  state='processing';controls();
  try{
   if(!frameTotal){state='live';if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
@@ -965,20 +998,24 @@ function record(now){
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
  const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
- const pose=mode===7?{grid:gesture.grid}:mode===4||mode===13 ? warpMaterials.pose : null;
+ const pose=mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose};
  const response=!hasPaint?null:mode===9?meltResponse():captureResponse(pigment,(target,layer)=>{
-  if(mode===FREE_PLAY||mode===3)target.drawImage(layer,0,0);
+  if(mode===4){
+   const map=bloom.current.sealed?null:warpMaterials(layer,4,flowTime+phase,fold,gesture,true);
+   bloom.draw(target,map,true);
+  }
+  else if(mode===FREE_PLAY||mode===3)target.drawImage(layer,0,0);
   else if(isEye(mode))irisView(target,layer,mode,geometry(),true);
   else target.drawImage(warpMaterials(layer,mode,mode===2?flowTime:flowTime+phase,fold,gesture,true),0,0);
- });
+ },mode===4);
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
- const pupil=mode===16?{x:eye.pose.x,y:eye.pose.y}:null;
+ const pupil=mode===16||mode===15?{x:eye.pose.x,y:eye.pose.y}:null;
  clips.at(-1).push(frame.then(blob=>{
   if(glowing)glowPhase.set(blob,phaseNow);
   frameModes.set(blob,recordedMode);
   if(response)responses.set(blob,response);
-  if(pupil)felinePoses.set(blob,pupil);
+  if(pupil)pupilPoses.set(blob,pupil);
   if(particles)irisFrames.set(blob,particles);
   return blob;
  }));lastRecorded=now;frameTotal++;status(isEye(mode)?'Recording eye motion':colours.cycleMs&&now-lastActivity>350?'Recording colour cycle':'Recording active gestures');updateTime(frameTotal/FPS);
@@ -1006,7 +1043,7 @@ function blendPupil(a,b,t){
  return {weight,x:(a??b).x+((b??a).x-(a??b).x)*fraction,y:(a??b).y+((b??a).y-(a??b).y)*fraction};
 }
 function pupilAt(frame){
- const a=felinePoses.get(frame.a),b=felinePoses.get(frame.b);
+ const a=pupilPoses.get(frame.a),b=pupilPoses.get(frame.b);
  return blendPupil(a&&{...a,weight:1},b&&{...b,weight:1},frame.t);
 }
 function tick(now){
@@ -1040,11 +1077,11 @@ function tick(now){
   if(previousFrame){
    const old=frameModes.get(previousFrame);
    previousTouch.draw(previewCtx,now,now-lastPlaybackDraw,old.fold,false,
-    felinePoses.get(previousFrame),irisFrames.get(previousFrame),responses.get(previousFrame),old.pose);
+    pupilPoses.get(previousFrame),irisFrames.get(previousFrame),responses.get(previousFrame),old.pose);
    touchLayerCtx.drawImage(screen,0,0);
   }
   const recorded=frameModes.get(displayedFrame);
-  const pupil=activeMode===16 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
+  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
    activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
@@ -1077,20 +1114,21 @@ function tick(now){
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
  if(hasPaint&&isParticleEye(mode))irisParticles.advance(dt,current);
  physics.advance(dt,current);
+ if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);
  if(!reduced||now-lastActivity<350)flowTime+=dt;
  drawLive();
  if(state==='recording'){
-  if(physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');
+  if((mode===4&&hasPaint)||physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');
  }
 }
 $('view').onclick=()=>{const front=$('device').classList.toggle('front');$('shell').src='assets/'+(front?'front':'face')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.sim.expanded'))expand();});
 function modal(title,html){$('dialogBody').innerHTML='<h2>'+title+'</h2>'+html;$('dialog').showModal();}
 $('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close();};
-$('guide').onclick=()=>modal('Quick guide','<ol><li>The display starts black. Drag a material onto it, or select one and draw to shape the material. With Natural colours, Glitter mixes teal and blue hexagons, fine flecks and foil strips that flash red, orange and other rainbow colours as they turn. Rainbow and Custom colours keep cycling after you lift the brush. Edit the swatches for your next strokes. Earlier strokes keep their palette. Material size controls the width of your next strokes and drops. Brush stabilization is always on. Adjust it from 35% to 100%. In Free play, soap bubbles rise and push against one another. Use Glow BPM or Tap tempo to set the Moon jellies pulse. Tap a soap bubble to pop it. Hold the honey spoon to pour a thread into the lower rim. Sweep the rim in Kaleidoscope to twist its folds.</li><li>Browse the shelves with the chevrons. Switch modes to refold, refract, or stretch every material already on the display. In Particle Iris and Stardust Eye, your materials form the iris grains. Tap a living eye to make it wince. Drag to guide its gaze. Release to let it look around and blink on its own. Capture keeps that performance, including its timing. In Mirror tiles, choose Mirrors below the display to change the grid before or during capture. Folds sets the repeat count in Kaleidoscope and Crystal Cave. During Kaleidoscope playback, changing Folds refolds the preview as it plays.</li><li>Choose Play &amp; capture, then create. Stop turns your active moments into a repeating loop. Capture keeps the settling motion and up to one full palette cycle after a stroke, then trims idle time.</li><li>Choose a blend to replay it. Colour adjusts the canvas while you create or the finished loop during playback. Tap, hold or drag during playback. Touchback follows the recorded mode automatically. Stop playback to edit again. Clear loop removes the take and keeps your live canvas. Export loop downloads a compact .bin recording of your gestures and mode changes. Artwork already on the canvas before capture is omitted.</li></ol><p>Keyboard: focus the display, use arrow keys to paint, and Enter to stamp.</p><p><a href="touchback.html" target="_blank" rel="noopener">Touchback guide</a></p>');
+$('guide').onclick=()=>modal('Quick guide','<ol><li>The display starts black. Drag a material onto it, or select one and draw to shape the material. In Natural colours, Glitter shifts from teal and cobalt to vivid green, cyan, scarlet and orange as the foil turns. Rainbow and Custom colours keep cycling after you lift the brush. Edit the swatches for your next strokes. Earlier strokes keep their palette. Material size controls the width of your next strokes and drops. Brush stabilization is always on. Adjust it from 35% to 100%. In Free play, soap bubbles rise and push against one another. Use Glow BPM or Tap tempo to set the Moon jellies pulse. Tap a soap bubble to pop it. Drag to lead a school of Koi. Natural gives each koi a different coat. Rainbow and Custom cycle the colours of its body and markings. Plant Anemones and sweep by to bend their tentacles. Sweep the rim in Kaleidoscope to twist its folds.</li><li>Browse the shelves with the chevrons. Switch modes to refold, refract, or stretch every material already on the display. In Particle iris, tap to scatter the grains and hold to gather them. Hold Glass eye to focus its lens or Feline gaze to widen its slit. Tap a living eye to make it wince. Drag to guide its gaze. Release to let it look around and blink on its own. Capture keeps that performance, including its timing. In Mirror tiles, choose Mirrors below the display to change the grid before or during capture. Folds sets the repeat count in Kaleidoscope and Crystal Cave. During Kaleidoscope playback, changing Folds refolds the preview as it plays.</li><li>Choose Play &amp; capture, then create. Stop turns your active moments into a repeating loop. Capture keeps the settling motion and up to one full palette cycle after a stroke, then trims idle time.</li><li>Choose a blend to replay it. Colour adjusts the canvas while you create or the finished loop during playback. Tap, hold or drag during playback. Touchback follows the recorded mode automatically. Stop playback to edit again. Clear loop removes the take and keeps your live canvas. Export loop downloads a compact .bin recording of your gestures and mode changes. Artwork already on the canvas before capture is omitted.</li></ol><p>Keyboard: focus the display, use arrow keys to paint, and Enter to stamp.</p><p><a href="touchback.html" target="_blank" rel="noopener">Touchback guide</a></p>');
 $('deviceInfo').onclick=()=>modal('Device info','<img src="assets/back.webp" alt="Rear of the assembled shell with both button plungers"><div class="statrow"><span>Board</span><b>Waveshare ESP32-S3 rev3</b></div><div class="statrow"><span>Display</span><b>1.28″ · 240 × 240 px</b></div><div class="statrow"><span>Active diameter</span><b>32.4 mm</b></div><div class="statrow"><span>Outer shell</span><b>round48 v8 · 48 mm</b></div><p>Front, back, and twin plungers are rendered from the supplied STLs. Their seated positions are inferred from the geometry and reference videos.</p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28" target="_blank" rel="noopener">Waveshare display specifications</a></p>');
 $('export').onclick=()=>{
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);

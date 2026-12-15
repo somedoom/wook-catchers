@@ -1,4 +1,4 @@
-import {felinePupil,pupilWidth,lidOpening} from './iris.js';
+import {makeIrisView,irisGeometry,lidOpening} from './iris.js';
 // Illustrative scenes use the same 240 px coordinate system as touch and export.
 const {sin,cos,abs,sqrt,min,max,PI,floor,hypot}=Math,TAU=2*PI;
 const centers=Array.from({length:800},(_,i)=>{
@@ -14,62 +14,25 @@ function almond(c,width,height){
  c.beginPath();c.moveTo(-width,0);c.bezierCurveTo(-width*.45,-height*1.32,width*.48,-height*1.32,width,0);
  c.bezierCurveTo(width*.48,height*1.32,-width*.45,height*1.32,-width,0);c.closePath();
 }
-function glassEye(c,t,g,cat){
- const blink=g.eye?.blink??0;
- const openness=lidOpening(g.eye,.055),h=(cat?93:66)*openness;
- fill(c,cat?'#100f14':'#151524');c.save();c.translate(120,120);
- // Upper and lower lids keep the eyeball inside a recognizable almond silhouette.
- almond(c,130,h+7);c.fillStyle=cat?'#302c37':'#ad8b8e';c.fill();
- almond(c,126,h);c.clip();c.fillStyle=cat?'#15141a':gradient(c,4,9,131,[[0,'#fff8df'],[.67,'#d5d9cd'],[1,'#907e83']]);c.fillRect(-130,-110,260,220);
- if(!cat){
-  for(let i=0;i<24;i++){
-   const [a,b,k]=centers[i],sign=i%2?1:-1;c.strokeStyle='rgba(173,85,100,.25)';c.lineWidth=.5;
-   c.beginPath();c.moveTo(sign*122,(a-.5)*72);c.bezierCurveTo(sign*98,(b-.5)*90,sign*84,(a-.5)*88,sign*(66+k*20),(b-.5)*62);c.stroke();
+// Use one frozen material sample per shelf icon and the live eye projection.
+const eyeIcons=new Map();
+function eyeIcon(ctx,mode){
+ if(!eyeIcons.has(mode)){
+  const layer=document.createElement('canvas'),icon=document.createElement('canvas');
+  layer.width=layer.height=icon.width=icon.height=240;
+  const c=layer.getContext('2d'),out=icon.getContext('2d');
+  const palette=mode===5?['#fb88db','#92ffeb','#9178ff']:
+   mode===15?['#55c6ea','#e5fcff','#407bcc']:['#eb7024','#ffde43','#ec4788'];
+  for(const [u,v,k,w] of centers.slice(0,mode===5?450:130)){
+   const a=u*TAU,r=112*sqrt(v);
+   circle(c,120+r*cos(a),120+r*sin(a),mode===5?1+k*4:3+k*11,palette[floor(3*w)]);
   }
+  const pose={x:120,y:120,blink:0,pressure:0,scatter:0};
+  fill(out,'#090712');
+  makeIrisView()(out,layer,mode,irisGeometry(mode,pose,0,false));
+  eyeIcons.set(mode,icon);
  }
- const gx=(g.eye?.x??120)-120,gy=(g.eye?.y??120)-120,r=cat?106:66;
- c.translate(gx,gy);circle(c,0,0,r+2,cat?'#080d14':'#203037');
- circle(c,0,0,r,gradient(c,0,0,r,cat?[[0,'#151515'],[.29,'#d7d7d7'],[.62,'#979797'],[.87,'#6d6d6d'],[1,'#141414']]:[[0,'#090d24'],[.36,'#cfad6e'],[.59,'#49bfbd'],[.84,'#367f8b'],[1,'#122f42']]));
- for(let i=0;i<420;i++){
-  const [p,q,k,hue]=centers[i],a=i*2.399963,inner=r*(.26+.37*k),end=r*(.73+.25*p);
-  c.strokeStyle=cat?(i%3?'rgba(15,15,15,.20)':'rgba(250,250,250,.25)'):(i%3?'rgba(12,55,68,.53)':'rgba(185,252,219,.72)');
-  c.lineWidth=cat?.28+q*.41:.48+q;c.beginPath();c.moveTo(cos(a)*inner,sin(a)*inner);
-  const bend=a+(hue-.5)*.12;c.quadraticCurveTo(cos(bend)*r*.72,sin(bend)*r*.72,cos(a)*end,sin(a)*end);c.stroke();
- }
- if(cat){
-  const stops=g.irisPalette?.length?g.irisPalette:['#829893'];
-  const tint=c.createConicGradient(0,0,0);
-  stops.forEach((value,i)=>tint.addColorStop(i/stops.length,value));
-  tint.addColorStop(1,stops[0]);
-  c.save();c.globalCompositeOperation='color';circle(c,0,0,r,tint);c.restore();
-  for(let i=0;i<800;i++){
-   const [u,v,k,w]=centers[i],a=TAU*u,inner=13+v*34;
-   const end=inner+13+42*k;
-   c.beginPath();c.moveTo(inner*cos(a),inner*sin(a));
-   c.quadraticCurveTo((inner+11)*cos(a+.045),(inner+11)*sin(a+.045),end*cos(a),end*sin(a));
-   c.strokeStyle=w>.57?'#ffffff38':'#10121e50';c.lineWidth=.25+.52*k;c.stroke();
-  }
-  const rim=c.createRadialGradient(0,0,66,0,0,106);
-  rim.addColorStop(0,'#02040800');rim.addColorStop(.84,'#02040838');rim.addColorStop(1,'#020408d9');
-  circle(c,0,0,106,rim);
- }
- c.fillStyle='#080b10';c.beginPath();
- const pupil=pupilWidth(cat,t,g.held,blink);
- if(cat)felinePupil(c,pupil);
- else c.arc(0,0,pupil,0,TAU);
- c.fill();
- const shadow=c.createLinearGradient(0,-h-gy,0,h-gy);
- shadow.addColorStop(0,'rgba(15,14,27,.67)');shadow.addColorStop(.46,'rgba(19,21,34,0)');shadow.addColorStop(1,'rgba(41,26,42,.27)');
- c.fillStyle=shadow;c.fillRect(-150-gx,-110-gy,300,220);
- if(cat){
-  c.save();c.translate(-gx*.5,-gy*.5);
-  const sheen=c.createRadialGradient(-32,-38,2,-32,-38,62);
-  sheen.addColorStop(0,'#e4f9ff55');sheen.addColorStop(1,'#cee7fa00');
-  circle(c,-32,-38,62,sheen);
-  c.beginPath();c.arc(0,1,95,3.51,4.69);c.lineWidth=1.25;c.strokeStyle='#d4e2f472';c.stroke();
-  c.restore();
- }
- c.fillStyle='rgba(255,255,247,.88)';c.beginPath();c.ellipse(-r*.28,-r*.30,r*.15,r*.078,-.55,0,TAU);c.fill();circle(c,-r*.05,-r*.44,r*.045,'#fffef5');c.restore();
+ ctx.drawImage(eyeIcons.get(mode),0,0);
 }
 function compoundEye(c,t,g){
  fill(c,'#07141b');const span=46;
@@ -100,31 +63,6 @@ function dustEye(c,t,g){
   circle(c,x,y,.5+1.05*l,i%7?'rgba(202,222,245,'+(.38+k*.61)+')':'#b395ff');
  }
  if(!g.eye&&open>.45)circle(c,cx-7,cy-8,3*open,'#d9dffd');
-}
-function particleIris(c,t,g){
- fill(c,'#05070b');
- const gaze=g.pulse||0,cx=g.eye?.x??120,cy=g.eye?.y??120,open=lidOpening(g.eye);
- // Stable seeds keep each grain attached to its lid or iris as the eye moves.
- for(let i=g.eye?800:0;i<2400;i++){
-  const [u,v,k,w]=centers[i%800];
-  let x,y;
-  if(i<800){
-   const a=u*TAU+.04*sin(t+v*4),r=13+29*v;
-   x=cx+r*cos(a);y=cy+r*sin(a);
-  }else{
-   const side=i<1600?-1:1;
-   x=19+202*u;
-   const arch=1-((x-120)/101)**2;
-   y=120+side*(46*arch*open+(v-.5)*(3+21*arch*open)*k);
-  }
-  x+=1.4*sin(t*.9+w*TAU);y+=1.6*cos(t*.72+k*TAU);
-  const dx=x-g.x,dy=y-g.y,d=hypot(dx,dy);
-  const kick=(g.scatter??1)*gaze*22*Math.exp(-d*d/1000)/(d+2);
-  x+=dx*kick;y+=dy*kick;
-  if(i<800&&abs(y-120)>48*open*(1-((x-120)/104)**2))continue;
-  c.fillStyle=w>.83?'#f5f7fa':w>.46?'#a6acbc':'#515869';
-  const grain=.55+1.05*k;c.fillRect(x,y,grain,grain);
- }
 }
 function oracleEye(c,t,g){
  fill(c,'#201527');c.save();c.translate(120,120);
@@ -197,13 +135,11 @@ export function drawScene(ctx,mode,time,gesture){
  case 12:silk(ctx,time);break;
  case 13:crystalCave(ctx,time,g);break;
  case 14:sun(ctx,time,g);break;
- case 5:particleIris(ctx,time,g);break;
+ case 5:case 15:case 16:eyeIcon(ctx,mode);break;
  case 18:dustEye(ctx,time,g);break;
  case 6:lava(ctx,time);break;
  case 8:weave(ctx,time);break;
  case 9:melt(ctx,time);break;
- case 15:glassEye(ctx,time,g,false);break;
- case 16:glassEye(ctx,time,g,true);break;
  case 17:compoundEye(ctx,time,g);break;
  case 19:oracleEye(ctx,time,g);break;
  }

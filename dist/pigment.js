@@ -1,6 +1,11 @@
 // An optical height field joins adjacent deposits into a single continuous surface.
 // Pigment identity and thickness survive mode changes independently of the backdrop.
 import {blendTint,tintNow} from './material-colour.js';
+import {makeLavaSurface,LAVA} from './lava.js';
+import {ANEMONE,KOI,koi} from './reef.js';
+import {drawPolyp} from './anemones.js';
+import {drawPlasma} from './plasma.js';
+import {drawMoss} from './moss.js';
 import {materials} from './visuals.js';
 const S=240,N=S*S,{min,max,sqrt,cos,sin,abs,floor,hypot,atan2,round}=Math;
 // Reference depth, environment reflection and specular strength by material ID.
@@ -11,14 +16,14 @@ const optics=[
 ];
 const rgb=materials.map(m=>[1,3,5].map(k=>parseInt(m[3].slice(k,k+2),16)));
 const baseTints=materials.map(m=>0x1000000|parseInt(m[3].slice(1),16));
-const wet=m=>m===0||m===5||m===6||m===11;
+const wet=m=>m===0||m===5||m===10||m===11;
 const cap=x=>min(1,max(0,x));
 // Local coordinates make each deposit a sculpted footprint. The same field drives
 // edge softness, surface normals and refraction when a mode folds the pigment.
 function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint){
  const rx=radius*aspect,ry=radius/aspect,reach=max(rx,ry)+(mat===4?1:0);
  const ca=cos(angle),sa=sin(angle);
- const fluid=mat===0||mat===6||mat===11;
+ const fluid=mat===0||mat===10||mat===11;
  for(let py=max(0,floor(y-reach));py<=min(S-1,Math.ceil(y+reach));py++){
   for(let px=max(0,floor(x-reach));px<=min(S-1,Math.ceil(x+reach));px++){
    const ox=px-x,oy=py-y,u=(ox*ca+oy*sa)/rx,v=(oy*ca-ox*sa)/ry;
@@ -73,6 +78,8 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
  }
 }
 export function makePigment(){
+ const drawBodies=makeBodyLayer();
+ let lava;
  const workHeight=new Float32Array(N),workIds=new Uint8Array(N),finish=new Float32Array(N);
  const radiusMap=new Float32Array(N),angleMap=new Float32Array(N);
  for(let i=0;i<N;i++){const x=i%S-120,y=floor(i/S)-120;radiusMap[i]=hypot(x,y);angleMap[i]=atan2(y,x);}
@@ -133,7 +140,7 @@ export function makePigment(){
 
  const c=document.createElement('canvas');c.width=c.height=S;
  const ctx=c.getContext('2d'),image=ctx.createImageData(S,S),out=image.data;
- function shade(base,t,physics,fold){
+ function shade(base,t,physics,fold,mode){
   workHeight.fill(0);out.fill(0);tints.fill(0);
   if(hasMetal){metal.fill(0);metalTints.fill(0);hasMetal=false;}
   if(!physics.paint(workHeight,workIds,finish,lay,tints)){ctx.clearRect(0,0,S,S);return c;}
@@ -148,7 +155,7 @@ export function makePigment(){
     // The whole foil face reflects one colour. Only coverage fades at its edge.
     const foil=tints[i];
     out[i*4]=foil>>16&255;out[i*4+1]=foil>>8&255;out[i*4+2]=foil&255;
-    out[i*4+3]=255*cap(h/4);continue;
+    out[i*4+3]=255*cap(h/3.2);continue;
    }
    if(mat===5){
     // Thin suspended wisps scatter lavender light. Dense cores absorb it.
@@ -193,13 +200,14 @@ export function makePigment(){
      glass=.13;highlight=shine*214+ribbon**5*110+fresnel*28;
     }
     if(mat===16){pigment=(131+98*cos(k*2.1+finish[i]))*(.77+.23*light);highlight=8*light;glass=.06;}
-    if(mat===6){pigment=[119,24,37][k]+[126,120,45][k]*cap(fill*inner*1.6);highlight*=.38;}
     if(mat===7){pigment=[92,166,207][k]*(.55+.50*light)+[45,44,38][k]*fresnel;highlight+=50*caustic;}
     if(mat===9){const star=max(0,cos(t*2.8+finish[i]))**12;pigment=[245,196,147][k]+[5,29,90][k]*cos(finish[i]);highlight=star*105+shine*42;glass=.16;}
-    if(mat===10){pigment*=.88+.43*cos(x*1.25+y*2.6)**2;highlight*=.5;}
+    if(mat===10){
+      pigment=[12,134,102][k]*(.19+.73*light+.12*caustic);
+      glass=.16;highlight=shine*178+caustic*8+fresnel*19;
+    }
     if(mat===11){pigment=color[k]*(.48+.34*light)+[25,9,14][k]*fresnel;highlight*=.51;}
     if(mat===12){pigment=([210,197,203][k]+19*cos(k*2+nx*2.6+ny*1.7+h*.18))*(.54+.53*light);glass=.22;highlight=shine*115+23*fresnel;}
-    if(mat===13){pigment=[75,127,249][k]+[164,119,38][k]*cap(fill**2);glass=.16;highlight=20+shine*85;}
     if(mat===14){pigment*=.91+.41*abs(sin(i*3.41));highlight*=.1;}
     if(mat===15){const sheen=.5+.5*cos(finish[i]+.65);pigment=[85,65,143][k]*(.55+.65*sheen)+[44,40,56][k]*sheen*fill;glass=.05;highlight=shine*23+light*7;}
     if(tints[i])pigment=(tints[i]>>(16-k*8)&255)*(.27+.77*light+.18*caustic);
@@ -207,7 +215,47 @@ export function makePigment(){
    }
    out[i*4+3]=255*(mat===17?cap(h*.48):cap(h*1.65));
   }
-  ctx.putImageData(image,0,0);return c;
+  if(physics.bodies.some(b=>b.mat===LAVA)){
+    lava??=makeLavaSurface();
+    lava(physics.bodies,out,workIds,t,mode===6);
+  }
+  ctx.putImageData(image,0,0);
+  drawBodies(ctx,physics.bodies,workIds,out);
+  return c;
  }
  return {shade,ids:workIds,rgba:out};
+}
+
+// Render before soap optics and mode projection. Keep the same coverage
+// mask for touchbacks, including where a filament passes over opaque ink.
+function makeBodyLayer(){
+  const layer=document.createElement('canvas');
+  layer.width=layer.height=S;
+  const ctx=layer.getContext('2d',{willReadFrequently:true});
+  return (target,bodies,ids,pixels)=>{
+    for(const mat of [10,13,ANEMONE,KOI]){
+      const group=bodies.filter(b=>b.mat===mat);
+      if(!group.length)continue;
+      ctx.clearRect(0,0,S,S);
+      group.forEach((b,i)=>{
+        ctx.save();
+        if(mat===13)drawPlasma(ctx,b,i,group);
+        else if(mat===10)drawMoss(ctx,b);
+        else{
+          ctx.translate(b.x,b.y);ctx.scale(b.size,b.size);
+          if(mat===KOI)koi(ctx,b);
+          else drawPolyp(ctx,b);
+        }
+        ctx.restore();
+      });
+      target.drawImage(layer,0,0);
+      const mask=ctx.getImageData(0,0,S,S).data;
+      for(let i=3;i<mask.length;i+=4){
+        if(mask[i]>0){
+          if(mask[i]>pixels[i]*.45)ids[i>>2]=mat;
+          pixels[i]+=mask[i]*(1-pixels[i]/255);
+        }
+      }
+    }
+  };
 }

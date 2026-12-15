@@ -12,6 +12,12 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 
 
+class StudioServer(ThreadingHTTPServer):
+    # Chrome opens several connections while importing the module graph.
+    # macOS may reset a queued request with the default backlog of five.
+    request_queue_size = 64
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -36,7 +42,10 @@ def check_glitter(page):
         return layer.rgba.slice(i,i+3);
       }
       const bright=sample(-b.phase),dim=sample(Math.PI-b.phase);
-      if(Math.max(...bright)<200||Math.max(...dim)>120)throw Error('Missing angular glint');
+      if(Math.max(...bright)<200||Math.max(...dim)>170)throw Error('Missing angular glint');
+      const reverse=sample(-Math.PI/2-b.phase);
+      if(Math.max(reverse[1],reverse[2])<190||reverse[0]>60)
+        throw Error('Missing blue-green reverse flash');
       b.phase=2*Math.PI*(3+1/3)/7;
       const red=sample(-b.phase);
       if(red[0]<220||red[1]>65||red[2]>70)throw Error('Missing scarlet hex flash');
@@ -49,6 +58,181 @@ def check_glitter(page):
       if(r<200||g>60||blue>60)throw Error('Glitter ignored tint');
     }""")
     print("PASS glitter cuts, angular reflection and custom tint", flush=True)
+
+
+def check_kaleidoscope(page):
+    page.evaluate("""async()=>{
+      const {createMaterialEffects}=await import('./material-effects.js');
+      const {createPlaybackTouch}=await import('./playback-touch.js');
+      const {foldCounts}=await import('./touch-controls.js');
+      const warp=createMaterialEffects();
+      function surface(){
+        const c=document.createElement('canvas');c.width=c.height=240;
+        return c.getContext('2d',{willReadFrequently:true});
+      }
+      const brush=surface(),frame=surface(),replay=surface();
+      const render=(count,properties=false)=>warp(brush.canvas,0,1.5,count,
+        {x:151,y:104,dx:0,dy:0},properties);
+      const pixels=c=>c.getContext('2d').getImageData(0,0,240,240).data;
+      if(pixels(render(4)).some(Boolean))throw Error('Kaleidoscope empty frame');
+      // An asymmetric school exposes any unfurled foreground or partial mirror.
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const sim=makeMaterialPhysics(),paint=makePigment();
+      sim.emit(19,186,103,.6,12,{dx:-1,dy:0,scale:1.2});
+      sim.release();sim.advance(.1);
+      brush.drawImage(paint.shade(new ImageData(240,240),1,sim,4),0,0);
+      const raw=pixels(brush.canvas);
+      function verify(data,count,playback=false){
+        let visible=0,contrast=0;
+        for(let y=0;y<240;y++)for(let x=0;x<240;x++){
+          const i=(y*240+x)*4,mirror=(y*240+239-x)*4,flip=((239-y)*240+x)*4;
+          if(data[i]>95)visible++;
+          if(data[i]>data[i+2]+35)contrast++;
+          for(let c=0;c<4;c++){
+            const tolerance=playback?2:0;
+            if(Math.abs(data[i+c]-data[mirror+c])>tolerance||Math.abs(data[i+c]-data[flip+c])>tolerance)
+              throw Error('Unmirrored pixel at '+[x,y,count,playback]);
+          }
+        }
+        if(visible<200||contrast<20)throw Error('Missing koi or coat colour '+[visible,contrast]);
+      }
+      for(const count of foldCounts){
+        const pattern=pixels(render(count)),map=pixels(render(count,true));
+        verify(pattern,count);
+        if(pattern.some((v,i)=>i%4===3&&v!==map[i]))throw Error('Touch mask drift');
+        const i=pattern.findIndex((v,i)=>i%4===3&&v>240)>>2;
+        const pick=x=>warp.pick({x,y:Math.floor(i/240)},(sx,sy)=>sy*240+sx);
+        const at=pick(i%240);
+        if(!at||pick(239-i%240)!==at||!raw[4*at+3])throw Error('Mirrors target different fish');
+      }
+      frame.fillStyle='black';frame.fillRect(0,0,240,240);
+      frame.drawImage(render(4),0,0);
+      const touch=createPlaybackTouch(replay);
+      touch.reset('kaleidoscope');touch.draw(frame,100,16,6,true,null,null,null,{fold:4});
+      verify(pixels(replay.canvas),6,true);
+    }""")
+    print("PASS folded koi colour and symmetry, shared tap targets and refolded playback", flush=True)
+
+
+def check_plasma_and_moss(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const sim=makeMaterialPhysics(),layer=makePigment(),bg=new ImageData(240,240);
+      const drop=(mat,x,y,seed=21)=>sim.emit(mat,x,y,.6,seed,{dx:0,dy:0,scale:1});
+      const render=()=>layer.shade(bg,0,sim,10).getContext('2d').getImageData(0,0,240,240).data;
+      const advance=n=>{for(let i=0;i<n;i++)sim.advance(.1);};
+      drop(13,120,120);advance(5);
+      const first=render();
+      if(!layer.ids.some((id,i)=>id===13&&layer.rgba[4*i+3]>60&&Math.abs(i%240-120)>24))
+        throw Error('Single tap has no plasma streamers');
+      advance(3);
+      const rendered=render();
+      if(first.every((v,i)=>v===rendered[i]))throw Error('Static plasma');
+      drop(13,120,120);
+      if(sim.bodies.length!==1||sim.bodies[0].power!==1)throw Error('Hold did not recharge');
+      drop(13,165,120,22);
+      if(sim.bodies[1].previous!==sim.bodies[0])throw Error('Stroke lost its link');
+      for(let i=0;i<40;i++)drop(13,45+i%6*30,34+Math.floor(i/6)*28,200+i);
+      advance(2);
+      if(sim.bodies.length>18||sim.bodies.some(b=>b.previous&&!b.previous.alive))
+        throw Error('Retired pole retained');
+      sim.clear();
+      if(render().some(Boolean))throw Error('Residual discharge');
+      drop(10,120,130);sim.release();advance(15);
+      const stems=sim.bodies.slice();
+      const height=()=>stems.reduce((sum,b)=>sum+b.ay-b.y,0);
+      const open=height();
+      for(let j=0;j<6;j++){drop(10,120,130);advance(1);}
+      if(sim.bodies.length!==stems.length||height()>.8*open)throw Error('Moss did not compress');
+      sim.release();advance(16);
+      if(height()<open*.82)throw Error('Moss did not recover');
+      drop(13,stems[0].x+8,stems[0].y);
+      advance(1);render();
+      if(!stems.some(b=>b.charge>0)||!sim.bodies.at(-1).arc)throw Error('No moss discharge');
+      for(const mat of [10,13]){
+        if(!layer.ids.some((id,i)=>id===mat&&layer.rgba[4*i+3]>100))throw Error('Missing touch mask');
+      }
+    }""")
+    print("PASS plasma reach, motion, recharge, links, moss compression, recovery and mixed touch", flush=True)
+
+
+def check_anemones_and_lava(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makePigment}=await import('./pigment.js');
+      const {makeModeFlow}=await import('./mode-flow.js');
+      const sim=makeMaterialPhysics();
+      const motion={dx:0,dy:0,scale:1};
+      function plant(i){
+        const b=sim.emit(20,48+48*(i%4),85+70*Math.floor(i/4),.6,43+i,motion);
+        sim.release();
+        return b;
+      }
+      const sample=()=>Array.from({length:8},(_,i)=>plant(i).form.name);
+      const names=sample();
+      if(new Set(names).size!==8)throw Error('Repeated anemone');
+      sim.clear();
+      if(String(names)!==String(sample()))throw Error('Anemone seed changed');
+      const first=sim.bodies[0];
+      plant(0);
+      sim.advance(.12);
+      if(!first.recoil||sim.bodies.length!==8)throw Error('Anemone tap stacked a clone');
+      sim.stir(first.x+10,first.y,1,10,1);
+      sim.advance(.12);
+      if(!first.arms.some(a=>Math.abs(a.tip)>.04))throw Error('Stiff tentacles');
+      for(let i=0;i<30;i++)sim.advance(.1);
+      if(first.arms.some(a=>a.drawIn>.04))throw Error('Anemone stayed closed');
+      sim.clear();
+      const layer=makePigment(),bg=new ImageData(240,240);
+      for(let x=80;x<=160;x+=8)sim.emit(6,x,120,.7,x,motion);
+      layer.shade(bg,0,sim,10);
+      for(let x=80;x<=160;x++){
+        const i=120*240+x;
+        if(layer.ids[i]!==6||layer.rgba[4*i+3]<190)throw Error('Gap in lava trail');
+      }
+      const heat=()=>sim.bodies.reduce((sum,b)=>sum+b.warmth,0)/sim.bodies.length;
+      const initial=heat();
+      for(let i=0;i<25;i++)sim.advance(.1);
+      if(heat()>initial-.17)throw Error('Lava failed to cool');
+      const flow=makeModeFlow();
+      const centre=flow.set(6,0,10,{held:false}).sample(120,120).y;
+      const side=flow.sample(190,120).y;
+      if(centre>=0||side<=0)throw Error('Convection reversed');
+      for(let i=0;i<40;i++)sim.advance(.1,flow.set(6,i*.1,10,{held:false}));
+      if(sim.bodies.some(b=>!Number.isFinite(b.x+b.y+b.warmth)||Math.hypot(b.x-120,b.y-120)>120))
+        throw Error('Escaped lava');
+    }""")
+    print("PASS eight anemone forms, touch recovery, lava continuity, cooling and circulation", flush=True)
+
+
+def check_koi(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {koiColours}=await import('./koi-coats.js');
+      const sim=makeMaterialPhysics();
+      function emit(seed,tint=0){
+        sim.emit(19,120,120,.62,seed,{dx:0,dy:0,scale:1,tint});
+        sim.release();
+        return sim.bodies.at(-1);
+      }
+      const sample=()=>Array.from({length:32},(_,i)=>emit(i+57).coat.name);
+      const school=sample();
+      if(new Set(school.slice(0,16)).size!==16||new Set(school.slice(16)).size!==16||
+          school[15]===school[16])throw Error('Repeated natural coat');
+      sim.clear();
+      if(String(school)!==String(sample()))throw Error('Unstable coat sequence');
+      const palette={colours:[0x227766,0x552277,0x33dd99],elapsed:0};
+      palette.ramp=palette.colours.flatMap(c=>Array(256).fill(c));
+      const fish=emit(144,{offset:0,palette}),marks=fish.marks;
+      if(marks.length<4||String(koiColours(fish))!=='#227766,#552277,#33dd99')
+        throw Error('Custom coat colours');
+      palette.elapsed=1;
+      sim.advance(.1);
+      if(fish.marks!==marks||String(koiColours(fish))!=='#552277,#33dd99,#227766')
+        throw Error('Colour cycling changed koi markings');
+    }""")
 
 
 def check_mirrors(page):
@@ -172,9 +356,93 @@ def check_audio_collapse(page):
     assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
     print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
 
+def check_eye_materials(page):
+    page.evaluate("""async () => {
+      const {makeIrisView,irisGeometry,irisInput}=await import('./iris.js');
+      const {makeEyeMotion}=await import('./eye-motion.js');
+      const {makeModeFlow}=await import('./mode-flow.js');
+      const canvas=()=>{
+        const c=document.createElement('canvas');c.width=c.height=240;
+        return c.getContext('2d',{willReadFrequently:true});
+      };
+      const paint=canvas(),view=canvas(),project=makeIrisView();
+      const eye=makeEyeMotion(()=>{},()=>.5),pose=eye.pose;
+      const render=(mode,colour)=>{
+        paint.clearRect(0,0,240,240);view.clearRect(0,0,240,240);
+        if(colour){paint.fillStyle=colour;paint.fillRect(140,102,26,36);}
+        project(view,paint.canvas,mode,irisGeometry(mode,pose,0,false),false,{eye:pose,scatter:1});
+        const pixels=view.getImageData(0,0,240,240).data;
+        let red=0,blue=0,area=0;
+        for(let j=0;j<pixels.length;j+=4){
+          red+=pixels[j];blue+=pixels[j+2];area+=pixels[j+3]>0;
+        }
+        if(!pose.blink&&pixels[(120*240+120)*4+3])throw Error('Paint leaked into pupil');
+        return {red,blue,area};
+      };
+      for(const mode of [5,15,16]){
+        if(render(mode,null).area)throw Error('Empty eye must stay black');
+        const red=render(mode,'#ff1010'),blue=render(mode,'#1020ff');
+        if(red.red<red.blue*2||blue.blue<blue.red*2||red.area<9000)
+          throw Error('Sparse paint lost its hue or coverage in eye '+mode);
+        pose.blink=.98;
+        if(render(mode,'#ff1010').area>red.area*.3)throw Error('Blink left iris exposed');
+        pose.blink=0;
+      }
+      const glass=irisGeometry(15,pose,0,false);
+      const resting=irisInput(175,120,glass,15,true);
+      const slit=irisGeometry(16,pose,0,false);
+      eye.direct({x:195,y:120},16);
+      for(let i=0;i<25;i++)eye.step(.03,true,false,()=>{},16);
+      const wide=irisGeometry(16,pose,0,true);
+      if(wide.hole<slit.hole*2||wide.x<145)throw Error('Slit must widen and track');
+      pose.x=120;
+      if(irisInput(175,120,irisGeometry(15,pose,0,true),15,true).x>=resting.x)
+        throw Error('Lens focus and picking must agree');
+      eye.enter();eye.wince({x:120,y:120},5);
+      const flow=makeModeFlow(),speed=scatter=>flow.set(5,0,10,{eye:pose,scatter}).sample(160,120).x;
+      if(speed(2)-speed(0)<100)throw Error('Iris scatter has no effect');
+    }""")
+    print("PASS material-driven eyes, blinks, slit tracking, focus and scatter", flush=True)
+
+
 def check_chumbii(page):
     page.evaluate("""async () => {
-        const {createBellWake,createFrond} = await import('./chumbii-wake.js');
+        const {createBellWake,createFrond,strokePhase,marginLength,spinStroke,rollDecay,filamentWake,filamentCount,centralFilamentCount,filamentLength} = await import('./chumbii-wake.js');
+        const {bellProfile} = await import('./chumbii-tissue.js');
+        const rim = t => bellProfile(t,1+marginLength).radius;
+        const shoulder = t => bellProfile(t,1).radius;
+        // The lip curls inside, then stays there through early refill.
+        // A uniformly scaled dome cannot pass these checks.
+        if (!(rim(0)>shoulder(0)+.12 && rim(.33)<shoulder(.33)-.12 &&
+              shoulder(.58)>shoulder(.33)+.09 && rim(.58)<shoulder(.58)-.08 &&
+              rim(.9)>shoulder(.9)+.12))
+            throw Error('The lip must tuck under the shoulder and roll out late in refill');
+        if (Math.abs(rim(0)-rim(1))>1e-6 || rim(.33)>rim(0)*.76 ||
+            Math.abs(strokePhase(1)-strokePhase(0)-2*Math.PI)>1e-6)
+            throw Error('Bell must squeeze early, then refill continuously across the stroke boundary');
+        for(let i=0;i<filamentCount;i++) {
+            const length=filamentLength(i);
+            const middle=filamentWake(length*.4,.4,i), tip=filamentWake(length,1,i);
+            if (middle.gather<.45 || tip.gather!==0 || tip.carry>.05)
+                throw Error('Fishing ends must be free of the central pull and trail through turns');
+        }
+        const outer=Array.from({length:filamentCount},(_,i)=>filamentLength(i));
+        const inner=Array.from({length:centralFilamentCount},(_,i)=>filamentLength(i+filamentCount));
+        if (!(Math.max(...outer)<Math.min(...inner) &&
+            Math.max(...inner.filter((_,i)=>i%2))<Math.min(...inner.filter((_,i)=>!(i%2)))))
+            throw Error('Thread lengths must increase from rim to outer fold to central seam');
+        for (const sign of [-1,1]) {
+            let speed=0, angle=0;
+            const decay=Math.exp(-1/(60*rollDecay));
+            for(let frame=1;frame<=264;frame++){
+                const spin=spinStroke(frame/60,sign);
+                speed+=spin.torque/60;
+                angle+=speed*rollDecay*(1-decay);
+                speed*=decay;
+            }
+            if (sign*speed<.1 || Math.abs(angle+speed*rollDecay-sign*2*Math.PI)>.001)
+                throw Error('Spin must coast into a single complete turn in either direction');
+        }
         const wake = createBellWake();
         const peaks = [0,0], times = [0,0];
         for(let frame=0; frame<420; frame++) {
@@ -197,6 +465,27 @@ def check_chumbii(page):
         if (arms.some((arm,j)=>arm.stretch>resting[j].stretch-.19) ||
             Math.max(...arms.map(a=>a.bend))-Math.min(...arms.map(a=>a.bend))<.75)
             throw Error('The jet must shorten each frond while their ends bend independently');
+        // Once the jet stops, a fold near the mouth opens before its free lip.
+        const release=arms.map(()=>({mouth:null,tip:null}));
+        for (let frame=0;frame<120;frame++) arms.forEach((arm,j)=>{
+            arm.advance({at:()=>0},1/60);
+            if (arm.fold<.5) release[j].mouth ??= frame;
+            if (arm.tipFold<.5) release[j].tip ??= frame;
+        });
+        const lips=release.map(r=>r.tip);
+        if (release.some(r=>r.mouth===null || r.tip===null || r.tip<=r.mouth)
+            || Math.max(...lips)-Math.min(...lips)<12)
+            throw Error('Free lips must release later and at different times across the four fronds');
+        const {trail} = await import('./moon-jelly.js');
+        const seam = {x:5, y:9};
+        const nodes = Array.from({length:24}, (_,i)=>({x:5, y:9+i, px:5, py:9+i}));
+        const strand = {nodes,seam,step:1,rimAzimuth:0};
+        const animal = {arms:[strand], x:0, y:0, r:1, angle:0, roll:0, span:1, pitch:0, lip:0};
+        seam.x += 4;
+        trail(animal,1/60,0,null,null,[]);
+        if (nodes[0].x!==seam.x || nodes[0].y!==seam.y ||
+            Math.abs(nodes.at(-1).x-5)>.1 || !nodes.every(n=>Number.isFinite(n.x+n.y)))
+            throw Error('A middle filament must follow its moving seam while the tip trails behind');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {
@@ -258,7 +547,7 @@ def check_chumbii(page):
         assert snapshot() != before
         assert abs(box["width"]-box["height"]) < 1
         assert glass.evaluate("""c => c.width===c.height && c.width===Math.max(240,
-            Math.min(1536,Math.round(c.getBoundingClientRect().width*devicePixelRatio)))""")
+            Math.min(1536,Math.round(c.getBoundingClientRect().width*Math.max(1.75,devicePixelRatio))))""")
         if page.locator("#petVolume").is_visible():
             page.wait_for_function("petVolume.width===petGlass.width && petVolume.height===petGlass.height")
         assert glass.evaluate("""c=>{
@@ -271,6 +560,51 @@ def check_chumbii(page):
         page.get_by_role("button", name="Return to Studio").click()
         assert not glass.is_visible()
     print("PASS Chumbii tank, gesture sequence, animation and return at two widths", flush=True)
+
+
+def check_bloom(page):
+    q = page.locator
+    screen = q("#screen")
+    q("#reset").click()
+    q(".bank").first.click()
+    page.get_by_role("button", name="Prism bloom", exact=True).click()
+    q("#play").click()
+    page.get_by_role("button", name="Lava", exact=True).click()
+    screen.click()
+
+    def bands():
+        return screen.evaluate("""canvas=>{
+          const data=canvas.getContext('2d').getImageData(0,0,240,240).data;
+          let inside=0, outside=0;
+          for(let i=0;i<data.length;i+=4){
+            if(data[i]+data[i+1]+data[i+2]<32)continue;
+            const r=Math.hypot((i/4)%240-120, Math.floor(i/960)-120);
+            if(r<72)inside++;
+            if(r>92)outside++;
+          }
+          return [inside,outside];
+        }""")
+
+    page.wait_for_timeout(180)
+    assert bands()[1]>20, "Prism Bloom did not open"
+    page.wait_for_timeout(2100)
+    inside, outside = bands()
+    assert inside>20 and outside==0, (inside, outside)
+    page.get_by_role("button", name="Glitter", exact=True).click()
+    screen.click()
+    page.wait_for_timeout(160)
+    inside, outside = bands()
+    assert inside>20 and outside>10, (inside, outside)
+    q("#stop").click()
+    q("#touchHint").wait_for()
+    assert q("#touchHint").inner_text()=="Prism bloom"
+    q("#replay").click()
+    page.wait_for_timeout(180)
+    frozen = screen.evaluate("c=>c.toDataURL()")
+    page.wait_for_timeout(550)
+    assert screen.evaluate("c=>c.toDataURL()")==frozen
+    q("#reset").click()
+    assert bands()==[0,0]
 
 
 def smoke(url):
@@ -286,12 +620,12 @@ def smoke(url):
         q(".material").first.wait_for()
         check_glitter(page)
         assert q("#touchMode").count() == 0
-        assert q("#materialCount").inner_text() == "12"
+        assert q("#materialCount").inner_text() == "10"
         shelf = q(".material").all_inner_texts()
         q("#matNext").click()
         shelf += q(".material").all_inner_texts()
-        assert shelf == ["Slime bucket","Honey spoon","Soap bubbles","Liquid chrome","Glitter",
-                         "Ink drop","Lava","Ferrofluid","Moss gel","Plasma","Sea foam","Moon jellies"], shelf
+        assert shelf == ["Soap bubbles","Koi","Anemones","Glitter","Ink drop",
+                         "Lava","Moss gel","Plasma","Sea foam","Moon jellies"], shelf
         q("#matPrev").click()
         q("#materialColour").select_option("custom")
         q(".save-palette input").fill("Release test")
@@ -303,15 +637,29 @@ def smoke(url):
         assert "Loaded" in q(".palette-status").inner_text()
         q("#materialColour").select_option("natural")
         screen = q("#screen")
-        for mode in range(21):
-            q("#reset").click()
-            if mode < 20:
-                q(".bank").nth(mode//5).click()
-                q("#modes button").nth(mode%5).click()
-            assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
-                .data.some((v,i)=>i%4!==3 && v>0)"""), mode
+        check_bloom(page)
+        page.reload()
+        check_eye_materials(page)
+        check_koi(page)
+        check_kaleidoscope(page)
+        check_plasma_and_moss(page)
+        check_anemones_and_lava(page)
+        assert q("#modeCount").inner_text() == "12"
+        assert q(".material[aria-pressed=true]").inner_text() == "Soap bubbles"
+        banks = [["Kaleidoscope", "Prism bloom", "Crystal cave", "Solar flare"],
+                 ["Vortex", "Lava lamp", "Mirror tiles", "Pixel melt"],
+                 ["Particle iris", "Glass eye", "Feline gaze"]]
+        for index, names in enumerate(banks):
+            q(".bank").nth(index).click()
+            assert q("#modes button").all_inner_texts() == names
+            for mode in names:
+                page.get_by_role("button", name=mode, exact=True).click()
+                assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
+                    .data.some((v,i)=>i%4!==3 && v>0)"""), mode
+        q("#reset").click()
+        assert screen.evaluate("""c=>!c.getContext('2d').getImageData(0,0,240,240)
+            .data.some((v,i)=>i%4!==3 && v>0)""")
         q("#play").click()
-        q(".material").nth(2).click()
         screen.click()
         page.wait_for_timeout(100)
         assert not errors, errors
@@ -336,6 +684,21 @@ def smoke(url):
         assert data[:5] == b"WOOK\x07" and 19 in data[36::4], data[:12]
         q("#stop").click()
         q("#reset").click()
+        q("#play").click()
+        for name in ["Koi", "Anemones"]:
+            page.get_by_role("button", name=name, exact=True).click()
+            screen.click()
+            page.wait_for_timeout(240)
+            assert screen.evaluate("""c=>c.getContext('2d').getImageData(0,0,240,240)
+                .data.some((v,i)=>i%4!==3 && v>50)"""), name
+            q("#reset").click()
+        q("#stop").click()
+        with page.expect_download() as download:
+            q("#export").click()
+        data = Path(download.value.path()).read_bytes()
+        assert data[:5] == b"WOOK\x0a"
+        assert all(bytes([4, i, 0, 0]) in data[36:] for i in [19, 20])
+        q("#stop").click()
         q("#matNext").click()
         q(".material").last.click()
         q("#play").click()
@@ -361,6 +724,8 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
+        from pendant import check_pendant
+        check_pendant(browser, url)
         check_mirrors(page)
         check_clear_loop(page)
         assert q("#audioModes button").count() == 6
@@ -373,16 +738,19 @@ def smoke(url):
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         page.goto(url+"touchback.html")
-        assert q("#playbackModes article").count() == 21
-        assert q("#playbackModes dd").count() == 63
+        assert q("#playbackModes article").count() == 12
+        assert q("#playbackModes dd").count() == 36
+        assert q("#materialGestures dt").all_inner_texts() == shelf
         assert not errors, errors
         browser.close()
         print("PASS shelf, saved palettes, black starts, bubble pop export, audio, mobile and guide", flush=True)
 
 
 if __name__ == "__main__":
+    from check_chumbii_lock import check_chumbii_lock
+    check_chumbii_lock()
     handler = partial(QuietHandler, directory=str(root/"dist"))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with StudioServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
         smoke(url)

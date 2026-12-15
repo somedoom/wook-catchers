@@ -487,6 +487,7 @@ def check_chumbii(page):
             Math.abs(nodes.at(-1).x-5)>.1 || !nodes.every(n=>Number.isFinite(n.x+n.y)))
             throw Error('A middle filament must follow its moving seam while the tip trails behind');
         const {pigments, rotatePigment, rainbowBurst} = await import('./chumbii-palette.js');
+        const {colours,tissueColours} = await import('./chumbii-colours.js');
         const colors = new Set();
         for (let t=0; t<6; t+=1/60) {
             const burst=rainbowBurst(t);
@@ -506,6 +507,21 @@ def check_chumbii(page):
                     throw Error('Original ' + key + ' lost at endpoint');
                 pigment[key] = rgb;
             }
+            const variants=new Set();
+            for (const style of colours) {
+                const channels=tissueColours(style,angle);
+                for(const [key,base] of Object.entries(pigment)){
+                    const rgb=channels[key];
+                    if(!rgb.every(c=>Number.isFinite(c) && c>=0 && c<=1))
+                        throw Error('Out of gamut '+style.name+' '+angle+' '+key);
+                    if(Math.abs(luminance(base)-luminance(rgb))>1e-8)
+                        throw Error('Brightness changed '+style.name+' '+angle+' '+key);
+                    if(style.id==='aurelia' && rgb.some((v,i)=>v!==base[i]))
+                        throw Error('Aurelia changed at '+angle);
+                }
+                variants.add(JSON.stringify(channels));
+            }
+            if(variants.size!==8)throw Error('Duplicate or missing palettes');
             const {crown, rim, fold, underside} = pigment;
             if (luminance(crown)-luminance(rim) < .10 ||
                 luminance(rim)-luminance(fold) < .10 ||
@@ -528,6 +544,18 @@ def check_chumbii(page):
         slider.focus()
         slider.press("Home")
         water = glass.evaluate("c => getComputedStyle(c).backgroundColor")
+        swatches = page.locator("#petColours button")
+        assert swatches.count() == 8
+        for swatch in swatches.all():
+            swatch.click()
+            assert swatch.get_attribute("aria-pressed") == "true"
+            assert page.locator("#petColourName").inner_text() == swatch.get_attribute("title")
+            assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
+        page.locator('#petColours [value=lagoon]').click()
+        slider.fill("180")
+        assert "Lagoon" in slider.get_attribute("aria-valuetext")
+        page.locator('#petColours [value=aurelia]').click()
+        assert slider.input_value() == "0"
         slider.fill("180")
         assert glass.evaluate("c => getComputedStyle(c).backgroundColor") == water
         slider.press("Home")

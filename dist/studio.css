@@ -253,3 +253,28 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 #petColour::-moz-range-track{height:10px;border:2px solid #55371c;border-radius:0;box-shadow:0 -2px #e7b969,0 2px #a96732;background:linear-gradient(to right,#efa44e 16%,#c9d95b 16% 30%,#63dca4 30% 44%,#67cce6 44% 58%,#8185ed 58% 72%,#e482ca 72% 86%,#efa44e 86%)}
 #petColour::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000;margin-top:-8px}
 #petColour::-moz-range-thumb{appearance:none;box-sizing:border-box;width:14px;height:22px;border:2px solid #291a16;border-radius:0;background:#e8a443;box-shadow:inset 2px 2px #fff1ac,inset -2px -2px #994b24,0 2px #000}
+
+/* Colour controls stay outside the porthole and never cover the water. */
+#petTank .tank-foot{display:grid;grid-template-columns:1fr auto auto 1fr;gap:clamp(12px,2vw,32px)}
+#petTank .tank-foot summary,#petCall{white-space:nowrap}
+#petCall{justify-self:start}
+#petColours{display:flex;justify-content:center;gap:2px}
+#petColours button{width:42px;height:44px;padding:4px;position:relative}
+#petColours canvas{width:28px;height:32px;image-rendering:pixelated}
+#petColours button::after{content:"";position:absolute;bottom:0;inset-inline:8px;height:3px}
+#petColours button:hover::after{background:#735534}
+#petColours button[aria-pressed=true]::after{background:#ffc365}
+#petColours button:focus-visible{outline:2px solid #8be8db}
+#petColourName{display:inline-block;min-width:3.6em;color:#edd3a7}
+#petTank .tank-foot details{justify-self:end}
+@media(max-width:900px){
+  #petTank .tank-foot{grid-template-columns:1fr auto 1fr;gap:4px}
+  #petColours{grid-area:1/1/2/4}
+  #petColours button{width:min(42px,calc((100vw - 48px)/8))}
+  #petFrame{width:min(100%,max(1px,calc(100dvh - 2 * clamp(16px,4vw,48px) - 160px)),908px)}
+}
+@media(max-width:380px){
+  #petTank .tank-foot,#petTank .tank-foot button,#petTank .tank-foot summary,#petTank .pet-colour{font-size:12px}
+  #petTank .pet-colour{gap:2px}
+  #petColour{margin:0}
+}

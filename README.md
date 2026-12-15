@@ -22,9 +22,11 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
-Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back, and **Palette** changes his colours. The pendant simulation and touch coordinates use a 240 × 240 grid.
+Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back. The pendant simulation and touch coordinates use a 240 × 240 grid.
 
-In the brass porthole view, move the pixel slider and choose **↑ Pendant**. **Download preset** saves the colours and a stable swim seed for this browser. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
+Choose a little jelly beneath the porthole to try **Aurelia**, **Coral**, **Sakura**, **Iris**, **Lagoon**, **Aurora**, **Kelp** or **Opal**. The slider shifts all five pigments together. Select the same jelly to reset its hue, or the first jelly to restore Chumbii’s original colours. Studio remembers your choice in this browser.
+
+Choose **↑ Pendant** to see which hue the receiver gets. **Download preset** saves a single hue and a stable swim seed for this browser. The seven extra colour combinations are specific to Studio. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
 
 ## Where to pick up
 

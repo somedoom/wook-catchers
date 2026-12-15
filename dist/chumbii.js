@@ -1,4 +1,5 @@
-import {pigments, rotatePigment, rainbowBurst} from './chumbii-palette.js';
+import {colours, tissueColours, swatch} from './chumbii-colours.js';
+import {rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
 import {spinStroke,rollDecay,marginLength,createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,filamentWake,oralArmLengths} from './chumbii-wake.js';
 import {bellVertex, bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
@@ -28,26 +29,56 @@ const water = makeCurrent({open:true});
 const pet = {x: 120, y: 106, vx: 5, vy: -2, age: 0, phase: .8};
 hatch(pet, 1.47, .8, Math.random);
 const picker=document.querySelector('#petColour');
+const choices=document.querySelector('#petColours');
+const currentName=document.querySelector('#petColourName');
+let style=colours[0];
 try {
+  const id=localStorage.getItem('chumbii-colour');
+  style=colours.find(c=>c.id===id) ?? colours[0];
   const saved=localStorage.getItem('chumbii-palette-angle');
   if(saved!==null && Number.isFinite(Number(saved))) picker.value=saved;
 } catch {}
 function setPalette(){
   pet.paletteAngle=picker.valueAsNumber % 360;
-  const label=pet.paletteAngle ? pet.paletteAngle+'° palette shift' : 'Original Aurelia palette';
+  const label=style===colours[0] && !pet.paletteAngle ? 'Original Aurelia palette'
+    : style.name+', '+pet.paletteAngle+'°';
+  currentName.textContent=style.name;
+  for(const button of choices.children)button.setAttribute('aria-pressed',button.value===style.id);
+  pet.colours=tissueColours(style,pet.paletteAngle);
   picker.setAttribute('aria-valuetext',label);
   picker.title=label;
   const channels={};
-  for(const [key,rgb] of Object.entries(pigments)){
-    channels[key]=rotatePigment(rgb,pet.paletteAngle,key).map(v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055));
+  for(const [key,rgb] of Object.entries(pet.colours)){
+    channels[key]=rgb.map(v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055));
   }
   const tissues={bell:channels.crown,rim:channels.rim,arms:channels.fold,fold:channels.pearl,underside:channels.underside};
   pet.tintShade=(white,alpha,tissue='bell')=>'rgba('+tissues[tissue].map(v=>Math.round(v+(255-v)*white)).join(',')+','+alpha+')';
   glass.style.backgroundColor='hsl(214 67% 17%)';
 }
+function savePalette(){
+  try{
+    localStorage.setItem('chumbii-palette-angle',picker.value);
+    localStorage.setItem('chumbii-colour',style.id);
+  }catch{}
+}
+for(const colour of colours){
+  const button=document.createElement('button');
+  button.type='button';
+  button.value=colour.id;
+  button.title=colour.name;
+  button.setAttribute('aria-label',colour.name);
+  button.append(swatch(colour));
+  button.onclick=()=>{
+    style=colour;
+    picker.value=style.angle;
+    setPalette();
+    savePalette();
+  };
+  choices.append(button);
+}
 setPalette();
 picker.oninput=setPalette;
-picker.onchange=()=>{setPalette();try{localStorage.setItem('chumbii-palette-angle',picker.value);}catch{}};
+picker.onchange=()=>{setPalette();savePalette();};
 
 pet.bend = .28;
 pet.wake=createBellWake();

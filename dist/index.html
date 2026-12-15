@@ -91,7 +91,7 @@
 <dialog id="petTank" aria-labelledby="petName">
   <header class="tank-bar"><h2 id="petName">Chumbii</h2><button id="sendPet" type="button" aria-haspopup="dialog">↑ Pendant</button><form method="dialog"><button aria-label="Return to Studio">Back to Studio</button></form></header>
   <div id="petFrame"><div id="petLens"><canvas id="petGlass" width="240" height="240" tabindex="0" aria-label="Chumbii’s open ocean" aria-describedby="petHelp"></canvas><canvas id="petVolume" width="240" height="240" aria-hidden="true" hidden></canvas></div><img alt="" src="assets/porthole.png"></div>
-  <footer class="tank-foot"><button id="petCall">Call Chumbii</button><label class="pet-colour">Palette <input type="range" id="petColour" min="0" max="360" step="1" value="0"></label><details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls.</p></details></footer>
+  <footer class="tank-foot"><button id="petCall">Call Chumbii</button><div id="petColours" role="group" aria-label="Chumbii colours"></div><label class="pet-colour"><span id="petColourName">Aurelia</span><input type="range" aria-label="Palette" id="petColour" min="0" max="360" step="1" value="0"></label><details><summary>Touch guide</summary><p id="petHelp">Tap the water and watch him investigate. Double-tap his bell for a rainbow of light. Stroke slowly beside his bell to let him lean in. Circle him with one finger to see light sweep around his bell as he twirls. Pick a little jelly, then use the slider to shift its colours. Tap it again to reset. The first jelly restores Aurelia.</p></details></footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
 <dialog id="detailDialog" aria-labelledby="detailTitle">
@@ -108,8 +108,8 @@
 <dialog id="presetPanel" aria-labelledby="presetTitle">
   <form method="dialog"><button aria-label="Close pendant settings">×</button></form>
   <h2 id="presetTitle">Send to pendant</h2>
-  <p id="presetPalette"></p>
-  <p>This preset carries Chumbii’s palette and swim seed. USB requires Chumbii v1 receiver firmware on the pendant.</p>
+  <p id="presetPalette"></p><p id="presetHueNote" hidden></p>
+  <p>This preset carries the hue shown above and a swim seed. USB requires Chumbii v1 receiver firmware on the pendant.</p>
   <button id="sendUSB">Send via USB</button>
   <button id="savePet">Download preset</button>
   <p role="status" id="sendStatus"></p>

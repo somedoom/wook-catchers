@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Added seven optional Chumbii palettes and restored the lock after the approved colour-only change. Aurelia retains the original slider. The browser saves the palette and angle. CHUM1 still stores only the angle and swim seed. Verify the base hue on hardware separately.
+
 Added Send loop for standalone Chumbii firmware. Check transfer, playback timing, power-cycle retention, switch and interruption recovery on physical hardware. Browser tests use simulated serial streams.
 
 Glitter in Natural colours uses a blue and teal foil mix with angle-dependent rainbow reflections, a second blue-green flash as pieces turn and stronger scarlet and orange flashes on narrow cuts. Check the hexagons, strips and fine flecks in Free play, then replay a stroke and check palette overrides. Physical pendant appearance remains unverified.

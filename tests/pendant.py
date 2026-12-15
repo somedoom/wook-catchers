@@ -29,8 +29,15 @@ def check_pendant(browser, url):
     page.goto(url+'#chumbii')
     for width in (1280,390):
         page.set_viewport_size(dict(width=width,height=800))
-        page.locator('#petColour').fill('237')
+        if width == 1280:
+            page.locator('#petColours [value=aurora]').click()
+            page.locator('#petColour').fill('237')
+        else:
+            assert page.locator('#petColours [value=aurora]').get_attribute('aria-pressed') == 'true'
+            assert page.locator('#petColour').input_value() == '237'
         page.click('#sendPet')
+        assert page.locator('#presetHueNote').is_visible()
+        assert 'Aurora' in page.locator('#presetHueNote').inner_text()
         assert page.locator('#presetPanel').evaluate('p=>p.scrollWidth<=p.clientWidth')
         assert page.locator('#petFrame img').evaluate('i=>i.naturalWidth>0')
         with page.expect_download() as result:

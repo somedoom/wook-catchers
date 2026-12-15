@@ -102,18 +102,21 @@ export async function createTank(canvas, pose) {
   const originalFilament=filament.toArray();
   const underlight=lights.ambientLight.groundColor;
   const originalUnderlight=underlight.toArray();
-  let lastAngle;
+  let lastPalette;
   async function draw(dt){
     state=pose();
     jelly.targetSwim=state.swim;
     jelly.period=state.period ?? 3;
     if (canvas.width!==state.previewPixels) renderer.setSize(state.previewPixels,state.previewPixels,false);
-    if(lastAngle!==state.paletteAngle){
-      lastAngle=state.paletteAngle;
+    // Both renderers share the same linear RGB values. The colour table
+    // is replaced on selection, even when two styles share a slider angle.
+    const {colours, paletteAngle}=state;
+    if(lastPalette!==(colours ?? paletteAngle)){
+      lastPalette=colours ?? paletteAngle;
       for(const [key,rgb] of Object.entries(pigments))
-        Medusa.uniforms[key].value.fromArray(rotatePigment(rgb,lastAngle,key));
-      underlight.fromArray(rotatePigment(originalUnderlight,lastAngle,"underside"));
-      filament.fromArray(rotatePigment(originalFilament,lastAngle));
+        Medusa.uniforms[key].value.fromArray(colours ? colours[key] : rotatePigment(rgb,paletteAngle,key));
+      underlight.fromArray(rotatePigment(originalUnderlight,paletteAngle,"underside"));
+      filament.fromArray(rotatePigment(originalFilament,paletteAngle));
     }
     Medusa.uniforms.burstPower.value=state.burst?.power ?? 0;
     if (state.burst) {

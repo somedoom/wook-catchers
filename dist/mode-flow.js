@@ -28,9 +28,13 @@ export function makeModeFlow(){
         const curl=-25*sin(5*a-t*.29);
         vx=lift*cos(a)-curl*sin(a);vy=lift*sin(a)+curl*cos(a);break;
       }
-      case 5:{ // Short radial contractions follow the pupil.
-        const pulse=.27*sin(3*t+hypot(u,v)*.05)-1.7*gesture.eye.blink;
-        vx=u*pulse;vy=v*pulse;break;
+      case 5:{
+        // Tap sends a wave out through the grain bed. Pressure draws it back.
+        const eye=gesture.eye,r=hypot(u,v);
+        const kick=eye.scatter*(gesture.scatter??1);
+        const pulse=.25*sin(3*t+r*.05)+kick*5-1.05*eye.pressure;
+        const spin=.58*cos(.041*r+t*.65);
+        vx=u*pulse-v*spin;vy=v*pulse+u*spin;break;
       }
       case 6:{ // Two convection cells meet in a rising central column.
         // The rising column fans out at the top. Returning cells carry
@@ -71,10 +75,17 @@ export function makeModeFlow(){
         const jet=(110*max(0,ray)**3+24)*max(0,sin(t*3.2-r*.026))-19;
         vx=jet*u/max(8,r);vy=jet*v/max(8,r);break;
       }
-      case 15:
-        vx=28*sin(t*1.8+v*.025);vy=24*cos(t*1.8+u*.025);break;
-      case 16:
-        vx=(abs(u)-34)*-Math.sign(u)*1.25;vy=-.65*v+32*sin(t*2+u*.07);break;
+      case 15:{
+        // Suspended material rolls across the lens as its axis tilts.
+        const tilt=gesture.eye,spin=.36*sin(.73*t)+.014*(tilt.x-120);
+        vx=(tilt.x-120)*.7-v*spin;vy=(tilt.y-120)*.85+u*spin;break;
+      }
+      case 16:{
+        // Two bands hug the opening slit and separate as it widens.
+        const eye=gesture.eye,edge=32+eye.pressure*28;
+        vx=(edge-abs(u))*Math.sign(u)*1.5;
+        vy=-.43*v+32*sin(t*2+u*.07)-eye.blink*v*2;break;
+      }
       case 17:
         vx=41*sin(v*.065+t);vy=-41*sin(u*.065-t);break;
       case 18:{

@@ -3,13 +3,12 @@ export const foldCounts = [4, 6, 8, 10, 12, 16];
 export const defaultFolds = 10;
 export const mirrorGrids = [1, 2, 3, 4, 5, 6];
 export const defaultGrid = 2;
-export const eyeGesture = 'Tap to wince · drag to guide gaze';
 export const FREE_PLAY = 20;
 // Only the shelves are curated. Array positions below remain the recorded IDs.
 export const liveBanks = [
  {name:'Studio', ids:[0,4,13,14]},
  {name:'Motion', ids:[3,6,7,9]},
- {name:'Eyes', ids:[5,15,16,17,18,19]}
+ {name:'Eyes', ids:[5,15,16]}
 ];
 export const visibleModes = [...liveBanks.flatMap(bank=>bank.ids), FREE_PLAY];
 export const liveModes = [
@@ -18,7 +17,7 @@ export const liveModes = [
  {name:'Ripple pool', playback:'ripple', hint:'Tap for ripples', instructions:'Tap to send rings outward. Drag to launch a trail of ripples as you paint.'},
  {name:'Vortex', playback:'vortex', hint:'Stir to swirl', instructions:'Press or drag off-center to pull the swirl toward your touch. Release and the center drifts back.'},
  {name:'Prism bloom', playback:'bloom', hint:'Paint the open rim', instructions:'During capture, petals shrink toward the centre. Paint again as space opens to add a fresh ring, or keep drawing to build several layers. Stop locks the final arrangement. Replay repeats the recorded growth.'},
- {name:'Particle iris', playback:'iris', instructions:'Tap to scatter nearby grains and make the eye wince. Drag to steer its gaze. Adjust Iris scatter in Touch tuning.'},
+ {name:'Particle iris', playback:'iris', hint:'Tap to scatter · drag to steer', instructions:'Tap to scatter nearby grains and make the eye wince. Drag to steer its gaze. Adjust Iris scatter in Touch tuning.'},
  {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Heat lifts the centre and cooler lobes sink at the sides. Hold to pull a plume upward or drag to stretch it. Try Lava for soft, glowing wax.'},
  {name:'Mirror tiles', playback:'tiles', instructions:'Choose Mirrors below the display before or during capture. Each tile reflects its neighbours. Changing the grid keeps your paint and records the new layout.'},
  {name:'Neon weave', playback:'weave', hint:'Weave threads', instructions:'Drag to weave the material into crossing threads.'},
@@ -28,8 +27,8 @@ export const liveModes = [
  {name:'Moire silk', playback:'silk', hint:'Comb the silk', instructions:'Draw to ripple the material into overlapping strands.'},
  {name:'Crystal cave', playback:'crystal', folds:true, instructions:'Drag sideways to sweep light across the facets. Drag vertically to change crystal depth. Folds sets the number of repeats.'},
  {name:'Solar flare', playback:'solar', hint:'Fan the flare', instructions:'Start off-center and drag around the disc to steer the hot spots as you paint.'},
- {name:'Glass eye', playback:'glass', instructions:'Tap to make the eye wince. Drag to steer the lens. The round pupil opens slightly while pressed.'},
- {name:'Feline gaze', playback:'feline', instructions:'Tap to make the eye wince. Drag to guide its gaze. Hold to widen the slit pupil and lift to relax it.'},
+ {name:'Glass eye', playback:'glass', hint:'Drag to tilt · hold to focus', instructions:'Tap to make the eye wince. Drag to steer the lens. Hold to magnify the paint under the curved glass. Release to ease back into focus.'},
+ {name:'Feline gaze', playback:'feline', hint:'Tap to flinch · hold to dilate', instructions:'Tap to make the eye wince. Drag to guide its gaze. Hold to widen the slit pupil and lift to relax it.'},
  {name:'Compound eye', playback:'compound', instructions:'Tap to blink the whole array. Drag to aim the little lenses together.'},
  {name:'Stardust eye', playback:'stardust', instructions:'Tap to scatter nearby dust and make the eye wince. Drag to steer its gaze.'},
  {name:'Oracle eye', playback:'oracle', instructions:'Tap to make the center eye wince. Drag to guide its gaze while the surrounding rings rotate.'},

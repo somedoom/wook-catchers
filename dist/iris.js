@@ -1,23 +1,20 @@
+import {makeIrisLight} from './iris-light.js';
 // The solver uses a circular 240 px dish. Map that dish onto the coloured
 // annulus of a moving eye, leaving both the pupil and the lids untouched.
 const TAU=Math.PI*2, SIZE=240, MID=120;
 const {min,max,abs,sin,cos,hypot,sqrt,atan2}=Math;
 export const isParticleEye=mode=>mode===5||mode===16||mode===18;
 
-export function pupilWidth(cat,time,held,blink){
-  const squeeze=(held ? .55 : 0)+blink*.65;
-  return cat?8+12*squeeze+3*sin(time*.9):19+5*squeeze+2.5*sin(time*.83);
-}
 // Gaze-linked lids follow the pupil slightly as it looks up or down.
 export function lidOpening(pose,minOpen=.035){
   return max(minOpen,(1-(pose?.blink??0))*(1-.12*((pose?.y??120)-120)/29));
 }
 export function irisGeometry(mode,pose,time,held){
-  const open=lidOpening(pose);
+  const open=lidOpening(pose),focus=pose.pressure??Number(held);
   switch(mode){
-    case 5:return {x:pose.x,y:pose.y,r:49,hole:13,width:102,height:46*open};
-    case 15:return {x:pose.x,y:pose.y,r:66,hole:pupilWidth(false,time,held,pose.blink),width:126,height:66*lidOpening(pose,.055)};
-    case 16:return {x:pose.x,y:pose.y,r:106,hole:pupilWidth(true,time,held,pose.blink),slit:true,width:126,height:93*lidOpening(pose,.055)};
+    case 5:return {x:pose.x,y:pose.y,r:72,hole:18+3*sin(time*1.7)+4*focus,width:115,height:64*open,time};
+    case 15:return {x:pose.x,y:pose.y,r:87,hole:25+2*sin(time*.83)+focus*9,width:118,height:85*open,focus};
+    case 16:return {x:pose.x,y:pose.y,r:106,hole:8+2*sin(time*.9)+focus*19+pose.blink*6,slit:true,width:126,height:93*lidOpening(pose,.055)};
     case 18:return {x:pose.x,y:pose.y,r:72,hole:22,width:120,height:49*open};
     case 19:return {x:120+(pose.x-120)*.7,y:120+(pose.y-120)*.63,r:55,hole:15,width:92,height:56*open};
     case 17:return {x:pose.x,y:pose.y,r:15.3,hole:5.6,open};
@@ -31,15 +28,19 @@ function facet(x,y,eye){
   const a=atan2(120+(eye.y-120)*3-y,120+(eye.x-120)*3-x);
   return {x:x+6*cos(a),y:y+6*sin(a)*eye.open};
 }
-// The slit clip uses its exact Bézier outline. Its radial approximation is
-// only used to concentrate the paint beside the pupil.
+// Along either half of the cubic slit, the normalized coordinates
+// are x = 1 - z² and y = (84z - 7z³) / 77, for z from zero to one.
+// Intersect the paint ray with this same boundary for rendering and picking.
 function innerRadius(eye,c,s){
   if(!eye.slit)return eye.hole/eye.r;
-  return 1/hypot(c*eye.r/(eye.hole*1.125),s*eye.r/77);
+  const u=abs(c)*eye.r/(eye.hole*1.125),v=abs(s)*eye.r/77;
+  let z=2*v/(sqrt(u*u+4*v*v)+u);
+  z-=(u*z*(12-z*z)-11*v*(1-z*z))/(u*(12-3*z*z)+22*v*z);
+  return u>v?(1-z*z)/u:z*(12-z*z)/(11*v);
 }
-function sourceRadius(q,inner,glass){
+function sourceRadius(q,inner,focus){
   const u=max(0,min(1,(q-inner)/(1-inner)));
-  return glass?u*(.82+.18*u*u):u;
+  return focus===undefined?u:u*(1-(.42+focus*.31)*(1-u*u));
 }
 export function irisInput(x,y,eye,mode,pick=false){
   let cx=eye.x,cy=eye.y,rotation=0;
@@ -60,7 +61,7 @@ export function irisInput(x,y,eye,mode,pick=false){
   const c=r?dx/r:1,s=r?dy/r:0;
   const inner=innerRadius(eye,c,s);
   if(pick&&r<inner*eye.r)return null;
-  const d=pick?119*sourceRadius(r/eye.r,inner,mode===15):120*min(.91,max(mode===17?.025:.16,sourceRadius(r/eye.r,inner,mode===15)));
+  const d=pick?119*sourceRadius(r/eye.r,inner,eye.focus):120*min(.91,max(mode===17?.025:.16,sourceRadius(r/eye.r,inner,eye.focus)));
   return {x:120+(c*cos(rotation)+s*sin(rotation))*d,y:120+(s*cos(rotation)-c*sin(rotation))*d};
 }
 
@@ -86,11 +87,12 @@ export function makeIrisView(){
     const x=(i%SIZE+.5-MID)/MID,y=((i/SIZE|0)+.5-MID)/MID,d=hypot(x,y);
     radius[i]=d;ux[i]=x/d;uy[i]=y/d;
   }
+  const light=makeIrisLight(radius,ux,uy);
   // A constrained iris can be only a few pixels wide on the pendant.
   // Distribute sparse strokes around its circumference before projection.
   const surround=document.createElement('canvas');surround.width=surround.height=SIZE;
   const ring=surround.getContext('2d',{willReadFrequently:true});
-  function project(layer,eye,mode,properties){
+  function project(layer,eye,mode,lit){
     const count=mode===17?3:mode===19?4:mode===15?3:1;
     if(count>1){
       ring.clearRect(0,0,SIZE,SIZE);ring.save();ring.translate(MID,MID);
@@ -102,25 +104,24 @@ export function makeIrisView(){
       ring.restore();layer=surround;
     }
     const src=layer.getContext('2d').getImageData(0,0,SIZE,SIZE).data,out=image.data;
+    if(lit&&!light.gather(src))return false;
     for(let i=0;i<radius.length;i++){
       const q=radius[i],k=i*4;
       if(q>1){out[k+3]=0;continue;}
       const c=ux[i],s=uy[i],inner=innerRadius(eye,c,s);
       if(q<inner-.03){out[k+3]=0;continue;}
-      const d=119*sourceRadius(q,inner,mode===15);
+      const d=119*sourceRadius(q,inner,eye.focus);
       const j=4*((MID+s*d|0)*SIZE+(MID+c*d|0));
-      let gain=1;
-      if(!properties&&(mode===16||mode===15)){
-        const a=atan2(s,c);
-        const fibers=sin(a*197+q*4)*sin(a*79-q*6);
-        gain=(1+.28*fibers)*(1-.48*q**8)*(.98-.16*s);
-      }
-      out[k]=src[j]*gain;out[k+1]=src[j+1]*gain;out[k+2]=src[j+2]*gain;out[k+3]=src[j+3];
+      if(lit)light.shade(out,src,i,j,max(0,(q-inner)/(1-inner)),mode);
+      else{out[k]=src[j];out[k+1]=src[j+1];out[k+2]=src[j+2];out[k+3]=src[j+3];}
     }
     brush.putImageData(image,0,0);
+    return true;
   }
-  return function draw(ctx,layer,mode,eye,properties=false){
-    project(layer,eye,mode,properties);
+  return function draw(ctx,layer,mode,eye,properties=false,gesture){
+    const lit=!properties&&(mode===5||mode===15||mode===16);
+    if(!project(layer,eye,mode,lit))return;
+    if(lit)light.lids(ctx,eye,mode);
     ctx.save();
     if(mode===17){
       // Each facet is a separate eye. Its pupil tracks the gaze locally.
@@ -136,6 +137,7 @@ export function makeIrisView(){
       clipLids(ctx,eye.width,eye.height);
       ctx.translate(eye.x,eye.y);clipIris(ctx,eye);
       ctx.drawImage(canvas,-eye.r,-eye.r,eye.r*2,eye.r*2);
+      if(lit)light.finish(ctx,eye,mode,gesture);
     }
     ctx.restore();
   };

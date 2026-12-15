@@ -23,6 +23,43 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_glitter(page):
+    page.evaluate("""async()=>{
+      const {makeMaterialBodies}=await import('./material-bodies.js');
+      const {makePigment}=await import('./pigment.js');
+      const sim=makeMaterialBodies(), layer=makePigment(), bg=new ImageData(240,240);
+      sim.emit(4,120,120,1,()=>.5,{dx:0,dy:0,scale:2});
+      const b=sim.bodies[0];
+      b.x=b.y=Math.PI/.04; // Centre the light sweep on the test flake.
+      sim.bodies.length=1;
+      const cuts=new Set();
+      sim.paint([],[],[],(...args)=>cuts.add(args[10]),[]);
+      if(!cuts.has('hex')||!cuts.has('strip'))throw Error('Missing foil cut');
+      function sample(angle){
+        b.angle=angle;
+        layer.shade(bg,0,sim,6);
+        const i=4*(Math.round(b.y)*240+Math.round(b.x));
+        return layer.rgba.slice(i,i+3);
+      }
+      const bright=sample(-b.phase),dim=sample(Math.PI-b.phase);
+      if(Math.max(...bright)<200||Math.max(...dim)>170)throw Error('Missing angular glint');
+      const reverse=sample(-Math.PI/2-b.phase);
+      if(Math.max(reverse[1],reverse[2])<190||reverse[0]>60)
+        throw Error('Missing blue-green reverse flash');
+      b.phase=2*Math.PI*(3+1/3)/7;
+      const red=sample(-b.phase);
+      if(red[0]<220||red[1]>65||red[2]>70)throw Error('Missing scarlet hex flash');
+      b.phase=.1;
+      const orange=sample(.65-b.phase);
+      if(orange[0]<220||orange[1]<95||orange[1]>200||orange[2]>45)
+        throw Error('Missing orange strip flash');
+      b.tint=0x1ff0000;
+      const [r,g,blue]=sample(-b.phase);
+      if(r<200||g>60||blue>60)throw Error('Glitter ignored tint');
+    }""")
+    print("PASS glitter cuts, angular reflection and custom tint", flush=True)
+
+
 def check_kaleidoscope(page):
     page.evaluate("""async()=>{
       const {createMaterialEffects}=await import('./material-effects.js');
@@ -581,6 +618,7 @@ def smoke(url):
         page.goto(url)
         q = page.locator
         q(".material").first.wait_for()
+        check_glitter(page)
         assert q("#touchMode").count() == 0
         assert q("#materialCount").inner_text() == "10"
         shelf = q(".material").all_inner_texts()

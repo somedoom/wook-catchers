@@ -11,7 +11,7 @@ def check_loop_usb(browser, url):
         const reply=s=>input.enqueue(new TextEncoder().encode(s+'\\n'));
         return {
           async open(){},
-          readable:new ReadableStream({start(c){input=c;reply('READY CHUM1')}}),
+          readable:new ReadableStream({start(c){input=c;reply('READY '+window.receiver)}}),
           writable:new WritableStream({write(bytes){
             if(!n) {
               const line=new TextDecoder().decode(bytes);
@@ -37,6 +37,7 @@ def check_loop_usb(browser, url):
         q('#sendLoop').click()
         assert page.evaluate("document.body.scrollWidth<=innerWidth && loopTransfer.scrollWidth<=loopTransfer.clientWidth")
         for bad in [True,False]:
+            page.evaluate("s=>window.receiver=s","CHUM1" if bad else "CHUM2" if width==1280 else "LOOP1")
             page.evaluate("b=>window.rejectFrame=b",bad)
             q('#writeLoop').click()
             page.wait_for_function("msg=>!writeLoop.disabled && loopTransferStatus.innerText.includes(msg)",arg="did not confirm" if bad else "Loop saved")

@@ -36,9 +36,11 @@ Open **Edit colours** beneath Chumbii to change the **Bell**, **Rim**, **Undersi
 
 Pick a named preset to apply a whole look, then fine-tune each part. **Save custom** stores one look. **My colours** recalls it after trying another preset or reloading. Saving again replaces that stored look. **Done** closes the editor. Add `#chumbii-colours` to the Studio URL to open the editor directly.
 
-Choose **↑ Pendant** to see which hue the receiver gets. **Download preset** saves a single hue and a stable swim seed for this browser. Extra palettes and individual part colours are specific to Studio. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
+Choose **↑ Pendant** to preview the five swatches. **Download preset** saves the colours and swim seed. **Send via USB** in desktop Chrome requires the matching firmware with Chumbii selected. Studio waits for a [CHUM2 receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver) and checks the saved values. On older CHUM1 firmware, sending just the base hue is a separate choice. The pendant uses its native 2D drawing and RGB565 shading. Colour and lighting can differ from the browser.
 
-**Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose the presets, then download the kit. Unsupported boards have no download. The chooser loads only the selected ZIP.
+The **Orbit Explorer** and **Ouroboros** title buttons open separate windows. The browser versions use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
+
+**Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
 
 ## Where to pick up
 
@@ -58,4 +60,4 @@ Physical pendant playback still needs firmware and hardware verification. Use th
 
 ### Standalone Chumbii + Loop firmware
 
-In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for a second to switch between Chumbii and the saved loop. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
+In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.

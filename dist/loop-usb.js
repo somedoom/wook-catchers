@@ -66,7 +66,7 @@ async function expect(reader,line){
    if(done)break;
    text+=new TextDecoder().decode(value);
    if(text.includes('\n')){
-    if(text===line+'\n'||text===line+'\r\n')return;
+    if((Array.isArray(line)?line:[line]).some(s=>text===s+'\n'||text===s+'\r\n'))return;
     break;
    }
   }
@@ -83,7 +83,7 @@ send.onclick=async()=>{
   await port.open({baudRate:115200});
   reader=port.readable.getReader();writer=port.writable.getWriter();
   status.textContent='Checking the receiver…';
-  await expect(reader,'READY CHUM1');
+  await expect(reader,['READY CHUM1','READY CHUM2','READY LOOP1']);
   for(let i=0;i<=frames.length;i++){
    if(cancelled)throw Error('Stopped. Wait 12 seconds before retrying.');
    const bytes=i?frames[i-1]:encoder.encode('LOOP1 '+String(frames.length).padStart(3,'0')+'\n');

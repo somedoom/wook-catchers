@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=8"><link rel="stylesheet" href="paint-desk.css?v=3"><link rel="icon" href="assets/paint-desk/palette.png"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=9"><link rel="stylesheet" href="paint-desk.css?v=4"><link rel="icon" href="assets/paint-desk/palette.png"></head>
 <body class="paint-desk">
 <header class="desk-header">
- <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button></div>
+ <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><div class="launchers"><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button><a class="orbit" href="orbit.html" target="_blank" rel="noopener"><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer</a><a class="ouro" href="ouroboros.html" target="_blank" rel="noopener"><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros</a></div></div>
  <div class="menu-bar"><nav aria-label="Paint desk"><a href="#canvas">Canvas</a><a href="#materials">Materials</a><a href="#effects">Effects</a><a href="#palette">Palette</a><a href="#audio">Audio</a></nav><div class="menu-info"><button id="allTools" hidden>All tools</button><a id="downloadFirmware" href="firmware.html" target="_blank" rel="noopener">Download firmware</a><button id="deviceInfo">Device info</button><button id="guide">Help</button></div></div>
 </header>
 <main id="studio">
@@ -121,9 +121,10 @@
 <dialog id="presetPanel" aria-labelledby="presetTitle">
   <div class="transfer-bar"><i class="tool-pixel jelly" aria-hidden="true"></i><h2 id="presetTitle">Send to pendant</h2><form method="dialog"><button aria-label="Close pendant settings">×</button></form></div>
   <h3>Chumbii preset</h3>
-  <p id="presetPalette"></p>
-  <p id="presetHueNote" hidden></p>
-  <p>Save the base hue and swim seed as a file or send them to a pendant running Chumbii v1 receiver firmware.</p>
+  <div id="presetPalette" role="group" aria-label="Colours to send"></div>
+  <p>Send all five colours and Chumbii’s swim seed. Your pendant will remember them after a restart.</p>
+  <p class="version-note">Requires <a href="firmware.html" target="_blank" rel="noopener">firmware with Chumbii</a> and five-colour support.</p>
+  <button id="sendLegacy" hidden></button>
   <button id="sendUSB">Send via USB</button>
   <button id="savePet">Download preset</button>
   <p role="status" id="sendStatus"></p>

@@ -740,6 +740,35 @@ def check_bloom(page):
     assert bands()==[0,0]
 
 
+def check_preset_pages(page):
+    for launch, target in [("orbit", "orbit.html"), ("ouro", "ouroboros.html")]:
+        with page.expect_popup() as popup:
+            page.locator(".launchers ." + launch).click()
+        tab = popup.value
+        tab.set_default_timeout(8000)
+        tab.wait_for_url("**/" + target)
+        tab.locator("canvas").wait_for()
+        for width, height in [(390, 844), (1180, 800)]:
+            tab.set_viewport_size(dict(width=width, height=height))
+            assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            box = tab.locator("canvas").bounding_box()
+            assert box["width"] >= 220 and abs(box["width"] - box["height"]) < 2
+        tab.locator("summary").click()
+        tab.locator("details p").wait_for()
+        tab.locator("summary").click()
+        if launch == "ouro":
+            tab.get_by_role("button", name="Play", exact=True).click()
+            tab.get_by_role("button", name="Pause", exact=True).click()
+            tab.locator("#reset").click()
+            tab.get_by_role("button", name="Play", exact=True).wait_for()
+        else:
+            tab.locator("#status").wait_for()
+            assert "MILKY WAY" in tab.locator("#status").inner_text()
+        tab.close()
+        assert page.locator("#screen").is_visible()
+    print("PASS Orbit Explorer and Ouroboros windows, controls and layouts", flush=True)
+
+
 def check_firmware(page):
     assert not page.locator("#compareDetail").count()
     with page.expect_popup() as popup:
@@ -758,6 +787,12 @@ def check_firmware(page):
     with chooser.expect_download() as download:
         save.click()
     assert download.value.path().read_bytes() == (root/"dist/firmware-kits/1.28-1.zip").read_bytes()
+    assert chooser.locator("label").all_inner_texts()==["Chumbii","Orbit Explorer","Ouroboros"]
+    chooser.locator("#chumbii").uncheck()
+    chooser.locator("#ouroboros").check()
+    with chooser.expect_download() as download:
+        save.click()
+    assert download.value.path().read_bytes() == (root/"dist/firmware-kits/1.28-7.zip").read_bytes()
     chooser.close()
     assert page.locator("#screen").is_visible()
     print("PASS firmware tab, board and controller guards, ZIP download", flush=True)
@@ -775,6 +810,7 @@ def smoke(url):
         q = page.locator
         q(".material").first.wait_for()
         check_firmware(page)
+        check_preset_pages(page)
         check_glitter(page)
         assert q("#touchMode").count() == 0
         assert q("#materialCount").inner_text() == "10"

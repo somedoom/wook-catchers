@@ -49,6 +49,11 @@
 .menu-info{margin-left:auto}
 .paint-desk .menu-info button{padding:8px}
 .paint-desk main{padding-bottom:40px}
+.studio-credit{
+ margin-top:20px;padding-inline:4px;text-align:center;
+ color:#aba1c3;font-size:.8125rem;
+}
+.studio-credit span{color:var(--muted);font-weight:600}
 .paint-desk .workspace{display:grid;grid-template-columns:clamp(245px,20vw,304px) minmax(0,1fr) clamp(245px,20vw,304px);gap:16px;align-items:start}
 .paint-desk :is(.panel,#mixer,#audioDock:not(:empty)){
  border-radius:14px;border:1px solid #4a4266;background:var(--paper);box-shadow:inset 0 1px #ffffff0b,0 4px #0b0916;

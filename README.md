@@ -41,3 +41,7 @@ In the brass porthole view, move the pixel slider and choose **↑ Pendant**. **
 The release suite checks black starts in all 12 selectable modes, the 10 visible tools, and touch responses for all 21 material IDs. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
 
 Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.
+
+### Standalone Chumbii + Loop firmware
+
+In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for a second to switch between Chumbii and the saved loop. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.

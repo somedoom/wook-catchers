@@ -17,3 +17,12 @@
 #presetPalette{display:flex;align-items:center;gap:3px}
 #presetPalette i{width:18px;height:18px}
 #presetPalette i:first-child{margin-left:auto}
+#sendLoop{font:600 12px system-ui;padding:5px 9px;min-height:28px;background:#a1eac9;color:#192a31;border:1px solid #302541;border-radius:0;box-shadow:var(--lift)}
+#sendLoop:disabled{background:#ece6dd;color:#675d70;opacity:.8}
+#loopTransfer{box-sizing:border-box;width:min(92vw,390px);color:#282337;background:#faf5e9;border:3px solid #312645;border-radius:0;padding:22px;font:15px/1.45 system-ui}
+#loopTransfer::backdrop{background:#150d2488}
+#loopTransfer h2{font:700 19px system-ui;color:inherit;margin:0}
+#loopTransfer p{color:inherit;font:inherit}
+#loopTransfer progress{width:100%;accent-color:#147960}
+#loopTransfer button{font:600 14px system-ui;color:inherit;background:#efe6d3;border:1px solid #312645;border-radius:0;padding:10px;box-shadow:var(--lift)}
+#loopTransfer #writeLoop{background:#a1eac9}

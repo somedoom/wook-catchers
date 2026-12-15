@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 14, 2026
 
+Added a brass diving porthole, pixel palette slider and pendant preset panel. The approved exception updates only the tank markup and CSS fingerprints. The December 11 motion, both renderers and their dependencies remain locked. Next, implement the CHUM1 receiver and native swimmer in firmware, then test saving, reboot persistence, gestures, frame time and touch latency on the pendant.
+
 Restored Chumbii from the December 11 preview at `68bec65`, including the rolling bell and long threads between the fronds. The user locked this version. The shared release checks compare the WebGPU sources and bundle, Canvas renderer, motion dependencies and tank markup and styles with the saved snapshot. See [the lock instructions](AGENTS.md#chumbii-edits).
 
 ## December 13, 2026

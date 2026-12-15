@@ -141,3 +141,13 @@ Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and r
 The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
+
+### Chumbii receiver proposal
+
+This is a separate 19-byte ASCII preset, independent of Wook loops and material 18. Example with LF terminator shown literally in the file as a line ending
+
+    CHUM1 045 0123abcd
+
+Require three decimal palette degrees (000–359), a space and eight lowercase hex digits for an unsigned 32-bit swim seed. Studio maps 360° to 000. Reject malformed data. The receiver supplies all animation and input handling.
+
+For a dedicated USB serial session at 115200 baud, emit one `READY CHUM1` line when opened and wait for the preset. Only after validating, persisting and reading back the exact preset, activate Chumbii and return `SAVED CHUM1 045 0123abcd` with the actual fields. On failure retain the previous preset and reply `ERROR`. Use LF or CRLF for replies, with no debug logs. Studio waits five seconds for each reply and reports unconfirmed writes if acknowledgment fails. No physical receiver has been verified.

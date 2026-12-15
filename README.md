@@ -22,6 +22,8 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back, and **Palette** changes his colours. The pendant simulation and touch coordinates use a 240 × 240 grid.
 
+In the brass porthole view, move the pixel slider and choose **↑ Pendant**. **Download preset** saves the colours and a stable swim seed for this browser. The seed is for the receiver and does not change the browser simulation. **Send via USB** needs a Web Serial browser and firmware implementing the proposed [Chumbii receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver-proposal). Stock pendant compatibility is unverified. This action cannot install firmware.
+
 ## Where to pick up
 
 | Area | Entry point |

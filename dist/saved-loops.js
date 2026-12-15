@@ -1,0 +1,72 @@
+import {getFiles,getFrames,removeLoop,downloadLoop} from './loop-files.js';
+import {prepareLoop} from './loop-usb.js';
+import {FPS} from './loops.js';
+
+const section=document.getElementById('savedLoops');
+const list=document.getElementById('loopList');
+const error=document.getElementById('fileError');
+const unchecked=new Set();
+function failure(message){
+ error.textContent=message;
+ error.hidden=false;
+}
+
+function loopRow(file){
+ const row=document.createElement('article');
+ const name='Loop '+file.id;
+ const label=document.createElement('label');
+ const box=document.createElement('input');
+ box.type='checkbox';
+ box.checked=!unchecked.has(file.id);
+ box.onchange=()=>box.checked?unchecked.delete(file.id):unchecked.add(file.id);
+ box.file=file;
+ const icon=document.createElement('img');
+ icon.alt='';
+ icon.src='assets/paint-desk/disk.svg';
+ const info=document.createElement('span');
+ info.textContent=(file.count/FPS).toFixed(1)+' s · '+new Date(file.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+ label.append(box,icon,name,info);
+ row.append(label);
+ function action(text,handler){
+  const b=document.createElement('button');
+  b.textContent=text;
+  b.setAttribute('aria-label',text+' · '+name);
+  b.onclick=handler;
+  row.append(b);
+ }
+ action('Download',()=>downloadLoop(file.bytes,'wook_loop_'+file.id+'.bin'));
+ action('Send via USB',async()=>{
+  try{
+   const playback=await getFrames(file.id);
+   if(!playback){await refresh();return;}
+   await prepareLoop(playback.timeline,playback.blend,playback.colour);
+  }catch{failure('Couldn’t open this loop. Try again in the browser where you saved it.');}
+ });
+ action('Remove',async()=>{
+  if(!confirm('Remove '+name+' from this browser?'))return;
+  try{
+   await removeLoop(file.id);
+   try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
+   await refresh();
+  }catch{failure('Couldn’t remove this loop. Please try again.');}
+ });
+ return row;
+}
+
+let generation=0;
+async function refresh(){
+ const job=++generation;
+ try{
+  const files=await getFiles();
+  if(job!==generation)return;
+  list.replaceChildren(...files.reverse().map(loopRow));
+  section.hidden=!files.length;
+  list.dispatchEvent(new Event('change'));
+  if(files.length && location.hash==='#savedLoops')section.scrollIntoView({block:'nearest'});
+ }catch{
+  failure('Saved loops are unavailable in this browser. You can still download firmware.');
+ }
+}
+window.addEventListener('pageshow',refresh);
+window.addEventListener('storage',e=>{if(e.key==='wook-loops-changed')refresh();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

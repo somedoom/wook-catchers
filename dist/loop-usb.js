@@ -1,3 +1,4 @@
+import {crc32} from './loop-files.js';
 import {showFrame,FPS} from './loops.js';
 import {grade} from './colour.js';
 
@@ -10,13 +11,8 @@ let frames=[],busy=false,job=0;
 
 function packet(bytes){
  const out=new Uint8Array(bytes.length+8), view=new DataView(out.buffer);
- let crc=0xffffffff;
- for(const b of bytes){
-  crc^=b;
-  for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
- }
  view.setUint32(0,bytes.length,true);
- view.setUint32(4,~crc,true);
+ view.setUint32(4,crc32(bytes),true);
  out.set(bytes,8);
  return out;
 }
@@ -46,7 +42,7 @@ export async function prepareLoop(timeline,blend,colour){
   }
   status.textContent=navigator.serial?
    (frames.length/FPS).toFixed(1)+' s of playback · Allow about '+Math.ceil(total/10000+frames.length*.07+3)+' s to transfer.':
-   'USB unavailable here. Open Studio in desktop Chrome before recording.';
+   'USB unavailable here. Use desktop Chrome to send a loop.';
   send.disabled=!navigator.serial;
  }catch(error){if(token===job)status.textContent=error.message;}
 }
@@ -93,7 +89,7 @@ send.onclick=async()=>{
    await expect(reader,i===frames.length?'SAVED LOOP1 '+i:'NEXT '+i);
    bar.value=i;
   }
-  status.textContent='Loop saved. Hold BOOT to switch between the loop and Chumbii.';
+  status.textContent='Loop saved. Hold BOOT to open the menu.';
  }catch(e){
   status.textContent=e.name==='NotFoundError'?'No port selected.':
    e instanceof DOMException?'USB transfer incomplete. Reconnect and retry.':e.message;

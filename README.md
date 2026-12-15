@@ -25,7 +25,7 @@ The strip under the pendant identifies your brush and effect even when you brows
 On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank, mode and audio visualizer. The selected material has a green check mark.
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
-2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. **Export** downloads `wook_loop.bin`.
+2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. Under **Export**, choose **Download now** for `wook_loop.bin` or **Save for firmware** to keep a copy in this browser.
 3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
@@ -41,6 +41,12 @@ Choose **↑ Pendant** to preview the five swatches. **Download preset** saves t
 The **Orbit Explorer** and **Ouroboros** title buttons open separate windows. The browser versions use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
 
 **Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
+
+### Saved loops
+
+Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. The ZIP keeps them in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
+
+A saved loop includes the command file and captured visual frames for USB playback. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 

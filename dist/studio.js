@@ -1196,22 +1196,51 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details><summary>Capture and replay</summary>
  <p>Choose Play &amp; capture before drawing. Paint already on the display stays in your preview and is left out of the take.</p>
  <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Choose a blend and press Replay. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
- <p>Stop playback to edit. Export saves a .bin file. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
+ <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
  <details><summary>Use a local track</summary>
  <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 $('deviceInfo').onclick=()=>modal('Device info','<img src="assets/back.webp" alt="Rear of the assembled shell with both button plungers"><div class="statrow"><span>Board</span><b>Waveshare ESP32-S3 rev3</b></div><div class="statrow"><span>Display</span><b>1.28″ · 240 × 240 px</b></div><div class="statrow"><span>Active diameter</span><b>32.4 mm</b></div><div class="statrow"><span>Outer shell</span><b>round48 v8 · 48 mm</b></div><p>Front, back, and twin plungers are rendered from the supplied STLs. Their seated positions are inferred from the geometry and reference videos.</p><p><a href="https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28" target="_blank" rel="noopener">Waveshare display specifications</a></p>');
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
+import {downloadLoop,saveLoop} from './loop-files.js';
+const exportDialog=$('exportLoop');
+let exportJob=0;
 $('export').onclick=()=>{
+ const job=++exportJob;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
- const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
- const link=document.createElement('a');
- link.href=url;
- link.download='wook_loop.bin';
- link.click();
- setTimeout(()=>URL.revokeObjectURL(url),30000);
- status('Downloaded · '+(bytes.length/1024).toFixed(2)+' KiB');
+ const playback={timeline,blend,colour:{...loopGrade}};
+ $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+bytes.length.toLocaleString()+' bytes';
+ $('exportNote').textContent='Loops saved for firmware stay in this browser.';
+ $('exportChoices').hidden=false;
+ $('exportSaved').hidden=true;
+ $('downloadLoop').onclick=()=>{
+  downloadLoop(bytes);
+  exportDialog.close();
+ };
+ $('cacheLoop').onclick=async()=>{
+  const save=$('cacheLoop');
+  save.disabled=true;
+  $('exportNote').textContent='Saving…';
+  try{
+   const id=await saveLoop(bytes,playback);
+   try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
+   if(!exportDialog.open||job!==exportJob)return;
+   $('exportChoices').hidden=true;
+   $('exportSaved').hidden=false;
+   $('exportNote').textContent='Loop '+id+' saved in this browser.';
+   $('exportDone').focus();
+  }catch{
+   if(job!==exportJob)return;
+   $('exportNote').textContent='Couldn’t save in this browser. Download now or free up space and try again.';
+  }finally{save.disabled=false;}
+ };
+ exportDialog.showModal();
+};
+$('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
+exportDialog.onclose=()=>{
+ if(exportDialog.open)return;
+ $('downloadLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');

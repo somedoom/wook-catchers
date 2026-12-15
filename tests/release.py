@@ -281,6 +281,7 @@ def check_mirrors(page):
     assert grid.is_hidden()
     with page.expect_download() as download:
         q("#export").click()
+        q("#downloadLoop").click()
     data = Path(download.value.path()).read_bytes()
     assert data[:5] == b"WOOK\x09" and data[7] == 7
     offset, changes = 28, []
@@ -879,6 +880,7 @@ def smoke(url):
         q("#stop").click()
         with page.expect_download() as download:
             q("#export").click()
+            q("#downloadLoop").click()
         data = Path(download.value.path()).read_bytes()
         assert data[:5] == b"WOOK\x07" and 19 in data[36::4], data[:12]
         q("#stop").click()
@@ -894,6 +896,7 @@ def smoke(url):
         q("#stop").click()
         with page.expect_download() as download:
             q("#export").click()
+            q("#downloadLoop").click()
         data = Path(download.value.path()).read_bytes()
         assert data[:5] == b"WOOK\x0a"
         assert all(bytes([4, i, 0, 0]) in data[36:] for i in [19, 20])
@@ -908,6 +911,7 @@ def smoke(url):
         q("#stop").click()
         with page.expect_download() as download:
             q("#export").click()
+            q("#downloadLoop").click()
         data = Path(download.value.path()).read_bytes()
         assert data[:5] == b"WOOK\x08" and data[8] == 18
         assert bytes([20,128]) in data[36:]

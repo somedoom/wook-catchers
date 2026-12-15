@@ -6,7 +6,11 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
-Five-colour transfer preview from GitHub 64c399ed and Sites 5ba23f62. Updated the approved tank exterior CSS only. The porthole, browser movement, renderers and editor remain pinned. The firmware now reads CHUM2, keeps CHUM1 support and offers eight preset combinations across seven board profiles. Chumbii, Orbit Explorer and Ouroboros are selectable independently. Studio also links to the interactive browser versions. Firmware renders a translucent bell and folded arms on the 240 × 240 canvas. Hardware verification is outstanding.
+Studio's Export dialog offers a direct .bin download or a saved loop on the firmware page. The page can include selected loops alongside the kit, send saved frames over USB and return to Studio. The WOOK and LOOP1 formats and firmware builds stay unchanged.
+
+### Version 39
+
+Five-colour transfer from GitHub 64c399ed and Sites 5ba23f62. Updated the approved tank exterior CSS only. The porthole, browser movement, renderers and editor remain pinned. The firmware now reads CHUM2, keeps CHUM1 support and offers eight preset combinations across seven board profiles. Chumbii, Orbit Explorer and Ouroboros are selectable independently. Studio also links to the interactive browser versions. Firmware renders a translucent bell and folded arms on the 240 × 240 canvas. Hardware verification is outstanding.
 
 ### Version 38
 

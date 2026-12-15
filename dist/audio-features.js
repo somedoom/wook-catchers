@@ -6,32 +6,15 @@ const HISTORY_COLUMNS = 96;
 const HISTORY_INTERVAL = 1 / 12;
 const clamp = value => Math.min(1, Math.max(0, value));
 
-// A still from the bundled Afterlight loop at 9.055 s; its archive is the last eight
-// seconds of the loop, ready for the playhead to wrap back to the beginning.
-// Each archive byte packs two four-bit log-frequency measurements.
-const POSTER_BANDS = [195, 255, 246, 162, 136, 232, 103, 212, 201, 200, 120, 111, 98, 101, 114, 100];
-const POSTER_WAVE = 'foqWn6uvr7GvsKqknJePiH91bGNkZmFdWVNQTlBRUl97h4ySlpuenp+dobK3sKyon5eNh393goqCe3NqY11YUk1VZWRhYV9gYWJkZnKKk5OZmJmZmJuYm6mwrKmknpuTj4iDkJiRi4Z+enFsaGNpdXFuamRgXFpYVFpqb2xta21ubW9udYmSkZOVlJSSk5KS';
-const POSTER_HISTORY = '3v683Lx3iIjdhirLmwAAAIlkCKl5AAAAZkSdjLuKmqsAAAwLqgAAAAAACgmIAAAAnv7cuqq83e3Mc8m6k0Vmd5lAl4hwAAAA' +
-  'zrl0fn3dqqurhiANDMwAAIlkAAsKqgAAjv69fLt3iIfMcAwLqgAAAJlACgmIAAAASOrKu5iJqqoGx7iqcAAAAAOVlohQAAAA' +
-  'nv64nq3d3d7McxAdLMxmZplAAAsKqgAAPevcvKiJq6sbubm6kAAAAAmWp4hwAAAAvf6o2NzIiIjLqHDQy7AAAImGUKCZkAAA' +
-  'ZUJdvLuKqqoAAAxbqgAAAAAACjmIAAAAjv69jMu83t3McgwbqlVndplACgmIAAAArcqYWPjuuquLmHAA0N0AAGl2UACwuwAA' +
-  'jv69rLuIiIjMcAxbqgAAAJlACimIAAAAVe7su6iJqqoAy8q6kAAAAACZqIhwAAAAnv64ieruzd3McwAS1N1mZplAAACwuwAA' +
-  'S+q9fLuJqqoJyJwLqgAAAAeWegmIAAAA3/69fLtnh4jdhgwLqgAAAKpkCgmIAAAAZUfcy6eKqqoAAMm6kAAAAAAAl4hwAAAA' +
-  'nv7KuprM3d3Mdciqc0ZWZplDpohQAAAA7biEnr3Zmqq7hgANfMAAAJlkAAtaoAAAjv7Mu6iHiIjMcMm6kAAAAJlAl4hwAAAA' +
-  'XezLqmeJqqoLy5qZAAAAAAiZeHcAAAAAnv65nr3c3e3McgEdfMVmdplAAAtaoAAArcray6mKqrqLmMiqcAAAAGl2pohQAAAA' +
-  '3/69rLtniIi6pwxbqgAAAKp0CimIAAAAVSXNy6iJqqsAAKyqkAAAAAAAiohwAAAAnv7Lu7u83d3McsSqk0ZmZplAoohwAAAA' +
-  '3rmEbn3dqqu7lgANDMwAAJlkAAsKqQAAjv7Nu6iIeIjMcKyqkAAAAJlAiohwAAAATO3rqmiKqqoJy8qZAAAAAAeZqHcAAAAA' +
-  'jv6ojp3Mzd7McxAdPMxmZplAAAsKqQAAjtvavKiJqqtrucSqkAAAADmGoohwAAAA';
-
+// Static geometry for the visualizer picker. These display values are never played.
 function previewFeatures() {
-  const bands = Float32Array.from(POSTER_BANDS, byte => byte / 255);
-  const wave = Float32Array.from(atob(POSTER_WAVE), byte => (byte.charCodeAt(0) - 128) / 120);
-  const archive = atob(POSTER_HISTORY);
+  const bands = Float32Array.from(BAND_GAIN, (_, i) => .58 + .21*Math.cos(i*.89) + .13*Math.sin(i*2.1));
+  const wave = Float32Array.from({length:144}, (_, i) => .5*Math.sin(i*.32) + .24*Math.cos(i*.73));
   const values = new Uint8Array(HISTORY_COLUMNS * bands.length);
-  for (let i = 0; i < archive.length; i++) {
-    const pair = archive.charCodeAt(i);
-    values[i * 2] = (pair >> 4) * 17;
-    values[i * 2 + 1] = (pair & 15) * 17;
+  for (let col=0; col<HISTORY_COLUMNS; col++) {
+    for (let row=0; row<bands.length; row++) {
+      values[col*bands.length+row] = 112 + 70*Math.cos(col*.4+row*.8) + 35*Math.sin(col*1.7-row);
+    }
   }
   return {
     bands, wave, peaks: bands.slice(), bass: .91, mid: .70, high: .42, rms: .24, hit: false,
@@ -48,19 +31,14 @@ export function createAudioFeatures(track) {
   const holdUntil = new Float64Array(bands.length);
   const raw = new Float32Array(bands.length);
 
-  function reset(useSamplePoster) {
-    const poster = useSamplePoster ? previewFeatures() : null;
-    for (const key of ['bass', 'mid', 'high', 'rms']) features[key] = poster?.[key] ?? 0;
+  function reset() {
+    for (const key of ['bass', 'mid', 'high', 'rms']) features[key] = 0;
     features.hit = false;
-    for (const [target, source] of [[bands, poster?.bands], [peaks, poster?.peaks],
-      [wave, poster?.wave], [history.values, poster?.history.values]]) {
-      if (source) target.set(source);
-      else target.fill(0);
-    }
+    for (const target of [bands, peaks, wave, history.values]) target.fill(0);
     raw.fill(0);
     holdUntil.fill(0);
     history.cursor = 0;
-    history.revision++;
+    history.resetRevision=++history.revision;
     previousAttack = attackBaseline = historyTime = 0;
     lastHit = -Infinity;
     readLive = false;
@@ -94,7 +72,9 @@ export function createAudioFeatures(track) {
     analyser.getFloatFrequencyData(spectrum);
     analyser.getFloatTimeDomainData(waveform);
     if (!readLive) {
-      if (!spectrum.some(Number.isFinite)) return features;
+      // A still preview must never be mistaken for the first seconds of live data.
+      history.values.fill(0);
+      history.resetRevision=++history.revision;
       bands.fill(0);
       peaks.fill(0);
       readLive = true;

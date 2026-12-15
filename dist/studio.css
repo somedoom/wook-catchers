@@ -170,7 +170,6 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 .audio-source{display:flex;gap:6px;align-items:stretch}
 .audio-source #audioDrop{flex:1;border-style:dashed;color:#e7d7ee}
 .audio-source #audioDrop.is-dragging{background:#47314e;border-color:#e0bff0;color:#fff}
-#audioUseSample{flex-shrink:0}
 #audio-preview:not(.expanded):has(#audioBack:not([hidden])) .device{width:min(100%,400px,56dvh)}
 @media (max-width:380px){.audio-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sim.expanded .audio-preview:has(#audioBack[hidden]){display:none}

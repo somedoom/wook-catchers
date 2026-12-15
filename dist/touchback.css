@@ -59,3 +59,22 @@
  .touch-cards, .touch-list > div { grid-template-columns: 1fr; }
  .touch-list > div { gap: .1rem; }
 }
+@font-face{font-family:Silkscreen;src:url(assets/paint-desk/silkscreen.ttf) format('truetype');font-display:swap}
+body{--ink:#fbf5ff;--muted:#d1c9e5;--line:#463a61;background:#100e1d;color:var(--ink);font-family:system-ui,sans-serif}
+header{background:#1e1b32;border-bottom:1px solid var(--line)}
+.head-inner{width:min(90%,68rem);margin:auto;justify-content:space-between}
+.brand,.touchback h1,.touchback h2{font:24px/1.25 Silkscreen,monospace;letter-spacing:-.055em;color:var(--ink)}
+.brand img{width:36px;image-rendering:pixelated}
+.return,.touchback nav a{color:#82ffe3;text-underline-offset:4px}
+main.touchback{margin:auto;padding-top:30px}
+.touchback h1{display:flex;align-items:center;font-size:clamp(1.5rem,4.7vw,3rem);padding:5% 6%;background:linear-gradient(90deg,#160f41b5,transparent),url(assets/paint-desk/valley.png) center 67%/cover;border-radius:14px;text-shadow:0 3px 4px #140926;margin-bottom:20px}
+.touchback h2{color:#e2caff}
+.touchback nav{gap:6px 20px}
+.touch-cards article{background:#1e1b32;padding:20px}
+.touch-cards h3{display:flex;gap:14px;align-items:center;color:#fff5fd;font-size:20px}
+.touch-cards h3 img{width:52px;height:52px;border-radius:50%}
+.touch-cards dt{color:#ffacd6}
+.touchback .lookup{display:flex;gap:12px;align-items:center;margin:22px 0 12px;font-weight:600}
+.lookup input{width:min(240px,60%);background:#24203a;color:white;border:1px solid #7c679e;border-radius:8px;font:inherit;padding:9px 12px}
+.lookup input::placeholder{color:#b8abc8}
+@media(max-width:500px){.brand{font-size:16px;gap:4px}.brand img{width:25px}.return{font-size:13px}}

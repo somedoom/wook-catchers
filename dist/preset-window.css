@@ -13,8 +13,8 @@ summary::-webkit-details-marker{display:none}
 :is(a,button,summary):hover{background:#fff5bd}
 :is(a,button,summary):active,details[open] summary{box-shadow:var(--sink)}
 :focus-visible{outline:2px dashed #047662;outline-offset:1px}
-section{display:grid;place-items:center;min-height:280px;height:min(900px,calc(100dvh - 156px));margin:6px 0 8px;box-shadow:inset 2px 2px #18152d,inset -2px -2px #fffbe8;background:url(assets/paint-desk/night.svg) center/294px 204px repeat,repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0 0/4px 4px,linear-gradient(var(--shade),var(--deep))}
-canvas{display:block;aspect-ratio:1;width:min(92%,max(240px,calc(100dvh - 210px)),810px);border-radius:50%;user-select:none;-webkit-touch-callout:none;-webkit-user-select:none;touch-action:none;cursor:grab;box-shadow:0 0 0 3px #151028,0 0 0 6px #8a809b,0 0 0 9px #eee8d6,0 0 0 11px #251d3a,4px 6px 0 10px #130f2a80}
+section{position:relative;display:grid;place-items:center;min-height:280px;height:min(900px,calc(100dvh - 156px));margin:6px 0 8px;box-shadow:inset 2px 2px #18152d,inset -2px -2px #fffbe8;background:url(assets/paint-desk/night.svg) center/294px 204px repeat,repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0 0/4px 4px,linear-gradient(var(--shade),var(--deep))}
+canvas{display:block;user-select:none;-webkit-touch-callout:none;-webkit-user-select:none;cursor:grab}
 canvas:active{cursor:grabbing}
 footer{justify-content:space-between;padding:0 2px 2px}
 .reading{flex:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;min-height:44px;box-shadow:var(--sink);background:var(--paper);font-size:12px}
@@ -29,7 +29,6 @@ button:first-child{background:#afe8ce;min-width:83px;font-weight:bold}
  footer{flex-direction:column;align-items:stretch}
  .tools,.reading{justify-content:center}.reading{gap:3px 10px;text-align:center}
  section{height:max(280px,calc(100dvh - 215px))}
- canvas{width:min(90%,max(238px,calc(100dvh - 262px)))}
  details p{right:auto;left:50%;transform:translateX(-50%)}
  .orbit details p{left:0;transform:none;width:min(260px,78vw)}
 }

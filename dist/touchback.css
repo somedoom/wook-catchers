@@ -1,6 +1,8 @@
+.guide-pendant {float:right;--size:clamp(88px,18vw,180px);width:var(--size);height:calc(var(--size) + var(--top-gap));object-fit:cover;object-position:bottom;margin:calc(-1 * var(--top-gap)) 0 12px 16px}
 .touchback {
  width: min(90%, 68rem);
- padding: clamp(1.5rem, 5vw, 4rem) 0 4rem;
+ --top-gap:clamp(1.5rem, 5vw, 4rem);
+ padding:var(--top-gap) 0 4rem;
  line-height: 1.6;
 }
 .touchback h1 { margin: 0 0 .65rem; }

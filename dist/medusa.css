@@ -1,0 +1,29 @@
+/* The compact render has one extra square of cord above the shell. The
+   circular display spans 54% of the width, centred at 50%, 45% below it. */
+.medusa-window {position:absolute;inset:2px;overflow:hidden;container-type:size}
+.medusa-case {
+ position:absolute;left:50%;top:50%;width:min(123cqw,103cqh);
+ aspect-ratio:1;transform:translate(-50%,-48.6%);
+ filter:drop-shadow(2px 5px 4px #130f2a50);
+}
+.medusa-case > img {
+ display:block;position:absolute;left:0;bottom:0;width:100%;height:200%;
+ image-rendering:auto;pointer-events:none;user-select:none;
+}
+.medusa-case > .display {
+ position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);
+ width:54%;height:54%;border-radius:50%;touch-action:none;background:black;
+}
+/* At rest the drawing surface maps one artwork pixel to one CSS pixel.
+   The existing Expand action and preset windows use the available space. */
+.sim:not(.expanded) .medusa-case {width:calc(240px / .54)}
+.sim:not(.expanded) #screen {width:240px;height:240px;image-rendering:pixelated}
+.sim:not(.expanded) .angled #screen {height:234.76px}
+.medusa-case.angled > .display {height:52.82%}
+/* Below the space needed for an uncut 240 px view, fit both axes.
+   Render bounds are 94.91 × 112.60 in the 120-unit square. */
+@container (width < 356px) or (height < 432px) {
+ .sim:not(.expanded) .medusa-case {width:min(123cqw,103cqh,calc(240px / .54))}
+ .sim:not(.expanded) #screen {width:54%;height:54%}
+ .sim:not(.expanded) .angled #screen {height:52.82%}
+}

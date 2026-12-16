@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Pendant flash safety
+
+The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

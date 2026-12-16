@@ -16,6 +16,10 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 ## Try the current build
 
+The front view starts with one CSS pixel per canvas pixel on the 240 × 240 paint surface. Very narrow windows scale it down to keep the entire case in view. The existing Expand and angled view controls change the preview only. Physical display density, colour and motion can differ.
+
+The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer and Ouroboros size the round display to the available space. The case and cord stay outside the recorded canvas. Device info shows the signed physical back.
+
 The full desk opens first. Choose Canvas for the pendant and mixer. Materials and Effects keep one shelf beside the display. Palette brings the swatches and colour editor together. Choose All tools to return.
 
 Audio opens a separate view of the same display. Make a loop returns to the desk and points to Play & capture. A local track works independently of a canvas recording. Choose a track, set A and B and switch visualizers. Finish any capture before entering Audio. Return to studio pauses the track and keeps your canvas and take.

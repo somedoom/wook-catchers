@@ -626,6 +626,7 @@ def check_chumbii(page):
     for width in (1280, 390):
         page.set_viewport_size({"width": width, "height": 850})
         page.locator("#visitChumbii").click()
+        check_medusa(page, "#petFrame")
         glass = page.locator("#petGlass")
         box = glass.bounding_box()
         assert 0 <= box["x"] < box["x"] + box["width"] <= width
@@ -741,6 +742,32 @@ def check_bloom(page):
     assert bands()==[0,0]
 
 
+def check_medusa(page, frame):
+    case = page.locator(frame)
+    art = case.locator(".medusa-case > img")
+    art.evaluate("img => img.decode()")
+    assert art.evaluate("img => img.src.includes('medusa-') && img.naturalHeight === 2*img.naturalWidth")
+    screen = case.locator(".display")
+    screen.scroll_into_view_if_needed()
+    assert screen.evaluate("""c=>{
+        const box=c.getBoundingClientRect(), img=c.previousElementSibling.getBoundingClientRect();
+        const x=box.x+box.width/2,y=box.y+box.height/2;
+        const pane=c.closest('.medusa-window').getBoundingClientRect();
+        const unit=img.width/120;
+        return x-47.46*unit>=pane.left && x+47.46*unit<=pane.right &&
+               y-52*unit>=pane.top && y+60.6*unit<=pane.bottom &&
+               Math.abs(x-img.x-img.width*.5)<1 && Math.abs(y-img.y-img.height*.725)<1 &&
+               Math.abs(box.width-img.width*.54)<1 && c.contains(document.elementFromPoint(x,y));
+    }""")
+    box = screen.bounding_box()
+    assert abs(box["width"] - box["height"]) < 1
+    if frame == "#stage":
+        assert screen.evaluate("c=>c.width===240 && c.height===240")
+        assert abs(box["width"] - 240) < .01, box
+    else:
+        assert box["width"] >= (240 if page.viewport_size["width"] < 600 else 340), box
+
+
 def check_preset_pages(page):
     for launch, target in [("orbit", "orbit.html"), ("ouro", "ouroboros.html")]:
         with page.expect_popup() as popup:
@@ -752,8 +779,7 @@ def check_preset_pages(page):
         for width, height in [(390, 844), (1180, 800)]:
             tab.set_viewport_size(dict(width=width, height=height))
             assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            box = tab.locator("canvas").bounding_box()
-            assert box["width"] >= 220 and abs(box["width"] - box["height"]) < 2
+            check_medusa(tab, "section")
         tab.locator("summary").click()
         tab.locator("details p").wait_for()
         tab.locator("summary").click()
@@ -840,6 +866,10 @@ def smoke(url):
         check_bloom(page)
         page.reload()
         check_eye_materials(page)
+        check_medusa(page, "#stage")
+        q("#view").click()
+        assert screen.bounding_box()["height"] < 240
+        q("#view").click()
         check_koi(page)
         check_kaleidoscope(page)
         check_plasma_and_moss(page)

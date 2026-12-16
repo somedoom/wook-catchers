@@ -115,3 +115,11 @@ At 20–27.5 s in [Gh5046’s Pacific nettles](https://commons.wikimedia.org/wik
 In [Eric Polk’s Pacific sea nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_swimming.webm) at 8–13.5 s, the lower bell turns, thin dark threads bend after the rim, and the lit canals recede over the dome. In the first firmware comparison the new curved lip and translucent tissue exposed the far rim and trailing filaments. The arm folds still repeated too evenly.
 
 At 1–5 s in the [purple-striped jelly](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), the right fold widens as it trails the turning bell, then a narrow strip of the edge remains visible. The neighbouring fine strand straightens much later. Staggering the four fold twists in the pendant drawing separated the highlights through the turn. Compared ten seconds each of the default palette and the same five-colour Studio test record at 30 simulated frames per second. The native renderer uses an open half ellipsoid and RGB565 blending. The browser uses its existing bell model and movement. Physical screen brightness and timing remain unmeasured.
+
+## December 15 · Medusa frame
+
+- [Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), 1–7.67 s. The rim folds inward while the trailing arms continue their turn. Leave the entire circle available for the refill and the trailing filaments.
+- [Swimming Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm), 2–7 s. A near rim strand follows the yellow bell as the hanging fold bends later. Keep the display circular when scaling the simulator.
+- [Purple-striped jelly](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), 0.1–5.1 s. A thin filament runs diagonally from the curling lip while the broad fold sweeps behind. In Studio the bell and the narrower trailing strands remain visible during the turn. The rim sits outside both canvases.
+
+The simulator shell and rainbow cord are artwork. Chumbii’s locked animation and renderer files are unchanged. The orbit check sampled 100 poses with no bell surface intersections. Four phases were viewed at 30° intervals at three elevations and from the poles. No physical device was used.

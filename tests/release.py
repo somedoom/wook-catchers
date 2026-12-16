@@ -753,6 +753,11 @@ def check_medusa(page, frame):
         const box=c.getBoundingClientRect(), img=c.previousElementSibling.getBoundingClientRect();
         const x=box.x+box.width/2,y=box.y+box.height/2;
         const pane=c.closest('.medusa-window').getBoundingClientRect();
+        const stage=c.closest('#stage'), header=c.closest('dialog,main').querySelector('header');
+        if(stage){
+            const ruler=parseFloat(getComputedStyle(stage,'::before').height);
+            if(pane.top<stage.getBoundingClientRect().top+ruler)return false;
+        }else if(pane.top<header.getBoundingClientRect().bottom)return false;
         const unit=img.width/120;
         return x-47.46*unit>=pane.left && x+47.46*unit<=pane.right &&
                y-52*unit>=pane.top && y+60.6*unit<=pane.bottom &&

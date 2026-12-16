@@ -224,7 +224,7 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
   repeating-conic-gradient(#97dded09 0 25%,transparent 0 50%) 0 0/4px 4px,
   linear-gradient(#255677,#1c385d 42%,#171734)}
 #petTank .tank-bar,#petTank .tank-foot{position:static;display:flex;align-items:center;gap:7px;border:0;box-shadow:none;padding:0;min-height:0}
-#petTank .tank-bar{background:#403164;color:#fff7dd;padding:4px 6px;grid-row:1}
+#petTank .tank-bar{height:100%;background:#403164;color:#fff7dd;padding:4px 6px;grid-row:1}
 #petTank .tank-foot{grid-row:-2;justify-content:space-between;padding:0 2px;background:none;white-space:nowrap}
 #petName{margin:0;font:20px/1.1 var(--pixel);letter-spacing:-.8px;display:flex;align-items:center;gap:6px;flex:1}
 #petName::before{content:"";width:32px;height:32px;background:url("assets/paint-desk/tools.png") right center/1200% 100%;image-rendering:pixelated}

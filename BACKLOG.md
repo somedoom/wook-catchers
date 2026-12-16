@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
+Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.
+
 Medusa replaces the round48 frame and the brass porthole on the paint desk and Chumbii. Both standalone presets share the new front. The wider opening, four separate tentacles and pixel cord are for Studio. Removed the Device info menu button and its popup. Keep clear of the artwork at the smallest width. The 240 × 240 drawing buffer and all export formats stay unchanged. The authorized frame change updates only the two tank fingerprints. Physical testing remains separate.
 
 ### Version 40

@@ -16,27 +16,21 @@ document.getElementById('studio').onclick=()=>{if(history.length===1)window.clos
 const $=s=>document.querySelector(s),cv=$('canvas'),c=cv.getContext('2d'),{sin:S,cos:C,hypot:H,atan2:A,PI,round:R,min,max,abs}=Math,T=PI*2,cl=(v,l,h)=>max(l,min(v,h)),mix=(x,y,k)=>x+(y-x)*k,hue=(h,l=62)=>'hsl('+h+' 100% '+l+'%)'
 let seed=115,rand=()=>((seed=seed*16807%2147483647)/2147483647)
 const list=(n,f)=>Array.from({length:n},(_,i)=>f(i)),stars=list(360,()=>[rand()*240,rand()*240,rand()*T,rand()*360])
-let t=0,mode,hand,planets,waves,dust,well,bang,hero,bird,chaos,trust,scene,age,next,pets,plant
+let t=0,hand,planets,waves,dust
 function dot(x,y,r,f){c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,T);c.fill()}
 function line(x,y,u,v,w,f){c.strokeStyle=f;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
 function glow(x,y,r,f){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,f);g.addColorStop(1,'transparent');dot(x,y,r,g)}
 function bg(...cols){let g=c.createLinearGradient(0,0,0,240);cols.forEach((f,i)=>g.addColorStop(i/(cols.length-1),f));c.fillStyle=g;c.fillRect(0,0,240,240)}
 function burst(x,y,n=30){for(let i=0;i<n;i++){let z=rand()*T,s=30+rand()*140;dust.push({x,y,vx:s*C(z),vy:s*S(z),h:rand()*360,life:rand()*.8+.25})}waves.push({x,y,r:1,h:rand()*360})}
-function fx(d){for(let p of dust){p.x+=p.vx*d;p.y+=p.vy*d;p.life-=d;dot(p.x,p.y,max(0,p.life),hue(p.h))}dust=dust.filter(p=>p.life>0)
-for(let p of waves){p.r+=d*100;c.globalAlpha=max(0,1-p.r/66);c.beginPath();c.arc(p.x,p.y,p.r,0,T);c.strokeStyle=hue(p.h);c.lineWidth=1.2;c.stroke()}waves=waves.filter(p=>p.r<66);c.globalAlpha=1}
-const sun={x:120,y:120,scale:1}
+let sun
 function moveSun(x,y){
  let k=min(1,102/max(1,H(x-120,y-120)))
  sun.x=120+(x-120)*k;sun.y=120+(y-120)*k
 }
 function sx(x){return x}
 function sy(y){return y}
-function world(e){return point(e)}
-function localSpace(ctx,k=1){ctx.setTransform(k,0,0,k,0,0)}
-let lastPlay=-100
-let cycle=0,energy=0,acc=0,source={x:120,y:120},spin=0,flare=0
+let cycle=0,energy=0,acc=0,spin=0
 const smooth=(v)=>{v=cl(v,0,1);return v*v*(3-2*v)}
-const orbitColors=[190,34,159,356,19,47,177,263]
 // Two overlapping refractions, driven by actual interactions. Their state
 // never enters the integrator, the trajectory prediction or the random seed.
 let skyPulses=[]
@@ -49,12 +43,6 @@ function twist(x,y,dx,dy){
  let u=x-120,v=y-120
  let turn=A(u*dy-v*dx,u*(u-dx)+v*(v-dy)+144)
  spin=cl(spin+.27*turn,-1,1)
- return turn
-}
-function universe(){
- skyPulses=[]
- lastPlay=t-100;energy=acc=spin=flare=0;source={x:120,y:120}
- planets=list(8,i=>({i,slot:i,focus:0,hit:-50,heat:0,trail:[]}))
 }
 function remember(p,direct=false){
  let focus=companions.length?center(bodies,true):sun
@@ -73,29 +61,28 @@ if(p.i===5||p.i===6||p.skin===2&&p.i===4){
  let ring=H(dx*C(a)+dy*S(a),(-dx*S(a)+dy*C(a))/(.37+.096*S(1.23*p.spin+p.i)))
  if(ring<2.35*p.r)l=min(l,p.r+3)
 }
-if(H(sx(p.x)-120,sy(p.y)-120)<120+p.r&&l<=max(16,p.r+6)&&s<best){best=s;target=p}}
+if(H(p.x-120,p.y-120)<120+p.r&&l<=max(16,p.r+6)&&s<best){best=s;target=p}}
 return target}
 function spaceDown(e,emptySky=false){
-if(hand||bang>.52)return
+if(hand)return
 // Lock the pick to the instant of contact. A planet crossing under an
 // already-started sky gesture cannot take over that pointer.
-let {x,y}=world(e),p=emptySky?null:selectPlanet(x,y)
+let {x,y}=point(e),p=emptySky?null:selectPlanet(x,y)
 let star=!emptySky&&companions.find(b=>H(x-b.x,y-b.y)<b.r+4)
 if(star&&(!p||H(x-star.x,y-star.y)/star.r<H(x-p.x,y-p.y)/p.r))return grabStar(e,star)
 if(!emptySky&&!sun.gone&&H(x-sun.x,y-sun.y)<starSize+3&&(!p||H(p.x-x,p.y-y)>p.r))return grabStar(e,null)
-hand={id:e.pointerId,obj:p,x,y,startX:x,startY:y,ox:p?p.x-x:0,oy:p?p.y-y:0,t,path:0,last:e.timeStamp,vx:0,vy:0,samples:[{x,y,time:e.timeStamp}],angle:0}
+hand={id:e.pointerId,obj:p,x,y,startX:x,startY:y,ox:p?p.x-x:0,oy:p?p.y-y:0,t,path:0,last:e.timeStamp,vx:0,vy:0,samples:[{x,y,time:e.timeStamp}]}
 cv.setPointerCapture(e.pointerId)
 if(p){p.lift=null;selectBody(p);hand.samples=[{...rawPoint(e),time:e.timeStamp}];hand.initial={vx:p.vx,vy:p.vy};p.heat=1;p.hit=t;p.vx=p.vy=0}
 }
 function spaceMove(e){
 if(e.pointerId!==hand?.id)return
 if(hand.sun||hand.star)return steerStar(e)
-let h=hand,{x,y}=world(e),p=h.obj,dx=x-h.x,dy=y-h.y,now=e.timeStamp
+let h=hand,{x,y}=point(e),p=h.obj,dx=x-h.x,dy=y-h.y,now=e.timeStamp
 h.path+=H(dx,dy)
 if(!p)trace(h,x,y)
-if(well){well.x=x;well.y=y}
-else if(!p&&!h.cast&&h.path>3){
-h.angle+=twist(x,y,dx,dy);energy=min(1,energy+H(dx,dy)*.006)
+if(!p&&!h.cast&&h.path>3){
+twist(x,y,dx,dy);energy=min(1,energy+H(dx,dy)*.006)
 for(let b of planets){let q=H(x-b.x,y-b.y),weight=Math.exp(-q*q/1450)*impulse(b)
 if(weight>.03){b.vx+=weight*dx*.44;b.vy+=weight*dy*.44;if(weight>.34)remember(b,true);b.hit=t;b.heat=max(b.heat,weight)}}
 }
@@ -104,8 +91,8 @@ twist(x,y,dx,dy)
 // Keep the visible body on the dial but measure the full stroke beyond the rim.
 for(let ev of e.getCoalescedEvents?.()||[])sampleThrow(h,ev)
 sampleThrow(h,e)
-let k=1-smooth(h.path/25),px=x+h.ox*k-120,py=y+h.oy*k-120,keep=1
-p.x=120+px*keep;p.y=120+py*keep;p.vx=p.vy=0;p.heat=1;p.hit=t}
+let k=1-smooth(h.path/25)
+p.x=x+h.ox*k;p.y=y+h.oy*k;p.vx=p.vy=0;p.heat=1;p.hit=t}
 h.x=x;h.y=y;h.last=now;h.moved=t
 }
 function sampleThrow(h,e){
@@ -190,7 +177,7 @@ function kick(group,dt,pin,black,clock){
  }
  for(let b of group){
   if(b===pin)continue
-  if(black){
+  if(black&&accepts(black,b)){
    let x=black.x-b.x,y=black.y-b.y,q=x*x+y*y+144
    let w=G*black.mass*strength(clock-black.start)/(q*Math.sqrt(q))
    b.ax+=w*x;b.ay+=w*y
@@ -365,9 +352,12 @@ function liftTrapped(group,d,pin,black,live){
   if(live){b.heat=1;energy=max(energy,.48)}
  }
 }
-function advance(group,d,pin,black,clock,mode){
+function advance(group,d,pin,black,clock,mode,reuse=false){
  if(black)capture(group,black,clock,mode===1)
- kick(group,d*.5,pin,black,clock)
+ // A preflight has no input or position corrections between full steps.
+ // Its preceding half kick already computed gravity at these positions.
+ if(reuse)for(let b of group){b.vx+=b.ax*(d*.5);b.vy+=b.ay*(d*.5)}
+ else kick(group,d*.5,pin,black,clock)
  for(let b of group)if(b!==pin){b.x+=b.vx*d;b.y+=b.vy*d}
  if(black)capture(group,black,clock+d,mode===1)
  for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
@@ -385,12 +375,12 @@ function stepSpace(d){
   if(abs(L)>1)b.dir=Math.sign(L)
  }
 }
-function preflight(trial){
- let group=snapshot(),first=group[0],span=36,dt=step
+const openingSeconds=36
+function preflight(){
+ let group=snapshot(),first=group[0],span=openingSeconds,dt=step
  // No interaction, boundary assistance, collisions or scripted stabilization allowed.
  for(let n=0;n<span/dt;n++){
-  if(trial)trial.seconds=n*dt
-  if(!advance(group,dt,null,null,0,0))return false
+  if(!advance(group,dt,null,null,0,0,n>0))return false
   if(n%24)continue
   let m=center(group,true)
   for(let b of group){
@@ -466,29 +456,22 @@ function populate(count,cargo=[]){
   })
   for(let b of planets){b.skin=climate;b.pattern=cycle*1.26}
   bodies=[...stars,...planets]
-  let cm=center(bodies)
-  for(let b of bodies){b.vx-=cm.vx;b.vy-=cm.vy}
+  balanceMomentum()
   if(home||preflight()){
-   stability={attempt:attempt+1,seconds:home?0:36,locals:planets.length}
+   stability={attempt:attempt+1,seconds:home?0:openingSeconds,locals:planets.length}
    stability.localSuns=stars.length
-   if(lights.length){
-    let cluster=combineSuns(stars,lights)
-    addVisitors(guests,stars,cluster.inner,ratio,separation,cluster)
-   }else if(guests.length)addVisitors(guests,stars,inner,ratio,separation,triple)
-   prepareSlots(8+guests.length)
-   return
+   if(cargo.length){
+    for(let b of lights)companions.push({...b,visitor:true,trail:[],hit:-20})
+    return addVisitors(guests,[sun,...companions],lights.length>0||!!triple)
+   }
+   return true
   }
  }
- throw Error('No stable opening found')
+ return false
 }
-// Keep every native star. Transferred stars receive independent physics and
-// drawing slots, even if their colors and masses match a local one.
-function combineSuns(stars,lights){
- for(let b of lights){
-  let guest={...b,visitor:true,trail:[],hit:-20}
-  companions.push(guest);stars.push(guest)
- }
- return arrangeSuns(stars)
+function balanceMomentum(){
+ let m=center(bodies)
+ for(let b of bodies){b.vx-=m.vx;b.vy-=m.vy}
 }
 // A seed for the integrator only. Position and velocity are the two axes
 // of an ellipse, rotated into the display. No path is imposed during play.
@@ -501,11 +484,17 @@ function seedEllipse(b,a,tilt,major,minor,sign){
 function arrangeSuns(stars,compact=0){
  let ordered=stars.slice().sort((a,b)=>b.mass-a.mass)
  let n=stars.length,split=2
- while(split<n&&ordered[split].mass>.065*solarMass&&split<6)split++
+ while(split<n&&isHeavy(ordered[split]))split++
  let inner=ordered.slice(0,split),outer=ordered.slice(split)
+ // Balance the largest masses across the core instead of bunching them on one side.
+ if(split>3)inner=[...inner.filter((b,i)=>!(i%2)),...inner.filter((b,i)=>i%2).reverse()]
  let total=center(stars).mass,heavy=center(inner).mass
  let tilt=rand()*T,phase=rand()*T,dir=rand()<.5?1:-1
  let close=inner[0].r+inner[1].r+5-3.5*compact
+ if(split>2){
+  let clearance=max(...inner.map((b,i)=>b.core+inner[(i+1)%split].core))
+  close=mix(close,clearance+1.3,compact)
+ }
  let minor=close/(2*S(PI/split)),major=minor*(1.22+.14*rand()-.15*compact)
  if(split===2){
   // Launch the central binary near periapsis, with a little extra
@@ -524,7 +513,7 @@ function arrangeSuns(stars,compact=0){
  let coreRadius=split===2?close:2.24*major
  let e=split===2?(.12+.065*rand())*(1-compact):0
  let apo=reach*(1+e)/(1-e)
- let near=cl(apo+inner[0].r+(outer[0]?.r||0)+3,42,61)
+ let near=cl(apo+max(...inner.map(b=>b.r))+(outer[0]?.r||0)+5,42,64)
  let far=max(near+7,(n>7?75:68)-compact*14)
  let soft=outer.length===1?(far+apo)*1.05:2.07*far
  // Within each softened group the relative field is linear. Inner stars
@@ -550,111 +539,97 @@ function arrangeSuns(stars,compact=0){
  }
  return {inner:outer.length?max(81,far+15):cl(3.9*Math.sqrt(spread),64,89),spread,dir}
 }
-function addVisitors(guests,stars,inner,ratio,separation,cluster=null){
- let locals=planets.slice(),original=[...stars,...locals].map(b=>({...b}))
- let incoming=guests.map((g,j)=>({...g,slot:8+j,visitor:true,trail:[],focus:0,heat:0,hit:-50,name:null}))
- planets=locals.concat(incoming)
+// Plan only the opening. The same gravity, collision radii and time step
+// are used by the trial and by play. Never commit a failed candidate.
+function addVisitors(guests,stars,regroup){
+ planets.push(...guests.map((b,j)=>({...b,slot:8+j,visitor:true,trail:[],focus:0,heat:0,hit:-50})))
  bodies=[...stars,...planets]
- let total=center(stars).mass
- function place(b,lane,a,dir){
-  let v=dir*Math.sqrt(G*(total+b.mass)*lane*lane/(lane*lane+1)**1.5)
-  if(cluster)v*=1+.375*cluster.spread/(lane*lane)
-  else if(stars.length===2)v*=1+.375*ratio/(1+ratio)**2*(separation/lane)**2
-  Object.assign(b,{lane,dir,x:120+lane*C(a),y:120+lane*S(a),vx:-v*S(a),vy:v*C(a)})
- }
- let order=planets.slice().sort((a,b)=>b.mass-a.mass)
- let best=null,crowded=planets.length>16
- // Give a nearly stable first crossing another set of orientations.
- // Keep the original work limit on repeated, crowded transfers.
- let attempts=cluster?(crowded?24:64):crowded?10:18
- for(let attempt=0;attempt<attempts;attempt++){
-  original.forEach((b,i)=>Object.assign(bodies[i],b))
-  let start=rand()*T
-  if(cluster){
-   let dominant=stars.length===3&&stars[0].mass>.9*total
-   // If the planet family is tightly packed, try a different orientation
-   // and progressively less eccentric launch before settling on a layout.
-   if(attempt===4||attempt===9||attempt===15||(attempt>=20&&attempt%5===0)){
-    cluster=arrangeSuns(stars,attempt===4?.42:attempt===9?.76:1)
-    inner=cluster.inner
-    stars.forEach((b,i)=>Object.assign(original[i],b))
-   }
-   // Recompute all orbits when stars arrive. Try separate lanes first,
-   // then test groups with wider radial spacing and opposite circulation
-   // to the suns, which avoids strong prograde resonances.
-   let n=order.length,lanes=attempt===0?n:attempt%5===2?1:attempt%5===4?3:2
-   let outer=attempt===0?106:100+rand()*7
-   let low=attempt===0?inner:cl(inner-7+rand()*13,65,outer-16)
-   if(stars.length===2&&attempt>=9)low=72+rand()*11
-   let rings=list(lanes,()=>[])
-   let split=attempt>3&&attempt%3===0?Math.floor(rand()*n):0
-   order.forEach((b,j)=>{
-    let row=j%lanes
-    if(split&&lanes===2)row=j<split?0:1
-    rings[row].push(b)
-   })
-   rings.forEach((ring,row)=>{
-    let lane=lanes===1?outer:mix(outer,low,row/(lanes-1))
-    let angle=start+row*2.4
-    let dir=attempt===0?0:attempt%5===3&&row===0?cluster.dir:-cluster.dir
-    // The low-mass outer sun of a native triple sweeps past the planets.
-    // Launch against that outer orbit to avoid prolonged close encounters.
-    if(dominant)dir=cluster.dir
-    ring.forEach((b,j)=>place(b,lane,angle+j*T/ring.length,dir||b.dir||1))
-   })
-  }else if(crowded||attempt>=10){
-   // Keep the largest perturber clear of the crowded outer lanes.
-   let groups=attempt%3===0?3:2,remaining=order.slice()
-   let lanes=groups===3?[106,(inner+106)/2,inner]:[105,inner+4]
-   if(attempt%2===0)lanes.reverse()
-   for(let k=0;k<groups;k++){
-    let lane=lanes[k],n=Math.max(1,Math.round(remaining.length*lane/lanes.slice(k).reduce((a,b)=>a+b,0)))
-    if(k===0&&groups===3)n=Math.max(1,Math.floor(n*.52))
-    for(let j=0;j<n;j++){
-     let b=j===0?remaining.shift():remaining.splice(Math.floor(rand()*remaining.length),1)[0]
-     place(b,lane,start+k*2.4+j*T/n,k%2?-1:1)
+ const order=planets.slice().sort((a,b)=>b.mass-a.mass)
+ const mass=center(stars).mass
+ let cluster
+ const original=stars.map(b=>[b.vx,b.vy])
+ for(let attempt=0;attempt<36;attempt++){
+  // Try four planet layouts per stellar arrangement before tightening the core.
+  const layout=attempt%4
+  if(regroup&&!layout){
+   cluster=arrangeSuns(stars,min(1,.24*Math.floor(attempt/4)))
+   stars.forEach((b,i)=>original[i]=[b.vx,b.vy])
+  }
+  stars.forEach((b,i)=>{[b.vx,b.vy]=original[i]})
+  let dir=cluster?-cluster.dir:1
+  if(stars.length===3&&stars[0].mass>.9*mass)dir=-dir
+  const spread=cluster?.spread??stars.reduce((s,b)=>s+b.mass*((b.x-120)**2+(b.y-120)**2)/mass,0)
+  // Give large planets extra angular clearance and test separate lanes.
+  const outer=99+rand()*7
+  const inner=cluster?min(cluster.inner,84):stars.length===1?48:70
+  const lanes=layout===2?1:(!cluster&&attempt%2===0?3:2)
+  let rings=list(lanes,()=>[])
+  let split=layout===3?1+Math.floor(rand()*(order.length-1)):0
+  order.forEach((b,i)=>rings[split?Number(i>=split):i%lanes].push(b))
+  for(let j=0;j<lanes;j++){
+   let row=rings[j],lane=lanes===1?outer:mix(outer,inner+rand()*8-4,j/(lanes-1))
+   let sign=j%2&&(!cluster||layout===1&&attempt<12)?-dir:dir
+   let angle=rand()*T
+   let width=row.map(b=>1+(layout===0?0:.23)*Math.cbrt(b.mass))
+   let unit=PI/width.reduce((x,y)=>x+y,0)
+   for(let k=0;k<row.length;k++){
+    let b=row[k],a=angle+width[k]*unit
+    angle+=2*width[k]*unit
+    let v=sign*Math.sqrt(G*(mass+b.mass)*lane*lane/(lane*lane+1)**1.5)*(1+.375*spread/(lane*lane))
+    // Adjust for the local stellar potential away from the center of mass.
+    if(cluster&&layout!==0){
+     let potential=0
+     for(let s of stars)potential+=s.mass/H(120+lane*C(a)-s.x,120+lane*S(a)-s.y,1)
+     v*=1+.34*(potential*lane/mass-1-.25*spread/(lane*lane))
     }
-   }
-  }else if(attempt<3){
-   // Try the widest gaps between the locals without disturbing their lanes.
-   let lanes=locals.map(p=>p.lane).concat(inner-3,111).sort((a,b)=>a-b)
-   for(let j=0;j<incoming.length;j++){
-    let k=1
-    for(let i=2;i<lanes.length;i++)if(lanes[i]-lanes[i-1]>lanes[k]-lanes[k-1])k=i
-    let lane=(lanes[k]+lanes[k-1])/2
-    lanes.splice(k,0,lane)
-    place(incoming[j],lane,start+j*2.4,rand()<.5?-1:1)
-   }
-  }else{
-   // Separate the largest bodies, distributing each group around a shared lane.
-   let groups=attempt<6?3:attempt<13?2:1
-   let left=order.slice()
-   for(let k=0;k<groups;k++){
-    let n=Math.ceil(left.length/(groups-k)),offset=start+k*2.4
-    let lane=groups===1?100:mix(106,inner+3,k/(groups-1))
-    let dir=k%2?-1:1
-    for(let j=0;j<n;j++){
-     let b=j===0?left.shift():left.splice(Math.floor(rand()*left.length),1)[0]
-     place(b,lane,offset+j*T/n,dir)
-    }
+    Object.assign(b,{lane,dir:sign,x:120+lane*C(a),y:120+lane*S(a),vx:-v*S(a),vy:v*C(a)})
    }
   }
-  let cm=center(bodies)
-  for(let b of bodies){b.vx-=cm.vx;b.vy-=cm.vy}
-  let trial={seconds:0,transferAttempt:attempt+1}
-  if(preflight(trial)){stability.transferAttempt=attempt+1;return}
-  if(!best||trial.seconds>best.trial.seconds)best={trial,initial:snapshot()}
+  balanceMomentum()
+  if(layout===2||attempt>=8)syncLanes(stars,mass)
+  if(attempt>=14)syncLanes(stars,mass)
+  if(preflight()){stability.transferAttempt=attempt+1;return true}
  }
- // After many repeated transfers, even the best orbit can be short-lived.
- // Keep all bodies in the longest-tested layout and let gravity take over.
- best.initial.forEach(({x,y,vx,vy,lane,dir,soft2},i)=>Object.assign(bodies[i],{x,y,vx,vy,lane,dir,soft2}))
- Object.assign(stability,best.trial)
+ return false
 }
 
-let arrived=-100,collapses=[],infall=[],stellarTap=null
+// Match the average angular speeds of neighbours. Measure one short
+// free orbit, then correct only the initial tangential speeds.
+function syncLanes(stars,mass){
+ let trial=snapshot(),n=stars.length
+ let span=7*Math.sqrt(100**3/(G*mass)),dt=span/320
+ for(let i=0;i<320;i++){
+  kick(trial,dt*.5)
+  for(let b of trial){b.x+=dt*b.vx;b.y+=dt*b.vy}
+  kick(trial,dt*.5)
+ }
+ let m=center(trial,true)
+ for(let b of planets){
+  let q=trial[n++],r=b.lane
+  let w=Math.sqrt(G*mass/r**3),a=A(b.y-120,b.x-120)+b.dir*w*span
+  let delta=A(q.y-m.y,q.x-m.x)-a
+  let dv=cl(A(S(delta),C(delta))/(3*span),-.02*w,.02*w)
+  b.vx-=dv*(b.y-120);b.vy+=dv*(b.x-120)
+ }
+ balanceMomentum()
+}
+// Limits belong to one spiral. A new system always starts with fresh passages.
+const maxGuests={stars:10,heavy:4,planets:16}
+const isHeavy=b=>b.star&&b.mass>.065*solarMass
+function accepts(h,b){
+ return !h.gate||(b.star?h.stars>0&&(!isHeavy(b)||h.heavy>0):h.planets>0)
+}
+let blockedUntil=-1,arrived=-100,collapses=[],infall=[],stellarTap=null
 function openHole(x,y,r,sign,gate=null){
  let f=cl(r/110,0,1)
  hole={x,y,gate,r:5+.39*r,mass:solarMass*(.095+.7*f+3.3*f*f),start:t,sign,eaten:0,heat:0,phase:0,flash:0,palette:[]}
+ if(gate){
+  let cargo=gate.cargo||[],n=cargo.filter(b=>b.star).length
+  hole.stars=maxGuests.stars-n
+  hole.heavy=maxGuests.heavy-cargo.filter(isHeavy).length
+  gate.limit??=companions.length?maxGuests.planets/2:maxGuests.planets
+  hole.planets=gate.limit-(cargo.length-n)
+ }
  selected=null;energy=1
 }
 function recount(){
@@ -670,11 +645,18 @@ function retire(b){
  recount()
 }
 function capture(group,black,clock,live){
+ if(!live&&black===hole)black={...black}
  let rim=black.r*strength(clock-black.start)
  if(rim<.12)return
  for(let i=group.length-1;i>=0;i--){
   let b=group[i],x=b.x-black.x,y=b.y-black.y
   if(x*x+y*y>rim*rim)continue
+  if(black.gate){
+   // Each type has its own allowance. Prediction spends only its local copy.
+   if(!accepts(black,b))continue
+   if(isHeavy(b))black.heavy--
+   black[b.star?'stars':'planets']--
+  }
   group.splice(i,1)
   if(live){
    let a=A(y,x),h=b.star?(b===sun?spectrum:b.h)*57.3:b.h
@@ -942,7 +924,12 @@ function portals(){
  c.restore()
 }
 function portalText(){
- if(hole?.gate)return 'Passage open  ·  '+hole.eaten+' sent  ·  Triple-tap to follow'
+ if(t<blockedUntil)return 'No safe orbit yet  ·  Cargo saved  ·  Triple-tap to retry'
+ if(hole?.gate){
+  const status=!bodies.some(b=>accepts(hole,b))&&bodies.length?'Passage full':
+   !hole.planets?'Planet limit':!hole.stars?'Sun limit':!hole.heavy?'Heavy sun limit':'Passage open'
+  return status+'  ·  '+(hole.gate.cargo?.length||0)+' sent  ·  Triple-tap to follow'
+ }
  if(t-arrived<5){
   let guests=planets.filter(b=>b.visitor).length
   let incoming=companions.filter(b=>b.visitor).length
@@ -991,13 +978,12 @@ function releaseVelocity(h,now=performance.now()){
 function spaceUp(e,cancel=false){
 if(e.pointerId!==hand?.id)return
 if(hand.sun||hand.star)return releaseStar(e,cancel)
-lastPlay=t;let h=hand,p=h.obj
+let h=hand,p=h.obj
 if(!cancel){
  let raw=rawPoint(e),last=h.samples.at(-1)
- if(p?H(raw.x-last.x,raw.y-last.y)>1:H(world(e).x-h.x,world(e).y-h.y)>1)spaceMove(e)
+ if(p?H(raw.x-last.x,raw.y-last.y)>1:H(point(e).x-h.x,point(e).y-h.y)>1)spaceMove(e)
 }
 hand=null
-if(well){source={x:well.x,y:well.y};well=null;universe(true);bang=1;if(!cancel)burst(source.x,source.y,125);return}
 if(p){selectBody(p);[p.vx,p.vy]=cancel?launchVector(h,true):releaseVelocity(h,e.timeStamp);p.hit=t;p.heat=1;if(!cancel&&h.path>3)remember(p,true)
 if(!cancel)ripple(p.x,p.y,h.path<4?.55:.25+.75*min(1,H(p.vx,p.vy)/200))
 energy=min(1,energy+H(p.vx,p.vy)/510);if(h.path<4)burst(p.x,p.y,9)}
@@ -1006,7 +992,7 @@ for(let b of planets){let dx=b.x-h.x,dy=b.y-h.y,k=14000*impulse(b)/(dx*dx+dy*dy+
 }
 
 function sparks(d){
-c.save();localSpace(c,3);c.globalCompositeOperation='lighter'
+c.save();c.setTransform(3,0,0,3,0,0);c.globalCompositeOperation='lighter'
 for(let p of dust){let x=p.x,y=p.y;p.x+=p.vx*d;p.y+=p.vy*d;p.vx*=Math.exp(-d*2.3);p.vy*=Math.exp(-d*2.3);p.life-=d*1.48
 c.globalAlpha=cl(p.life,0,1)
 line(x-p.vx*.024,y-p.vy*.024,p.x,p.y,.82,hue(p.h,75))}
@@ -1031,11 +1017,11 @@ function galaxy(capacity,starSlots){
 let gl=cosmos.getContext('webgl',{alpha:false,antialias:false})
 if(!gl)return
 let prog=gl.createProgram()
-function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s);gl.deleteShader(s)}
 shader(gl.VERTEX_SHADER,'attribute vec2 point;void main(){gl_Position=vec4(point,0.,1.);}')
 shader(gl.FRAGMENT_SHADER,`precision highp float;
 uniform vec3 styles[${capacity}];uniform vec4 tidal[${capacity}];uniform vec3 singularity;uniform float biome; uniform vec2 motion[${capacity}]; uniform vec4 twins[${starSlots}];uniform vec2 solar;
-uniform vec4 pos[${capacity}],core,clock,impact;
+uniform vec4 pos[${capacity}],clock;uniform vec2 core;
 uniform sampler2D trails;uniform vec4 pulses[2];
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 f=fract(p),q=f*f*(3.-2.*f),i=floor(p);return mix(mix(hash(i),hash(i+vec2(1.,0.)),q.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),q.x),q.y);}
@@ -1053,12 +1039,11 @@ if(singularity.z>.01){
  p+=toHole*falloff*1.45;
  uv=p/240.;
 }
-vec2 q=p-core.xy;
+vec2 q=p-core;
 float t=clock.x,phase=clock.y,hot=clock.z,warp=clock.w,r=length(q),a=atan(q.y,q.x);
-float shrink=core.z,consume=core.w;
 // Only the deep sky is displaced. Keep p, uv and q fixed for the
 // interactive stars, galaxy portals, paths and planetary surfaces.
-vec2 space=p-120.-(core.xy-120.)*.08;
+vec2 space=p-120.-(core-120.)*.08;
 float bendSky=warp*(.8+.32*sin(length(space)*.046-t*.94+phase));
 space=rot(bendSky)*space;
 float wake=0.;
@@ -1099,13 +1084,12 @@ col+=vec3(.55,.68,.95)*band*smoothstep(.84,1.,hash(floor(space*2.)))*veil;
 float s=sin(a*7.+r*.12+sin(t+r*.12)*3.);
 float web=pow(.5+.5*cos(r*.56+s*2.5-t*2.),9.);
 col+=hot*hot*.21*web*dye(phase+a*2.+t+r*.05);
-float radius=solar.x*shrink;
+float radius=solar.x;
 if(radius>.01){
 float edge=r/radius;
 float rays=fb(vec2(cos(a),sin(a))*9.+vec2(.18*t,edge*.8-t*.35));
-float flare=impact.x;
-col+=mix(vec3(1.,.16,.023),dye(solar.y),biome<0.?0.:.85)*exp(-max(edge-1.,0.)*1.45)*(.34+flare*.5);
-float plume=exp(-abs(edge-1.)*(3.2+3.*sin(a*5.+t)+1.2))*(.28+flare*.22);
+col+=mix(vec3(1.,.16,.023),dye(solar.y),biome<0.?0.:.85)*exp(-max(edge-1.,0.)*1.45)*.34;
+float plume=exp(-abs(edge-1.)*(3.2+3.*sin(a*5.+t)+1.2))*.28;
 col+=mix(vec3(1.,.25,.04),dye(solar.y+.24),biome<0.?0.:.8)*plume*pow(rays*1.8,3.);
 if(edge<1.4){
 vec2 m=q/radius;
@@ -1195,7 +1179,7 @@ int i=index;vec4 b=chosen;vec2 u=chosenUV;
 float dist=length(u),id=float(i),h=b.w,tilt=i==6?1.16:i==5?-.41:.19*sin(id*2.);
 vec2 m=rot(tilt)*u;vec3 tint=dye(h);
 float z=sqrt(max(0.,1.-dist*dist));vec3 normal=vec3(u,z);
-vec2 dir=normalize(core.xy-b.xy+vec2(.01));
+vec2 dir=normalize(core-b.xy+vec2(.01));
 float lum=dot(normal,normalize(vec3(dir,.45)));
 // Work in a curved disc chart. Longitude compresses towards the limb.
 float local=movement.x, charge=movement.y;
@@ -1309,38 +1293,30 @@ if(torn>0.){
 }
 if(chosenSlot==ringOwner)ball=ball*(1.-nearRing.a)+nearRing.rgb;
 col=mix(col,ball,1.-smoothstep(.96,1.02,dist));}
-if(consume>0.){
-float k=consume*(1.-smoothstep(.90,1.,consume)),hz=15.*k;
-vec2 f=rot(-.38)*q;float lens=length(vec2(f.x,f.y*3.8));
-float disk=exp(-abs(lens-hz*1.84)*.16)*k*(1.32+.35*sin(a*9.+t*10.));
-col+=disk*dye(a+phase+t*3.)*2.2;
-col+=vec3(1.,.6,.28)*k*exp(-abs(r-hz)*1.3);
-col*=smoothstep(hz-.5,hz+.6,r);
-col=mix(col,vec3(1.,.86,.94)*exp(-r*.9)*(1.9+.6*sin(t*9.)),smoothstep(.78,1.,consume));}
-float nova=impact.y;
-if(nova>0.)col+=nova*exp(-abs(r-(1.-nova)*192.)*.085)*dye(.07*r+phase)*1.8;
 gl_FragColor=vec4(col,1.);
 }`)
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))
 gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
 let idx=gl.getAttribLocation(prog,'point');gl.enableVertexAttribArray(idx);gl.vertexAttribPointer(idx,2,gl.FLOAT,false,0,0)
-let loc=n=>gl.getUniformLocation(prog,n),surfaceMotion=loc('motion[0]'),arr=loc('pos[0]'),core=loc('core'),time=loc('clock'),impact=loc('impact')
+let loc=n=>gl.getUniformLocation(prog,n),surfaceMotion=loc('motion[0]'),arr=loc('pos[0]'),core=loc('core'),time=loc('clock')
 gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());for(let f of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,f,gl.CLAMP_TO_EDGE)
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,silk.width,silk.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
 let pulseLoc=loc('pulses[0]'),stylesLoc=loc('styles[0]'),tidalLoc=loc('tidal[0]'),singularity=loc('singularity'),biomeLoc=loc('biome');let starsLoc=loc('twins[0]'),sunLoc=loc('solar')
-return (x,y,z,pull,points)=>{
-let arr2=new Float32Array(4*starSlots)
+const twins=new Float32Array(4*starSlots)
+return (x,y,points)=>{
+twins.fill(0)
 pulseData.fill(0)
 skyPulses.forEach((w,j)=>{if(t-w.born<2.1)pulseData.set([w.x,w.y,t-w.born,w.power],4*j)})
 gl.uniform4fv(pulseLoc,pulseData)
 gl.uniform3fv(stylesLoc,styles);gl.uniform4fv(tidalLoc,tidalData)
-companions.forEach((p,i)=>arr2.set([sx(p.x),sy(p.y),p.r,p.h],4*i))
-gl.uniform3f(singularity,hole?.x??0,hole?.y??0,hole?hole.r*strength(t-hole.start):0);gl.uniform1f(biomeLoc,climate);gl.uniform4fv(starsLoc,arr2);gl.uniform2f(sunLoc,sun.gone?0:starSize,spectrum)
+companions.forEach((p,i)=>twins.set([p.x,p.y,p.r,p.h],4*i))
+gl.uniform3f(singularity,hole?.x??0,hole?.y??0,hole?hole.r*strength(t-hole.start):0);gl.uniform1f(biomeLoc,climate);gl.uniform4fv(starsLoc,twins);gl.uniform2f(sunLoc,sun.gone?0:starSize,spectrum)
 if(gl.isContextLost())return false
-gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,silk)
-gl.uniform2fv(surfaceMotion,phaseData);gl.uniform4fv(arr,points);gl.uniform4f(core,x,y,z,pull);gl.uniform4f(time,t%10000,cycle*1.26,energy,spin)
-gl.uniform4f(impact,flare,bang,sx(well?.x??120),sy(well?.y??120));gl.drawArrays(gl.TRIANGLES,0,3);c.drawImage(cosmos,0,0,240,240);return true}}
+gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,silk)
+gl.uniform2fv(surfaceMotion,phaseData);gl.uniform4fv(arr,points);gl.uniform2f(core,x,y);gl.uniform4f(time,t%10000,cycle*1.26,energy,spin)
+gl.drawArrays(gl.TRIANGLES,0,3);c.drawImage(cosmos,0,0,240,240);return true}}
 // Shader slots identify individual bodies. Surface type i is independent
 // of slot, so repeated transfers can include several copies of one type.
 let skyPaint,styles,phaseData,tidalData,positions,capacity=0,starSlots=0
@@ -1356,14 +1332,9 @@ function prepareSlots(needed){
 }
 function orbit(d){
 
-if(hand)lastPlay=t
-if(well)well.age+=d
-energy*=Math.exp(-d*.76);flare*=Math.exp(-d*3.2);spin*=Math.exp(-d*1.3)
-bang=max(0,bang-d*.92)
-let pull=well?smooth(well.age/2.65):0,z=well?1-pull:1-bang**3
-let x=sun.x,y=sun.y
+energy*=Math.exp(-d*.76);spin*=Math.exp(-d*1.3)
 acc+=d;while(acc>=step){stepSpace(step);acc-=step}
-x=sun.x;y=sun.y;let points=positions.fill(0)
+let {x,y}=sun,points=positions.fill(0)
 feedDisk(d);tidalData.fill(0)
 for(let f of infall){
  if(f.star||f.source!==hole)continue
@@ -1373,18 +1344,16 @@ for(let f of infall){
  phaseData.set([f.spin+u*3,u*.6],f.slot*2)
  tidalData.set([u,f.r,f.a,f.sign],f.slot*4)
 }
-brush.setTransform(2,0,0,2,0,0);brush.clearRect(0,0,240,240);starField();paintIslands();starTrails();localSpace(brush,2);brush.lineCap='butt';brush.lineJoin='round';brush.globalCompositeOperation='lighter'
+brush.setTransform(2,0,0,2,0,0);brush.clearRect(0,0,240,240);starField();paintIslands();starTrails();brush.lineCap='butt';brush.lineJoin='round';brush.globalCompositeOperation='lighter'
 for(let p of planets){
 p.heat*=Math.exp(-d*1.6)
 let boost=cl(p.heat*.75+max(0,H(p.vx,p.vy)-80)/500+(hand?.obj===p ? .65:0),0,1)
 p.spin+=d*(.91+.055*p.i+1.75*boost)
 styles.set([p.skin,p.pattern,p.i],3*p.slot);phaseData[p.slot*2]=p.spin;phaseData[p.slot*2+1]=boost
 let px=p.x,py=p.y
-if(well){let a=(6+p.i*.71)*pull,dx=p.x-well.x,dy=p.y-well.y
-px=well.x+z*(dx*C(a)-dy*S(a));py=well.y+z*(dx*S(a)+dy*C(a))}
 p.focus=mix(p.focus,hand?.obj===p?1:0,1-Math.exp(-d*9))
-let r=p.r*Math.sqrt(z)*(1+.11*p.heat+.5*p.focus)
-points.set([sx(px),sy(py),r*sun.scale,p.h*PI/180],4*p.slot)
+let r=p.r*(1+.11*p.heat+.5*p.focus)
+points.set([px,py,r,p.h*PI/180],4*p.slot)
 let trail=p.trail,last=trail.at(-1)
 if(!last||t-last.t>.024||H(last.x-px,last.y-py)>2.8)trail.push({x:px,y:py,t})
 while(trail.length&&trail[0].t<t-2.25)trail.shift()
@@ -1409,13 +1378,12 @@ brush.quadraticCurveTo(px0,py0,x1,y1)
 var lastX=x1,lastY=y1;px0=X;py0=Y}
 brush.lineTo(px,py);brush.stroke()}}
 brush.globalAlpha=1
-x=sx(x);y=sy(y);z*=sun.scale;if(!skyPaint?.(x,y,z,pull,points)){
+if(!skyPaint?.(x,y,points)){
 bg('#10092c','#080522','#180936')
 for(let [u,v,a,h] of stars)dot(u,v,.45,hue(h,85))
-c.drawImage(silk,0,0,240,240);canvasInfall();if(z>.03){if(!sun.gone){glow(x,y,42*z,'#ff3941');dot(x,y,starSize*z,hue(spectrum*57,78))}
-for(let b of companions){glow(sx(b.x),sy(b.y),b.r*3,hue(b.h*57));dot(sx(b.x),sy(b.y),b.r,hue(b.h*57,84))}
+c.drawImage(silk,0,0,240,240);canvasInfall();if(!sun.gone){glow(x,y,42,'#ff3941');dot(x,y,starSize,hue(spectrum*57,78))}
+for(let b of companions){glow(b.x,b.y,b.r*3,hue(b.h*57));dot(b.x,b.y,b.r,hue(b.h*57,84))}
 for(let p of planets)sphere(points[p.slot*4],points[p.slot*4+1],points[p.slot*4+2],p.h,p.i,p.spin)}
-if(well){dot(sx(well.x),sy(well.y),14*pull,'black');dot(sx(well.x),sy(well.y),1,'white')}}
 collapseLight();lens();portals();guide()
 }
 function rawPoint(e){
@@ -1432,20 +1400,32 @@ const any=a=>a[Math.floor(rand()*a.length)]
 seed=1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483645
 function spiral(i,offset){
  let size=16+rand()*5,theta=offset+T*i/3+rand()*.27,d=64+rand()*23,h=(i*121+offset*58)%360,arms=any([2,3,4]),pitch=2+rand()*3
- let grains=[],map=document.createElement('canvas');map.width=map.height=360
+ let map=document.createElement('canvas');map.width=map.height=360
  let g=map.getContext('2d');g.translate(180,180);g.scale(160,160)
  g.globalCompositeOperation='lighter'
  function cloud(x,y,r,f){let z=g.createRadialGradient(x,y,0,x,y,r);z.addColorStop(0,f);z.addColorStop(1,'transparent');g.fillStyle=z;g.fillRect(x-r,y-r,2*r,2*r)}
  cloud(0,0,1.1,'hsla('+h+',88%,43%,.48)')
- for(let k=0;k<3400;k++){
-  let u=rand(),r=.03+.91*u,a=k%arms*T/arms+pitch*Math.sqrt(u)+(rand()+rand()-1)*.53
-  let x=r*C(a),y=r*S(a),alpha=(1-u*.84)
-  if(k%9===0)cloud(x,y,.12,'hsla('+(h+u*65)+',95%,50%,'+alpha*.37+')')
-  g.fillStyle='hsla('+(h+u*70+rand()*38)+',90%,81%,'+alpha*.81+')'
-  grains.push({x,y,z:(rand()-.5)*.58,r:.4+rand(),col:g.fillStyle});g.fillRect(x,y,.006+rand()*.016,.007+rand()*.014)
+ // Replay the seed only for the chosen spiral. Idle skies keep the map
+ // without retaining 3,400 particle objects and color strings per galaxy.
+ const start=seed
+ function scatter(flight){
+  const saved=seed,grains=[]
+  if(flight)seed=start
+  for(let k=0;k<3400;k++){
+   let u=rand(),r=.03+.91*u,a=k%arms*T/arms+pitch*Math.sqrt(u)+(rand()+rand()-1)*.53
+   let x=r*C(a),y=r*S(a),alpha=1-u*.84
+   if(!flight&&k%9===0)cloud(x,y,.12,'hsla('+(h+u*65)+',95%,50%,'+alpha*.37+')')
+   g.fillStyle='hsla('+(h+u*70+rand()*38)+',90%,81%,'+alpha*.81+')'
+   let z=(rand()-.5)*.58,size=.4+rand(),w=.006+rand()*.016,height=.007+rand()*.014
+   if(flight)grains.push({x,y,z,r:size,col:g.fillStyle})
+   else g.fillRect(x,y,w,height)
+  }
+  if(flight)seed=saved
+  return grains
  }
+ scatter(false)
  cloud(0,0,.38,'#ffd783');cloud(0,0,.16,'white')
- return {x:120+d*C(theta),y:120+d*S(theta),h,size,map,grains,tilt:rand()*T,aspect:.58+rand()*.34,spin:rand()-.5,count:i+1}
+ return {x:120+d*C(theta),y:120+d*S(theta),h,size,map,scatter,tilt:rand()*T,aspect:.58+rand()*.34,spin:rand()-.5,count:i+1}
 }
 function paintIslands(){
  brush.save();brush.globalCompositeOperation="lighter"
@@ -1458,19 +1438,27 @@ function paintIslands(){
 }
 const homes=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']
 const climates=['Prism reef','Violet cyclone','Solar ribbons','Star nursery','Eclipse','Electric lotus']
-let home=true,climate=0,skyDepth=[],lastClimate=-1,selection=null
+let home=true,climate=0,skyDepth=[],lastClimate=-1
 
 function makeSystem(dest){
- jump++;dust=[];waves=[];hand=well=selection=null;bang=0;universe()
- hole=selected=null;sun.gone=false;collapses=[];infall=[];stellarTap=null
+ // Keep this sky and its passages intact until the whole destination passes.
+ const previous=[sun,companions,planets,bodies,starSize,spectrum,home,climate,cycle,stability]
+ sun={}
  home=!dest
  climate=home?-1:lastClimate<0?Math.floor(rand()*6):(lastClimate+1+Math.floor(rand()*5))%6
- if(!home)lastClimate=climate
  cycle=home?0:1+rand()*14
- let count=dest?.count??1
  spectrum=home?.68:dest.h*PI/180
- populate(count,dest?.cargo)
- count=companions.length+1
+ planets=list(8,i=>({i,slot:i,focus:0,hit:-50,heat:0,trail:[]}))
+ if(!populate(dest?.count??1,dest?.cargo)){
+  ;[sun,companions,planets,bodies,starSize,spectrum,home,climate,cycle,stability]=previous
+  blockedUntil=t+5
+  return false
+ }
+ if(!home)lastClimate=climate
+ jump++;dust=[];waves=[];hand=null;skyPulses=[];energy=acc=spin=0
+ hole=selected=null;collapses=[];infall=[];stellarTap=null;blockedUntil=-1
+ prepareSlots(8+planets.length-stability.locals)
+ let count=companions.length+1
  arrived=dest?.cargo?.length?t:-100
  let a=rand()*T;islands=list(3,i=>spiral(i,a))
  let destinations=[1,2,3]
@@ -1479,10 +1467,11 @@ function makeSystem(dest){
  $('h1').textContent=home?'Our Solar System':dest.title||nextTitle()
  $('#status').textContent=home?'MILKY WAY  ·  8 PLANETS':climates[climate].toUpperCase()+'  ·  '+count+(count===1?' SUN':' SUNS')+'  ·  '+planets.length+' PLANETS'
  document.body.style.setProperty('--accent',home?'#ffd496':hue(spectrum*57,79))
+ return true
 }
 
 function grabStar(e,s){
- let p=point(e),x=s?sx(s.x):sun.x,y=s?sy(s.y):sun.y
+ let p=point(e),x=s?s.x:sun.x,y=s?s.y:sun.y
  hand={id:e.pointerId,sun:!s,star:s,t,path:0,x:p.x,y:p.y,ox:x-p.x,oy:y-p.y,vx:0,vy:0,last:e.timeStamp}
  let b=s||sun;selected=null;hand.initial={vx:b.vx,vy:b.vy};b.vx=b.vy=0;b.hit=t
  cv.setPointerCapture(e.pointerId)
@@ -1632,7 +1621,7 @@ function fly(g){
   grad.addColorStop(0,'hsla('+(g.h+90*S(a+r*.007))+',98%,64%,'+intensity*.13+')')
   grad.addColorStop(1,'transparent');m.fillStyle=grad;m.fillRect(x-size,y-size,2*size,2*size)
  }
- transit={g,shot,start:performance.now(),changed:false,field,cloud,phase:t*(.17+g.spin*.26)}
+ transit={g,shot,grains:g.scatter(true),start:performance.now(),changed:false,field,cloud,phase:t*(.17+g.spin*.26)}
  hand=pending=tap=null;contacts.clear()
 }
 function flight(now,d){
@@ -1656,7 +1645,7 @@ function flight(now,d){
   c.scale(1,mix(g.aspect,1,u));c.rotate(az)
   c.globalAlpha=.68*smooth(k/.16)*(1-smooth((k-.21)/.2))
   c.drawImage(g.map,-s*1.15,-s*1.15,s*2.3,s*2.3)
-  for(let b of g.grains){
+  for(let b of transit.grains){
    let z=1+u*b.z-.98*smooth((k-.29)/.36)
    if(z<.02)continue
    let scale=s/z,px=b.x*scale,py=b.y*scale
@@ -1667,8 +1656,13 @@ function flight(now,d){
   }
   c.restore()
  }
+ if(k>=.42)transit.shot=null
+ if(k>=.62)transit.grains=null
  if(k>.54){
-  if(!transit.changed){makeSystem(g);transit.changed=true}
+  if(!transit.changed){
+   if(!makeSystem(g)){transit=null;show(0);return}
+   transit.changed=true
+  }
   let arrival=smooth((k-.54)/.46),scale=.018+.982*smooth((k-.54)/.4)**1.65
   c.save();c.translate(120,120);c.rotate(.42*(arrival-1));c.scale(scale,scale);c.translate(-120,-120)
   c.beginPath();c.arc(120,120,120,0,T);c.clip()
@@ -1740,7 +1734,7 @@ cv.onpointerdown=e=>{
  press={...p,g,moved:false,born:performance.now(),bright:brightStar(p)}
  if(tap?.g!==g)tap=null
  aim(null)
- let local=world(e),planet=selectPlanet(local.x,local.y),s=companions.find(b=>H(local.x-b.x,local.y-b.y)<b.r+4)
+ let local=point(e),planet=selectPlanet(local.x,local.y),s=companions.find(b=>H(local.x-b.x,local.y-b.y)<b.r+4)
  if(s||planet||(!sun.gone&&H(local.x-sun.x,local.y-sun.y)<starSize+3)){
   let backup=[s,planet,sun].filter(Boolean).map(body=>({body,prior:{vx:body.vx,vy:body.vy,hit:body.hit,heat:body.heat}}))
   spaceDown(e);if(hand)hand.frozen=backup.find(a=>a.body===held(hand))

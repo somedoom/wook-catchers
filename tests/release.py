@@ -793,9 +793,45 @@ def check_preset_pages(page):
             tab.get_by_role("button", name="Pause", exact=True).click()
             tab.locator("#reset").click()
             tab.get_by_role("button", name="Play", exact=True).wait_for()
+            tab.evaluate("""()=>{
+              const rim=chain.slice();
+              around();
+              if(rim.length!==140 || rim.some((part,i)=>part!==chain[i]))
+                throw Error('Idle serpent rebuilt the rim');
+              play();
+              finish();
+              t=ending+3.2;
+              homeward();
+              if(state!=='idle' || chain.length!==140 || finger!==null)
+                throw Error('Serpent failed to return to a playable rim');
+            }""")
         else:
             tab.locator("#status").wait_for()
             assert "MILKY WAY" in tab.locator("#status").inner_text()
+            tab.evaluate("""()=>{
+              const gate=islands[0], initialSeed=seed;
+              const grains=gate.scatter(true);
+              if(grains.length!==3400 || seed!==initialSeed)
+                throw Error('Travel particles changed the next system');
+              // A forecast must not spend the live transfer allowance.
+              openHole(120,120,22,1,gate);
+              const group=Array.from({length:17},()=>({...planets[0],x:120,y:120}));
+              const preview=group.slice();
+              capture(preview,hole,t+1,false);
+              if(preview.length!==1 || gate.cargo || hole.planets!==16)
+                throw Error('Forecast spent the passage allowance');
+              capture(group,hole,t+1,true);
+              openHole(120,120,22,1,gate);
+              capture(group,hole,t+1,true);
+              if(group.length!==1 || gate.cargo.length!==16 || hole.planets!==0)
+                throw Error('Reopening a passage lost a planet or reset capacity');
+              const original=preflight, previous=bodies;
+              try {
+                preflight=()=>false;
+                if(makeSystem(gate) || bodies!==previous || !islands.includes(gate)
+                  || gate.cargo.length!==16)throw Error('Failed jump lost its cargo');
+              } finally { preflight=original }
+            }""")
         tab.close()
         assert page.locator("#screen").is_visible()
     print("PASS Orbit Explorer and Ouroboros windows, controls and layouts", flush=True)

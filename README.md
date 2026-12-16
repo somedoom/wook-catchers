@@ -73,3 +73,7 @@ Physical pendant playback still needs firmware and hardware verification. Use th
 ### Standalone Chumbii + Loop firmware
 
 In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
+
+## Pendant firmware verification
+
+See [firmware checks and bench verification](firmware/README.md) for the staged-file hook, CI and recovery tests before firmware distribution.

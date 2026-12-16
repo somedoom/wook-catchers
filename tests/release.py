@@ -841,6 +841,7 @@ def smoke(url):
         page.goto(url)
         q = page.locator
         q(".material").first.wait_for()
+        assert page.locator("#deviceInfo").count() == 0
         check_firmware(page)
         check_preset_pages(page)
         check_glitter(page)

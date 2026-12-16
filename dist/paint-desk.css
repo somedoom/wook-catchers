@@ -274,7 +274,7 @@
  .paint-desk #audioModes button {flex-direction:row;min-height:40px}
 }
 
-/* The two help windows stay independent of the tank and USB dialogs. */
+/* The help window stays independent of the tank and USB dialogs. */
 #dialog {width:min(456px,94vw);max-height:86dvh;padding:3px;border:2px solid var(--edge);border-radius:0;background:var(--chrome);color:var(--ink);box-shadow:var(--lift),5px 6px #28203a80;font:13px/1.45 Tahoma,Geneva,Arial,sans-serif}
 #dialog[open]{display:flex;flex-direction:column}
 #dialog::backdrop {background:#21183460;backdrop-filter:none}
@@ -283,8 +283,6 @@
 #dialog #windowTitle {font:16px/1.2 var(--pixel);letter-spacing:-.5px;margin:0;flex:1}
 #dialog #close {width:29px;height:28px;border:1px solid var(--edge);border-radius:0;background:var(--chrome);box-shadow:var(--lift);color:var(--ink)}
 #dialog #close:active {box-shadow:var(--sink)}
-#dialog:has(.medusa-back) .dialog-top {margin-bottom:0}
-#dialogBody:has(.medusa-back) {padding-top:0}
 #dialogBody {overflow:auto;padding:8px;min-height:0}
 #dialogBody :is(li,p) {font:inherit;color:var(--ink);margin:8px 2px}
 #dialogBody a {color:#513675}
@@ -293,7 +291,6 @@
 #dialogBody details[open] summary {background:#c1e4d8;box-shadow:var(--sink)}
 #dialogBody summary:hover {background:#fff6cc}
 #dialogBody details p {margin:10px 12px}
-#dialogBody .statrow {border-color:#aca2aa}
 
 /* The five menu commands focus existing tools. The full desk is the default. */
 .paint-desk .menu-bar a[aria-current] {background:#493c78;color:#fff;border-radius:0;box-shadow:inset 1px 1px #241e35}

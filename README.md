@@ -18,7 +18,7 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 The front view starts with one CSS pixel per canvas pixel on the 240 × 240 paint surface. Very narrow windows scale it down to keep the entire case in view. The existing Expand and angled view controls change the preview only. Physical display density, colour and motion can differ.
 
-The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer and Ouroboros size the round display to the available space. The case and cord stay outside the recorded canvas. Device info shows the signed physical back.
+The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer and Ouroboros size the round display to the available space. The case and cord stay outside the recorded canvas.
 
 The full desk opens first. Choose Canvas for the pendant and mixer. Materials and Effects keep one shelf beside the display. Palette brings the swatches and colour editor together. Choose All tools to return.
 

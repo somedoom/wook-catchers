@@ -6,7 +6,7 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## December 15, 2026
 
-Medusa replaces the round48 frame and the brass porthole on the paint desk and Chumbii. Both standalone presets share the new front. The wider opening, four separate tentacles and pixel cord are for Studio. Keep clear of the artwork at the smallest width. The 240 × 240 drawing buffer and all export formats stay unchanged. The authorized frame change updates only the two tank fingerprints. Physical testing remains separate.
+Medusa replaces the round48 frame and the brass porthole on the paint desk and Chumbii. Both standalone presets share the new front. The wider opening, four separate tentacles and pixel cord are for Studio. Removed the Device info menu button and its popup. Keep clear of the artwork at the smallest width. The 240 × 240 drawing buffer and all export formats stay unchanged. The authorized frame change updates only the two tank fingerprints. Physical testing remains separate.
 
 ### Version 40
 

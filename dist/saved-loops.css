@@ -9,12 +9,12 @@
 #loopList label:has(:checked){background:#e1d5f1}
 #loopList label span{font-size:12px;margin-left:auto}
 #loopList label:hover{background:#fff3c7}
-#loopList button{box-shadow:var(--lift);background:var(--chrome);font-size:13px;padding:6px 8px;border:1px solid #6c6179;margin:5px 4px 0 0}
-#loopList button:hover{background:#fff6ca}
-#loopList button:active{box-shadow:var(--sink)}
+#loopList :is(button,a){display:inline-block;color:inherit;text-decoration:none;box-shadow:var(--lift);background:var(--chrome);font-size:13px;padding:6px 8px;border:1px solid #6c6179;margin:5px 4px 0 0}
+#loopList :is(button,a):hover{background:#fff6ca}
+#loopList :is(button,a):active{box-shadow:var(--sink)}
 #loopList button:last-child{margin-right:0}
 #loopList img{width:20px;height:20px;image-rendering:pixelated}
-@media(max-width:365px){#loopList button{font-size:12px;padding:7px 5px}}
+@media(max-width:365px){#loopList :is(button,a){font-size:12px;padding:7px 5px}}
 
 #backToStudio{display:flex;align-items:center;margin-left:auto;padding:5px 10px;text-decoration:none;color:inherit;box-shadow:var(--lift);border:1px solid var(--edge)}
 #backToStudio:hover{background:#fff6ca}

@@ -52,9 +52,11 @@ In the browser, draw a circle around a spiral to send bodies through a black hol
 
 ### Saved loops
 
-Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. The ZIP keeps them in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
+Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP. A **Preview** link appears on saves that have a procedural version. The ZIP puts those procedural files and an offline player in its `Simulator` folder. Open `Simulator/Open firmware simulator.html`, then choose one of the .bin files from that folder to play, scrub or test touchback.
 
-A saved loop includes the command file and captured visual frames for USB playback. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+The `Loops` folder keeps the original command files for all checked rows. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available. Older saves can be included in the kit as they were saved.
+
+A saved loop includes the command file, captured visual frames for USB playback, and a procedural simulator file when that take supports it. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 

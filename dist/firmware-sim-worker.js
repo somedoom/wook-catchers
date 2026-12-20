@@ -1,9 +1,12 @@
 const rasterBytes=240*240*4;
 let engine;
-async function loadEngine(){
- const response=await fetch(new URL('./firmware-sim.wasm',import.meta.url));
- if(!response.ok)throw Error('Simulator download failed');
- const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),{});
+async function loadEngine(bytes,url){
+ if(!bytes){
+  const response=await fetch(url);
+  if(!response.ok)throw Error('Simulator download failed');
+  bytes=await response.arrayBuffer();
+ }
+ const {instance}=await WebAssembly.instantiate(bytes,{});
  instance.exports._initialize();
  return instance.exports;
 }
@@ -13,7 +16,7 @@ self.onmessage=async ({data})=>{
  const {type,token}=data;
  try{
   if(type==='open'){
-   loading??=loadEngine();
+   loading??=loadEngine(data.engineBytes,data.engineURL);
    engine=await loading;
    const file=new Uint8Array(data.bytes);
    const capacity=engine.wook_capacity();

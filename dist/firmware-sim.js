@@ -1,9 +1,20 @@
-import {FPS} from './loops.js';
+const FPS=12; // WOOK display frames per second.
 
 const $=id=>document.getElementById(id);
 const display=$('display'),context=display.getContext('2d');
 const status=$('status'),position=$('position'),play=$('play'),time=$('time');
-const worker=new Worker(new URL('./firmware-sim-worker.js',import.meta.url),{type:'module'});
+const bundledWorker=$('bundledWorker');
+const workerURL=bundledWorker
+ ?URL.createObjectURL(new Blob([decode(bundledWorker)],{type:'application/javascript'}))
+ :new URL('./firmware-sim-worker.js',import.meta.url);
+const worker=new Worker(workerURL);
+const engineURL=bundledWorker?null:new URL('./firmware-sim.wasm',import.meta.url).href;
+if(bundledWorker)addEventListener('pagehide',()=>URL.revokeObjectURL(workerURL),{once:true});
+let bundledEngine=$('bundledEngine');
+
+function decode(element){
+ return Uint8Array.from(atob(element.textContent.trim()),c=>c.charCodeAt(0)).buffer;
+}
 const size=display.width,limit=256*1024;
 let count=0,frame=0,shown=-1,lastRequest=-Infinity,playing=false;
 let started=0,offset=0,busy=false,token=0,filename='';
@@ -48,7 +59,11 @@ function open(file,name){
  status.textContent='Opening '+name+'…';
  file.arrayBuffer().then(bytes=>{
   if(load!==token)return;
-  worker.postMessage({type:'open',token:load,bytes},[bytes]);
+  if(bundledEngine){
+   const engineBytes=decode(bundledEngine);
+   worker.postMessage({type:'open',token:load,bytes,engineBytes},[bytes,engineBytes]);
+   bundledEngine=null;
+  }else worker.postMessage({type:'open',token:load,bytes,engineURL},[bytes]);
  }).catch(()=>{if(load===token)fail('Could not read this file.');});
 }
 

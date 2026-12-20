@@ -22,3 +22,5 @@ canvas:focus-visible{outline-color:var(--purple)}
 #time{min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:600px){main{grid-template-columns:1fr;margin:22px auto}.preview{padding:23px}canvas{width:min(100%,300px)}}
+.runtime-notices{width:min(800px,calc(100% - 36px));margin:0 auto 24px}
+.runtime-notices pre{white-space:pre-wrap;overflow-wrap:anywhere}

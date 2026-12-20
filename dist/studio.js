@@ -1229,7 +1229,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
-import {downloadLoop,saveLoop} from './loop-files.js';
+import {downloadLoop,saveLoop,simulatorLink} from './loop-files.js';
 const exportDialog=$('exportLoop');
 let exportJob=0;
 $('export').onclick=()=>{
@@ -1240,11 +1240,7 @@ $('export').onclick=()=>{
  $('downloadProceduralLoop').hidden=!procedural;
  const preview=$('previewProceduralLoop');
  preview.hidden=!procedural;
- preview.onclick=procedural?()=>{
-  const url=URL.createObjectURL(new Blob([procedural],{type:'application/octet-stream'}));
-  preview.href='firmware-sim.html#'+encodeURIComponent(url);
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
- }:null;
+ preview.onclick=procedural?()=>{preview.href=simulatorLink(procedural);}:null;
  $('downloadProceduralLoop').onclick=procedural?()=>{
   downloadLoop(procedural,'wook_procedural.bin');
   exportDialog.close();
@@ -1262,7 +1258,7 @@ $('export').onclick=()=>{
   save.disabled=true;
   $('exportNote').textContent='Saving…';
   try{
-   const id=await saveLoop(bytes,playback);
+   const id=await saveLoop(bytes,playback,procedural);
    try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
    if(!exportDialog.open||job!==exportJob)return;
    $('exportChoices').hidden=true;

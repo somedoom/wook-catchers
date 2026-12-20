@@ -1,4 +1,4 @@
-import {getFiles,getFrames,removeLoop,downloadLoop} from './loop-files.js';
+import {getFiles,getFrames,removeLoop,downloadLoop,simulatorLink} from './loop-files.js';
 import {prepareLoop} from './loop-usb.js';
 import {FPS} from './loops.js';
 
@@ -35,6 +35,17 @@ function loopRow(file){
   row.append(b);
  }
  action('Download',()=>downloadLoop(file.bytes,'wook_loop_'+file.id+'.bin'));
+ if(file.procedural){
+  const preview=document.createElement('a');
+  preview.textContent='Preview';
+  preview.setAttribute('aria-label','Preview in firmware simulator · '+name);
+  preview.href='firmware-sim.html';
+  preview.target='_blank';
+  preview.rel='noopener';
+  preview.onclick=()=>{preview.href=simulatorLink(file.procedural);};
+  row.append(preview);
+ }
+
  action('Send via USB',async()=>{
   try{
    const playback=await getFrames(file.id);

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from threading import Thread
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
@@ -873,8 +874,9 @@ def check_fade_checkpoint(page, executable):
 
 
 def capture_authored_fades(browser,url,width,reduced):
-    page = browser.new_page(viewport={"width":width,"height":850},
-                            reduced_motion="reduce" if reduced else "no-preference")
+    context=browser.new_context(viewport={"width":width,"height":850},
+                                reduced_motion="reduce" if reduced else "no-preference")
+    page=context.new_page()
     page.goto(url)
     page.get_by_role("button",name="Glitter",exact=True).click()
     screen=page.locator("#screen")
@@ -901,8 +903,7 @@ def capture_authored_fades(browser,url,width,reduced):
         page.locator("#downloadProceduralLoop").click()
     data=download.value.path().read_bytes()
     refs=page.evaluate("window.checkpointFrames")
-    page.close()
-    return data,refs
+    return page,data,refs
 
 
 def check_authored_fades(browser,url,executable):
@@ -910,7 +911,7 @@ def check_authored_fades(browser,url,executable):
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
              for c in range(3)]
     for width,reduced in ((1220,False),(390,True)):
-        data,refs=capture_authored_fades(browser,url,width,reduced)
+        studio,data,refs=capture_authored_fades(browser,url,width,reduced)
         assert data[4]==14 and data[11]==0
         assert compare_events(executable,data)==len(refs) and len(refs)>=10
         trace=native_output(executable,data).stdout.decode().split("end\n")[0]
@@ -948,6 +949,105 @@ def check_authored_fades(browser,url,executable):
         page.close()
         print(f"PASS Studio mode and mirror-grid fades at {width}px, {len(refs)} captured frames; "
               f"maximum/mean RGB errors {peak}/{mean:.3f}")
+        if reduced:
+            check_preset_pack(browser,studio,url,executable,data)
+        studio.close()
+
+
+
+def check_preset_pack(browser,studio,url,executable,procedural):
+    studio.locator("#export").click()
+    with studio.expect_download() as downloaded:
+        studio.locator("#downloadLoop").click()
+    legacy=downloaded.value.path().read_bytes()
+    studio.locator("#export").click()
+    studio.locator("#cacheLoop").click()
+    studio.locator("#exportSaved").wait_for()
+
+    studio.evaluate("""async ()=>{
+      const {getFiles,getFrames,saveLoop}=await import('./loop-files.js');
+      const [saved]=await getFiles();
+      const frames=await getFrames(saved.id);
+      await saveLoop(saved.bytes,frames,saved.procedural);
+      // Match the version-one IndexedDB record, before companion exports.
+      await new Promise((resolve,reject)=>{
+        const opened=indexedDB.open('wook-loop-files',1);
+        opened.onerror=()=>reject(opened.error);
+        opened.onsuccess=()=>{
+          const db=opened.result, tx=db.transaction(['files','frames'],'readwrite');
+          const old=tx.objectStore('files').add({bytes:saved.bytes,time:saved.time,count:saved.count});
+          old.onsuccess=()=>tx.objectStore('frames').add(frames,old.result);
+          tx.onabort=()=>{db.close();reject(tx.error);};
+          tx.oncomplete=()=>{db.close();resolve();};
+        };
+      });
+    }""")
+
+    chooser=studio.context.new_page()
+    chooser.goto(url+"firmware.html#savedLoops")
+    rows=chooser.locator("#loopList article")
+    rows.nth(2).wait_for()
+    assert rows.first.get_by_role("link",name="Preview in firmware simulator · Loop 3").count()==0
+    with chooser.expect_popup() as preview:
+        chooser.get_by_role("link",name="Preview in firmware simulator · Loop 1").click()
+    viewer=preview.value
+    viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+    expected=native_output(executable,procedural,["material-mix","0"])
+    assert expected.returncode==0
+    assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),expected.stdout))<=2
+    viewer.close()
+
+    rows.nth(1).get_by_role("checkbox").uncheck()
+    chooser.locator("#device").select_option("1.28")
+    with chooser.expect_download() as packed:
+        chooser.locator("#save").click()
+    archive=packed.value.path()
+    original=ROOT/"dist"/"firmware-kits"/"1.28-1.zip"
+    with tempfile.TemporaryDirectory() as folder, ZipFile(archive) as bundle, ZipFile(original) as base:
+        assert bundle.testzip() is None
+        new_files=set(bundle.namelist())-set(base.namelist())
+        assert new_files=={"Loops/wook_loop_1.bin","Loops/wook_loop_3.bin","Simulator/wook_loop_1.bin",
+                           "Simulator/Open firmware simulator.html","Simulator/README.txt"}
+        for name in base.namelist():
+            assert bundle.read(name)==base.read(name)
+            assert bundle.getinfo(name).external_attr==base.getinfo(name).external_attr
+        for name in ("Loops/wook_loop_1.bin","Loops/wook_loop_3.bin"):
+            assert bundle.read(name)==legacy
+        assert bundle.read("Simulator/wook_loop_1.bin")==procedural
+        paths={}
+        for name in new_files:
+            if name.startswith("Simulator/"):
+                dst=Path(folder)/Path(name).name
+                dst.write_bytes(bundle.read(name))
+                paths[name]=dst
+
+        offline=browser.new_page(offline=True,viewport={"width":390,"height":810})
+        network=[]
+        offline.on("request",lambda request: network.append(request.url)
+                   if request.url.startswith(("http:","https:")) else None)
+        offline.goto(paths["Simulator/Open firmware simulator.html"].as_uri())
+        with offline.expect_file_chooser() as picked:
+            offline.locator("label[for=loopFile]").click()
+        picked.value.set_files(str(paths["Simulator/wook_loop_1.bin"]))
+        offline.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        assert max(abs(a-b) for a,b in zip(canvas_rgba(offline),expected.stdout))<=2
+        offline.locator("#play").click()
+        offline.wait_for_function("Number(document.querySelector('#display').dataset.frame)>0")
+        offline.locator("#play").click()
+        offline.locator("#position").press("Home")
+        offline.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        assert max(abs(a-b) for a,b in zip(canvas_rgba(offline),expected.stdout))<=2
+        assert not network, network
+        offline.close()
+    rows.nth(2).get_by_role("checkbox").uncheck()
+    with chooser.expect_download() as legacy_only:
+        chooser.locator("#save").click()
+    with ZipFile(legacy_only.value.path()) as bundle, ZipFile(original) as base:
+        assert set(bundle.namelist())-set(base.namelist())=={"Loops/wook_loop_3.bin"}
+        assert bundle.read("Loops/wook_loop_3.bin")==legacy
+    chooser.close()
+    print("PASS selected preset pack, legacy and procedural files, original kit and offline simulator")
+
 
 
 def check_browser_simulator(browser, url, executable, seam_file, unsupported):

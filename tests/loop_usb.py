@@ -76,6 +76,12 @@ def check_saved_loop(page, url, packets):
     data = download.value.path().read_bytes()
     assert data[:4] == b'WOOK' and download.value.suggested_filename == 'wook_loop.bin'
     q('#export').click()
+    procedural = None
+    if q('#downloadProceduralLoop').is_visible():
+        with page.expect_download() as download:
+            q('#downloadProceduralLoop').click()
+        procedural = download.value.path().read_bytes()
+        q('#export').click()
     q('#cacheLoop').click()
     q('#exportSaved').wait_for()
     f('#loopList input').wait_for()
@@ -102,7 +108,12 @@ def check_saved_loop(page, url, packets):
         f('#save').click()
     with ZipFile(download.value.path()) as bundle, ZipFile(original) as base:
         assert bundle.testzip() is None
-        assert set(bundle.namelist()) - set(base.namelist()) == {'Loops/wook_loop_1.bin'}
+        expected = {'Loops/wook_loop_1.bin'}
+        if procedural:
+            expected |= {'Simulator/wook_loop_1.bin', 'Simulator/Open firmware simulator.html',
+                         'Simulator/README.txt'}
+            assert bundle.read('Simulator/wook_loop_1.bin') == procedural
+        assert set(bundle.namelist()) - set(base.namelist()) == expected
         assert bundle.read('Loops/wook_loop_1.bin') == data
         for name in base.namelist():
             assert bundle.read(name) == base.read(name)

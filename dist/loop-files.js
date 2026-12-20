@@ -27,9 +27,9 @@ export function getFiles(){
 export function getFrames(id){
  return access('frames','readonly',tx=>tx.objectStore('frames').get(id));
 }
-export function saveLoop(bytes,playback){
+export function saveLoop(bytes,playback,procedural=null){
  return access(['files','frames'],'readwrite',tx=>{
-  const file=tx.objectStore('files').add({bytes,time:Date.now(),count:playback.timeline.length});
+  const file=tx.objectStore('files').add({bytes,procedural,time:Date.now(),count:playback.timeline.length});
   file.onsuccess=()=>{
    try{tx.objectStore('frames').add(playback,file.result);}
    catch{tx.abort();}
@@ -42,6 +42,12 @@ export function removeLoop(id){
   tx.objectStore('files').delete(id);
   tx.objectStore('frames').delete(id);
  });
+}
+
+export function simulatorLink(bytes){
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+ return 'firmware-sim.html#'+encodeURIComponent(url);
 }
 
 export function downloadFile(blob,name){

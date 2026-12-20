@@ -25,7 +25,7 @@ Soap films, bursts, the shared current and the rest of the checkpoint use the sa
 
 ## Procedural input timing, version 12
 
-The firmware-simulator download uses version 12. It keeps the version 11 starting checkpoint, then records Studio’s physics updates and fractional pointer inputs in their original order within the 12 Hz clips. The original browser frame player, preset packs and device USB transfer use their existing formats.
+The firmware-simulator download uses version 12. It keeps the version 11 starting checkpoint, then records Studio’s physics updates and fractional pointer inputs in their original order within the 12 Hz clips. Studio’s frame player and USB transfer keep their existing formats.
 
 | Opcode | Arguments | Action |
 | ---: | --- | --- |
@@ -43,7 +43,7 @@ Combine each residual’s two bytes, subtract 32,768 and divide by 65,536. Add e
 
 ## Procedural starting state, version 11
 
-The firmware simulator accepts procedural captures of up to 720 recorded ticks using Soap Bubbles and Glitter. Version 11 supports Free Play, Mirror Tiles and Kaleidoscope. Version 12 also supports Lava Lamp, Crystal Cave and Solar Flare. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
+The firmware simulator accepts procedural captures of up to 720 recorded ticks using Soap Bubbles and Glitter. Version 11 supports Free Play, Mirror Tiles and Kaleidoscope. Version 12 also supports Lava Lamp, Crystal Cave and Solar Flare. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. **Download now** and USB transfer retain their existing formats. Saved takes can also carry a separate procedural file for the simulator.
 
 The version 11 header, clips and six colour bytes use the version 10 layout. The 28-byte header always includes brush size. Append a procedural checkpoint after the colour bytes, then put its byte count as an unsigned 32-bit integer and the literal ASCII `SNP1` at the end of the file. Cap the whole file at 256 KiB. All numeric fields use little-endian order. Each RGB triplet is three bytes in red, green, blue order.
 
@@ -183,6 +183,10 @@ The particle-eye demo shows local rings around thumb contact (around 22 s and 36
 Follow the existing gesture recognizer for taps, double-taps, center drags, rim circles and stationary holds. Start a small response on the first tap and add the larger one when the second tap is recognized. For a drag, classify center or rim from the starting region and keep that classification for the contact. Measure rim rotation with signed angular deltas across the angle seam. Track hold effects from a monotonic clock. After release, let color and symmetry offsets ease toward neutral over roughly half a second as a starting value for tuning.
 
 Menu and power controls take priority. Cancellation ends contact, a mode change clears live effects, and a clip transition or loop wrap carries active effects forward. The player stores the touch mode and live offsets separately from the file's captured mode, paint and brush origin.
+
+## Saved loops in preset packs
+
+A selected saved loop goes into `Loops/wook_loop_N.bin` as its original command file. When the save includes a procedural version, the kit also contains `Simulator/wook_loop_N.bin` and a shared `Simulator/Open firmware simulator.html`. The player bundles the current WebAssembly renderer and opens local files offline. The original kit entries and USB frame transfer remain available. Existing browser saves without a procedural version are packaged in `Loops` as stored.
 
 ## Strangelight integration
 

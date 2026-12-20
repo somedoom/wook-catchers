@@ -4,6 +4,7 @@
 #include "FoamMotion.h"
 #include "InkPlume.h"
 #include "KoiMotion.h"
+#include "JellyMotion.h"
 #include "MaterialWake.h"
 #include "MossMotion.h"
 #include "PlasmaMotion.h"
@@ -58,14 +59,17 @@ class MaterialParticles {
   const PlasmaState& plasma(const Particle& body) const { return plasma_->states[body.plasmaSlot]; }
   size_t koiCount() const { return koiCount_; }
   const KoiState& koi(const Particle& body) const { return koi_->state(body.reefSlot); }
+  size_t jellyCount() const { return jellyCount_; }
+  const JellyState& jelly(const Particle& body) const { return jellies_->state(body.reefSlot); }
   size_t anemoneCount() const { return anemoneCount_; }
   const AnemoneState& anemone(const Particle& body) const { return anemones_->state(body.reefSlot); }
-  void release() { plasmaTip_=PlasmaState::noPole;koiTip_=anemoneTip_=noReefTip; }
+  void release() { plasmaTip_=PlasmaState::noPole;koiTip_=anemoneTip_=jellyTip_=noReefTip; }
 
   template<class Reader>
   bool restoreReefStrokes(Reader& reader,uint8_t version) {
     return restoreStroke(reader,koiDeck_,19,koiTip_) &&
-           (version<26 || restoreStroke(reader,anemoneDeck_,20,anemoneTip_));
+           (version<26 || restoreStroke(reader,anemoneDeck_,20,anemoneTip_)) &&
+           (version<27 || (restoreTip(reader,18,jellyTip_)&&restoreJets(reader)));
   }
   const MossState& moss(const Particle& b) const { return moss_->states[b.mossSlot]; }
   InkPlume* ink() const { return ink_ && ink_->wet()?ink_.get():nullptr; }
@@ -78,7 +82,9 @@ class MaterialParticles {
     time_ = time;
     count_ = count;
     wet_ = wet;
-    lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = koiCount_ = anemoneCount_ = 0;
+    lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = koiCount_ = anemoneCount_ = jellyCount_ = 0;
+    if (jellies_) jellies_->clear();
+    jetCount_=0;
     if (anemones_) anemones_->clear();
     anemoneDeck_={};
     if (koi_) koi_->occupied.fill(false);
@@ -150,6 +156,30 @@ class MaterialParticles {
             std::abs(b.r-10*fish->size)>1e-6||fish->beat<0||fish->speed<19||fish->speed>34||
             std::abs(fish->turn)>5||flags>3||(fish->coat>=KoiDeck::capacity&&fish->coat!=KoiDeck::none))
           return false;
+      } else if (b.material==18 && version>=27) {
+        auto* jelly=makeReef(b,jellies_,jellyCount_);
+        if (!jelly) return false;
+        reader.numbers(b.phase,jelly->age,jelly->size,jelly->angle,jelly->turn,jelly->spin,
+                       jelly->swim,jelly->period,jelly->pitch,jelly->hue);
+        const auto count=reader.byte(),expired=reader.byte();
+        if ((count!=JellyState::irisArms&&count!=JellyState::fullArms)||expired>1||
+            std::abs(jelly->spin)>7||std::abs(jelly->turn)>8||
+            jelly->size<.07||jelly->size>3.2||std::abs(b.r-18*jelly->size)>1e-6||
+            jelly->age<0||jelly->swim<0||jelly->swim>=1||jelly->period<1.57||jelly->period>2.401||
+            jelly->pitch<.18||jelly->pitch>.46||jelly->hue<173||jelly->hue>292) return false;
+        if (!jelly->allocate(count)) return false;
+        for (int i=0;i<count;++i) {
+          auto& arm=jelly->arms[i];
+          arm.side=2.0*i/(count-1)-1;
+          reader.numbers(arm.phase,arm.step);
+          if (arm.phase<0||arm.phase>tau||arm.step<.05||arm.step>17) return false;
+          for (auto& node : arm.nodes) {
+            node.x=reader.scalar(600);node.y=reader.scalar(600);
+            node.px=reader.scalar(600);node.py=reader.scalar(600);
+            if (!reader.good()) return false;
+          }
+        }
+        b.expired=expired!=0;
       } else if (b.material==20 && version>=26) {
         auto* reef=makeReef(b,anemones_,anemoneCount_);
         if (!reef) return false;
@@ -190,12 +220,13 @@ class MaterialParticles {
   }
 
   void clear() {
-    count_=lavaCount_=foamCount_=mossCount_=plasmaCount_=koiCount_=anemoneCount_=0; time_=0; wake_.clear(); wet_=false;
+    count_=lavaCount_=foamCount_=mossCount_=plasmaCount_=koiCount_=anemoneCount_=jellyCount_=0; time_=0;jetCount_=0; wake_.clear(); wet_=false;
     if (ink_) ink_->clear();
     if (moss_) moss_->occupied.fill(false);
     if (plasma_) plasma_->occupied.fill(false);
     if (koi_) koi_->occupied.fill(false);
     if (anemones_) anemones_->clear();
+    if (jellies_) jellies_->clear();
     koiDeck_={};anemoneDeck_={};
     release();
     allocationFailed_=false;
@@ -208,14 +239,15 @@ class MaterialParticles {
       ink_->emit(d,tint,stops);
       return;
     }
-    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10,plasma=d.material==13,koiFish=d.material==19,polyp=d.material==20;
+    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10,plasma=d.material==13,koiFish=d.material==19,polyp=d.material==20,moon=d.material==18;
     if (moss && site==255 && pressMoss(d)) return;
     if (plasma && site==255 && rechargePlasma(d)) {koiTip_=noReefTip;return;}
     if (koiFish && site==255 && !placeKoi(d)) return;
     if (polyp && site==255 && !placeAnemone(d)) return;
+    if (moon && site==255 && !placeJelly(d)) return;
     MaterialRandom random(d.seed);
     const int count=depositCount(d.material);
-    const double spread=lava?5:foam?8:moss?7:plasma||koiFish||polyp?0:10;
+    const double spread=lava?5:foam?8:moss?7:plasma||koiFish||polyp||moon?0:10;
     const double radius=lava?6.7:foam?6.4:moss?3.6:plasma?4:2.5;
     for (int i=0; i<count; ++i) {
       const double phi=random.next()*tau, distance=d.scale*spread*std::sqrt(random.next());
@@ -226,7 +258,7 @@ class MaterialParticles {
       const double aspect=.83+.38*random.next();
       if (count_==capacity) retire();
       auto& b=bodies_[count_++];
-      const double launch=lava?(i?28:5):foam||moss||plasma||polyp?5:43;
+      const double launch=lava?(i?28:5):foam||moss||plasma||polyp||moon?5:43;
       b.x=d.x+c*distance;b.y=d.y+s*distance;b.r=lava&&i?r*.63:r;
       b.vx=d.dx*1.1+c*launch;b.vy=d.dy*1.1+s*launch;
       b.phase=phase;b.material=d.material;b.site=site;b.root=i;b.expired=false;b.colour(tint);
@@ -270,6 +302,14 @@ class MaterialParticles {
         koiTip_=b.reefSlot;
         plasmaTip_=PlasmaState::noPole;
         anemoneTip_=noReefTip;
+      } else if (moon) {
+        auto* state=makeReef(b,jellies_,jellyCount_);
+        if (!state) {--count_;return;}
+        if (!hatchJelly(b,*state,random,d.scale,d.pressure,site!=255)) {
+          removed(b);--count_;allocationFailed_=true;return;
+        }
+        release();
+        jellyTip_=b.reefSlot;
       } else if (polyp) {
         auto* reef=makeReef(b,anemones_,anemoneCount_);
         if (!reef) {--count_;return;}
@@ -316,6 +356,7 @@ class MaterialParticles {
         const double pull=1-std::hypot(x-b.x,y-b.y)/(90*pole.size);
         if (pull>0) pole.aim(x,y,std::sqrt(pull));
       }
+      if (b.material==18) stirJelly(jellies_->state(b.reefSlot),x,y,dx,dy,scale);
       if (b.material==20) {
         auto& reef=anemones_->state(b.reefSlot);
         if (std::hypot(b.x-x,b.y-y)<38*reef.size+15*scale)
@@ -329,7 +370,10 @@ class MaterialParticles {
       b.vx=std::max(-120.0,std::min(120.0,b.vx+dx*w*2.7));
       b.vy=std::max(-120.0,std::min(120.0,b.vy+dy*w*2.7));
       if (b.material==6) b.lava.warmth=std::min(1.0,b.lava.warmth+w*std::hypot(dx,dy)*.022);
-      else if (b.material==4) b.foil.spin=std::max(-7.0,std::min(7.0,b.foil.spin+w*(dx-dy)*.13));
+      else if (b.material==18) {
+        auto& state=jellies_->state(b.reefSlot);
+        state.spin=std::max(-7.0,std::min(7.0,state.spin+w*(dx-dy)*.13));
+      } else if (b.material==4) b.foil.spin=std::max(-7.0,std::min(7.0,b.foil.spin+w*(dx-dy)*.13));
     }
   }
 
@@ -347,10 +391,14 @@ class MaterialParticles {
   void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
     const bool inky=ink()!=nullptr;
-    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ && koiCount_!=count_ && anemoneCount_!=count_ &&
-                         (lavaCount_||foamCount_||mossCount_||plasmaCount_||koiCount_||anemoneCount_);
+    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ && koiCount_!=count_ && anemoneCount_!=count_ && jellyCount_!=count_ &&
+                         (lavaCount_||foamCount_||mossCount_||plasmaCount_||koiCount_||anemoneCount_||jellyCount_);
     const bool mixed=(count_&&(filmCount||different)) || (inky&&(count_||filmCount));
     if (mixed) {
+      for (size_t i=0;i<jetCount_;++i) {
+        const auto& jet=jets_[i];
+        MaterialWake::feed(work.wake,jet.x,jet.y,jet.dx,jet.dy,jet.r,.8);
+      }
       if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
         MaterialWake::feed(work.wake,x,y,vx,vy,r,weight);
       });
@@ -377,6 +425,7 @@ class MaterialParticles {
       work.wake.clearFeed();
       wet_=false;
     }
+    jetCount_=0;
     if (inky) ink_->advance(materialStep,mode,mode!=20,mixed,
       [&](double x,double y){return vortex?vortex->sample(x,y):modeVelocity(x,y,mode,flowTime,folds,grip);},
       [&](double x,double y){return wake_.sampleAt(x,y);});
@@ -387,14 +436,15 @@ class MaterialParticles {
     const double mossGain=1-std::exp(-materialStep*3.8*.66);
     const double plasmaGain=1-std::exp(-materialStep*9*.66);
     const double koiGain=1-std::exp(-materialStep*4.3*.66),anemoneGain=1-std::exp(-materialStep*5.1*.66);
+    const double jellyGain=1-std::exp(-materialStep*3.65*.66);
     const auto flow=[&](double x,double y){return vortex?vortex->sample(x,y):modeVelocity(x,y,mode,flowTime,folds,grip);};
     const auto wake=[&](double x,double y){return mixed?wake_.sampleAt(x,y):MaterialVelocity{0,0,false};};
     size_t expired=0;
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
-      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10,plasma=b.material==13,koiFish=b.material==19,polyp=b.material==20;
-      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:plasma?9:koiFish?4.3:polyp?5.1:7.6);
-      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:plasma?plasmaGain:koiFish?koiGain:polyp?anemoneGain:foilGain,grip);
+      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10,plasma=b.material==13,koiFish=b.material==19,polyp=b.material==20,moon=b.material==18;
+      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:plasma?9:koiFish?4.3:polyp?5.1:moon?3.65:7.6);
+      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:plasma?plasmaGain:koiFish?koiGain:polyp?anemoneGain:moon?jellyGain:foilGain,grip);
       work.drained[i]=false;
       if (lava) moveLava(b,time_,mode==6);
       else if (moss) moveMoss(b,moss_->states[b.mossSlot],time_);
@@ -406,6 +456,13 @@ class MaterialParticles {
         movePlasma(b,pole,time_);
       }
       else if (koiFish) moveKoi(b,koi_->state(b.reefSlot));
+      else if (moon) {
+        auto& jelly=jellies_->state(b.reefSlot);
+        moveJelly(b,jelly,time_,[&](double x,double y,double dx,double dy){
+          if (ink_) ink_->stir(x,y,dx*1.75,dy*1.75,jelly.size*.83);
+          pushJet({x,y,dx*56,dy*56,b.r*.78});
+        });
+      }
       else if (polyp) moveAnemone(b,anemones_->state(b.reefSlot),flow,wake);
       else if (!foam) moveFoil(b);
       else if (!moveFoam(b,time_,[&](const Particle& cell){releaseFoam(cell);})) {
@@ -425,7 +482,12 @@ class MaterialParticles {
       neighbors(work,cell(b.x),cell(b.y),[&](Particle& a){if (!b.popped) contactFilm(a,b,i);});
     }
     if (plasmaCount_) updatePlasmaDensity();
-    for (size_t i=0;i<count_;++i) if (!work.drained[i]) wall(bodies_[i]);
+    for (size_t i=count_;i>0;--i) if (!work.drained[i-1]) {
+      auto& body=bodies_[i-1];
+      wall(body);
+      if (body.material==18) trailJelly(body,jellies_->state(body.reefSlot),time_,flow,wake,
+        [&](const JellyState::Node& node){jellyGlitter(node);});
+    }
     if (plasmaCount_) {
       for (size_t i=0;i<count_;++i) if (bodies_[i].material==13) {
         auto& pole=plasma_->states[bodies_[i].plasmaSlot];
@@ -498,11 +560,14 @@ class MaterialParticles {
   };
   std::unique_ptr<ReefPool<KoiState>> koi_;
   std::unique_ptr<ReefPool<AnemoneState>> anemones_;
+  std::unique_ptr<ReefPool<JellyState>> jellies_;
+  std::unique_ptr<JellyJet[]> jets_;
+  size_t jetCount_=0,jetCapacity_=0;
   KoiDeck koiDeck_;
   AnemoneDeck anemoneDeck_;
-  uint16_t koiTip_=noReefTip,anemoneTip_=noReefTip;
+  uint16_t koiTip_=noReefTip,anemoneTip_=noReefTip,jellyTip_=noReefTip;
   std::unique_ptr<MossPool> moss_;
-  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0,koiCount_=0,anemoneCount_=0;
+  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0,koiCount_=0,anemoneCount_=0,jellyCount_=0;
   double time_=0;
   bool wet_=false,allocationFailed_=false;
 
@@ -549,7 +614,7 @@ class MaterialParticles {
   }
 
   void contact(Particle& a,Particle& b,bool lamp) {
-    if (a.material==b.material && (a.material==4||a.material==10||a.material==20)) {
+    if (a.material==b.material && (a.material==4||a.material==10||a.material==18||a.material==20)) {
       contactFlakes(a,b);
       return;
     }
@@ -646,7 +711,7 @@ class MaterialParticles {
   }
 
   static int depositCount(uint8_t material) {
-    return material==6?2:material==17?3:material==10?5:(material==13||material==19||material==20)?1:6;
+    return material==6?2:material==17?3:material==10?5:(material==13||material==18||material==19||material==20)?1:6;
   }
 
   static double density(uint8_t material) {
@@ -679,6 +744,11 @@ class MaterialParticles {
       koi_->occupied[b.reefSlot]=false;
       --koiCount_;
       if (koiTip_==b.reefSlot) koiTip_=noReefTip;
+    } else if (b.material==18) {
+      jellies_->state(b.reefSlot).arms.reset();
+      jellies_->occupied[b.reefSlot]=false;
+      --jellyCount_;
+      if (jellyTip_==b.reefSlot) jellyTip_=noReefTip;
     } else if (b.material==20) {
       anemones_->state(b.reefSlot).joints.reset();
       anemones_->occupied[b.reefSlot]=false;
@@ -696,14 +766,18 @@ class MaterialParticles {
 
   double deposits(uint8_t material) const {
     const size_t count=material==6?lavaCount_:material==17?foamCount_:material==10?mossCount_:
-                       material==13?plasmaCount_:material==19?koiCount_:material==20?anemoneCount_:
-                       count_-lavaCount_-foamCount_-mossCount_-plasmaCount_-koiCount_-anemoneCount_;
+                       material==13?plasmaCount_:material==18?jellyCount_:material==19?koiCount_:material==20?anemoneCount_:
+                       count_-lavaCount_-foamCount_-mossCount_-plasmaCount_-koiCount_-anemoneCount_-jellyCount_;
     return double(count)/depositCount(material);
   }
 
   template<class Reader,class Deck>
   bool restoreStroke(Reader& reader,Deck& deck,uint8_t material,uint16_t& tipSlot) {
-    if (!deck.restore(reader)) return false;
+    return deck.restore(reader)&&restoreTip(reader,material,tipSlot);
+  }
+
+  template<class Reader>
+  bool restoreTip(Reader& reader,uint8_t material,uint16_t& tipSlot) {
     const auto tip=reader.word();
     if (tip!=noReefTip) {
       if (tip>=count_||bodies_[tip].material!=material||bodies_[tip].expired) return false;
@@ -732,6 +806,61 @@ class MaterialParticles {
     auto& reef=anemones_->state(b.reefSlot);
     if (distance<b.r+visitor.r+12*reef.size)
       disturbAnemone(b,reef,visitor.x,visitor.y,visitor.vx*materialStep,visitor.vy*materialStep,visitor.r/reef.size+4);
+  }
+
+  void pushJet(const JellyJet& jet) {
+    if (jetCount_==jetCapacity_) {
+      const size_t size=std::min(size_t(capacity),std::max(size_t(16),jetCapacity_*2));
+      if (size==jetCapacity_) {allocationFailed_=true;return;}
+      std::unique_ptr<JellyJet[]> next(new(std::nothrow) JellyJet[size]);
+      if (!next) {allocationFailed_=true;return;}
+      if (jetCount_) std::copy_n(jets_.get(),jetCount_,next.get());
+      jets_=std::move(next);
+      jetCapacity_=size;
+    }
+    jets_[jetCount_++]=jet;
+  }
+
+  template<class Reader>
+  bool restoreJets(Reader& reader) {
+    const auto count=reader.word();
+    if (count>capacity) return false;
+    for (size_t i=0;i<count;++i) {
+      JellyJet jet;
+      reader.numbers(jet.x,jet.y,jet.dx,jet.dy,jet.r);
+      if (!reader.good()||std::abs(jet.x)>320||std::abs(jet.y)>320||
+          std::hypot(jet.dx,jet.dy)>56.0001||jet.r<.5||jet.r>45) return false;
+      pushJet(jet);
+      if (allocationFailed_) return false;
+    }
+    return true;
+  }
+
+  bool placeJelly(const Deposit& d) {
+    if (jellyTip_!=noReefTip) for (size_t i=0;i<count_;++i) {
+      const auto& b=bodies_[i];
+      if (b.material!=18||b.reefSlot!=jellyTip_||b.expired) continue;
+      if (jelly(b).age<.54&&std::hypot(d.x-b.x,d.y-b.y)<d.scale*32) return false;
+      break;
+    }
+    // The brush schedules retirement of the oldest body. All deposits
+    // between two solver steps see that same opening population.
+    if (jellyCount_>=16) for (size_t i=0;i<count_;++i) {
+      if (bodies_[i].material==18) {bodies_[i].expired=true;break;}
+    }
+    return true;
+  }
+
+  void jellyGlitter(const JellyState::Node& node) {
+    for (size_t i=0;i<count_;++i) {
+      auto& flake=bodies_[i];
+      if (flake.material!=4) continue;
+      const double dx=flake.x-node.x,dy=flake.y-node.y;
+      if (std::abs(dx)>7||std::abs(dy)>7) continue;
+      const double w=.16*std::max(0.0,1-std::hypot(dx,dy)/7);
+      flake.vx+=w*((double(node.x)-node.px)/materialStep-flake.vx);
+      flake.vy+=w*((double(node.y)-node.py)/materialStep-flake.vy);
+    }
   }
 
   bool placeAnemone(const Deposit& d) {

@@ -99,6 +99,13 @@ static int material(wook::Source source, const char* command, bool display = fal
           const auto& moss=particles.moss(b);
           printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate,moss.charge);
+        } else if (b.material==18) {
+          const auto& jelly=particles.jelly(b);
+          printf("u %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.phase,jelly.age,jelly.size,jelly.angle,jelly.turn,jelly.spin,
+                 jelly.swim,jelly.period,jelly.pitch,jelly.hue,player.jellyGlow());
+          for (int j=0;j<jelly.count;++j) for (auto n : jelly.arms[j].nodes)
+            printf("n %.12g %.12g %.12g %.12g\n",n.x,n.y,n.px,n.py);
         } else if (b.material==20) {
           const auto& polyp=particles.anemone(b);
           printf("a %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u %u\n",
@@ -247,6 +254,19 @@ static int bloomTouchFrame(wook::Source source) {
   surfaces[cursor].response(frame,optics,scratch.data(),profile);
   const auto& bytes=profile.bytes();
   return fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size()?0:2;
+}
+
+static int materialSeams(wook::Source source) {
+  auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
+  auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1],true);
+  if (take.open()!=wook::MaterialReplay::Result::Ok) return 2;
+  for (uint16_t i=0;i<take.frames();++i) {
+    wook::MixFrame frame{};
+    if (!take.frame(i,frame)) return 2;
+    printf("%u %u %.14g\n",frame.first,frame.second,frame.mix);
+  }
+  return 0;
 }
 
 static int materialMix(wook::Source source, int argc, char** argv) {
@@ -477,6 +497,7 @@ int main(int argc, char** argv) {
   if (materialOnly && argc==3 && std::strcmp(argv[1], "material-profile")==0) return materialProfile(source,std::strtoul(argv[2],nullptr,10));
   if (materialOnly && std::strcmp(argv[1], "material-iris-touch-frame") == 0) return irisTouchFrame(source);
   if (materialOnly && std::strcmp(argv[1], "material-bloom-touch-frame") == 0) return bloomTouchFrame(source);
+  if (materialOnly && std::strcmp(argv[1], "material-seams") == 0) return materialSeams(source);
   if (materialOnly && std::strcmp(argv[1], "material-mix") == 0) return materialMix(source, argc, argv);
   if (materialOnly) return (argc == 2 || argc == 3) ?
                       material(source, argc == 3 ? argv[2] : argv[1], (std::strcmp(argv[1],"material-screen")==0 || std::strcmp(argv[1],"material-screens")==0)) : 2;

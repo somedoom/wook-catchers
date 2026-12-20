@@ -32,10 +32,15 @@ class MaterialReplay {
     Tick tick{};
     bool supported = true;
     uint16_t seen = 0;
-    while (loop_.next(tick, [&](Cue cue) { supported = supported && supportedCue(cue); })) {
+    uint8_t seam=LoopTimeline::autoOverlap;
+    while (loop_.next(tick, [&](Cue cue) {
+      supported=supported&&supportedCue(cue);
+      if (cue.op==Op::JellySeam) seam=cue.a;
+    })) {
       const bool prelude=settings.hasPrelude&&tick.clip==0;
-      if (timeline && !prelude && tick.inClip==0 && !timeline->append(tick.clipLength))
+      if (timeline && !prelude && tick.inClip==0 && !timeline->append(tick.clipLength,seam))
         return Result::InvalidLoop;
+      seam=LoopTimeline::autoOverlap;
       ++seen;
     }
     if (seen != loop_.ticks()) return Result::InvalidLoop;
@@ -56,7 +61,7 @@ class MaterialReplay {
     grid_ = 2;
     folds_ = loop_.settings().folds;
     tint_ = 0;
-    clock_ = batchTime_ = 0;
+    clock_ = batchTime_ = jellyGlow_ = 0;
     focusX_ = focusY_ = 120;
     grip_ = {};
     vortex_ = {};
@@ -147,6 +152,7 @@ class MaterialReplay {
   double focusX() const { return focusX_; }
   double focusY() const { return focusY_; }
   const PaintFootprint* footprint() const { return hasFootprint_?&footprint_:nullptr; }
+  double jellyGlow() const { return jellyGlow_; }
   uint8_t tintStops(PaintTint tint) const { return palettes_.stops(tint); }
   uint32_t tintAt(PaintTint tint) const { return palettes_.colour(tint, clock_); }
   Grade colour() const { return grade_; }
@@ -165,7 +171,7 @@ class MaterialReplay {
   PaletteBank palettes_;
   Grade grade_;
   uint32_t tint_ = 0;
-  double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
+  double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120,jellyGlow_=0;
   FlowGrip grip_;
   Vortex vortex_;
   EyeState eye_,nextEye_;
@@ -219,18 +225,20 @@ class MaterialReplay {
            (mode_!=3 || vortex_.restore(reader)) &&
            ((mode_!=5&&mode_!=15&&mode_!=16) || eye_.restore(reader)) &&
            (version<18 || iris_->restore(reader,version)) &&
-           (version<25 || (particles_.restoreReefStrokes(reader,version)&&iris_->restoreReefStrokes(reader,version))) && reader.done();
+           (version<25 || (particles_.restoreReefStrokes(reader,version)&&iris_->restoreReefStrokes(reader,version))) &&
+           (version<27 || ((jellyGlow_=reader.number(1))>=0 && jellyGlow_<1)) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
-    return op==Op::FocusX || op==Op::FocusY ||
+    return op==Op::JellyGlow || op==Op::FocusX || op==Op::FocusY ||
            op==Op::FootprintX || op==Op::FootprintY || op==Op::FootprintArea;
   }
 
   bool supportedMaterial(uint8_t material) const {
     return material==2 || material==4 || material==6 || (material==5&&loop_.settings().version>=21) ||
            (material==17&&loop_.settings().version>=22) || (material==10&&loop_.settings().version>=23) || (material==13&&loop_.settings().version>=24) ||
-           (material==19&&loop_.settings().version>=25) || (material==20&&loop_.settings().version>=26);
+           (material==19&&loop_.settings().version>=25) || (material==20&&loop_.settings().version>=26) ||
+           (material==18&&loop_.settings().version>=27);
   }
   bool supportedMode(uint8_t mode) const {
     return (mode==4 && loop_.settings().version>=20) || (mode==5 && loop_.settings().version>=19) || mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||
@@ -252,7 +260,7 @@ class MaterialReplay {
       case Op::IrisStart: case Op::IrisStep: case Op::IrisPop:
       case Op::IrisKick: case Op::IrisGlow:
       case Op::BloomOpen: case Op::BloomStroke: case Op::BloomTick: case Op::BloomDraw:
-      case Op::BloomSeal: case Op::BloomPop: case Op::ReleasePaint: return true;
+      case Op::BloomSeal: case Op::BloomPop: case Op::ReleasePaint: case Op::JellyGlow: case Op::JellySeam: return true;
       default: return false;
     }
   }
@@ -359,6 +367,7 @@ class MaterialReplay {
         if (mode_!=cue.a && (cue.a==5||cue.a==15||cue.a==16)) eye_={};
         mode_ = cue.a;
         break;
+      case Op::JellyGlow: jellyGlow_=cue.wide()/16777216.0;return;
       case Op::ReleasePaint:
         if (cue.a&1) particles_.release();
         if (cue.a&2) bloom_->release();

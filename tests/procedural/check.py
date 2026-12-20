@@ -1215,9 +1215,10 @@ def check_material_download(browser,url,executable,name):
         "Plasma":(24,[1.28,.22,.52]),
         "Koi":(25,[1.23,.07,.76]),
         "Anemones":(26,[.53,.16,.47]),
+        "Moon jellies":(27,[.78,.62,.45]),
     }[name]
-    second_page = name in ("Sea foam","Moss gel","Plasma")
-    fine_geometry = name in ("Moss gel","Plasma","Koi","Anemones")
+    second_page = name in ("Sea foam","Moss gel","Plasma","Moon jellies")
+    fine_geometry = name in ("Moss gel","Plasma","Koi","Anemones","Moon jellies")
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1255,6 +1256,11 @@ def check_material_download(browser,url,executable,name):
             page.locator("#modeBanks").get_by_role("button",name="Motion",exact=True).click()
             page.get_by_role("button",name="Vortex",exact=True).click()
         stroke(.47,.35)
+        if name=="Moon jellies":
+            tempo=page.locator("#jellyBpm")
+            tempo.fill("153")
+            tempo.dispatch_event("change")
+            assert page.locator("#jellyRate").input_value()=="153"
         page.wait_for_timeout(260)
         if not warm:
             page.locator("#freeMode").click()
@@ -1272,7 +1278,8 @@ def check_material_download(browser,url,executable,name):
         raw=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
         prelude=warm and name=="Ink drop"
-        assert raw[4]==version and raw[11]==2*prelude and len(raw)<(16384 if name=="Anemones" else 8192)
+        limit=16384 if name in ("Anemones","Moon jellies") else 8192
+        assert raw[4]==version and raw[11]==2*prelude and len(raw)<limit,(name,width,raw[4],raw[11],len(raw))
         assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
         assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
         if warm:
@@ -1726,6 +1733,52 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_jelly_motion(page,executable):
+    fixture=Path(__file__).with_name("jelly-fixture.js").read_text()
+    for dense in (False,True):
+        test=page.evaluate(fixture,dense)
+        raw=base64.b64decode(test["file"])
+        assert raw[4]==27 and raw[-4:]==b"SNP2"
+        assert raw[36]==57 and raw[37]<2
+        assert native_output(executable,raw[:37]+bytes([3])+raw[38:]).returncode!=0
+        seams=native_output(executable,raw,["material-seams"])
+        assert seams.returncode==0
+        actual=[list(map(float,line.split())) for line in seams.stdout.decode().splitlines()]
+        expected=test["timeline"]
+        assert len(actual)==len(expected)
+        for a,b in zip(actual,expected):
+            assert a[:2]==b[:2] and abs(a[2]-b[2])<1e-12
+        assert native_output(executable,raw[:4]+bytes([26])+raw[5:],["material-state"]).returncode!=0
+        size,=struct.unpack_from("<I",raw,len(raw)-8)
+        arm_count=len(raw)-8-size+55+1+15*8
+        assert raw[arm_count]==9
+        assert native_output(executable,raw[:arm_count]+bytes([255])+raw[arm_count+1:],["material-state"]).returncode!=0
+        result=native_output(executable,raw,["material-state"])
+        assert result.returncode==0
+        native=[]
+        for line in result.stdout.decode().splitlines():
+            kind,*values=line.split()
+            if kind.isdigit():
+                native.append([])
+            elif kind=="u":
+                native[-1].append(dict(fields=list(map(float,values)),nodes=[]))
+            elif kind=="n":
+                native[-1][-1]["nodes"].append(list(map(float,values)))
+        assert len(native)==len(test["states"])
+        counts=[len(sample) for sample in native]
+        assert counts[:3]==[2,2,3] and max(counts)==(24 if dense else 4),counts
+        worst=0
+        for frame,(actual,expected) in enumerate(zip(native,test["states"])):
+            assert len(actual)==len(expected["jellies"]),(dense,frame,len(actual),len(expected["jellies"]))
+            for j,(a,b) in enumerate(zip(actual,expected["jellies"])):
+                assert abs(a["fields"][-1]-expected["glow"])<1e-7
+                assert max(abs(x-y) for x,y in zip(a["fields"],b["fields"]))<.0005,(frame,j,a["fields"],b["fields"])
+                assert len(a["nodes"])==len(b["nodes"])
+                worst=max(worst,max(abs(x-y) for n,m in zip(a["nodes"],b["nodes"]) for x,y in zip(n,m)))
+        assert worst<.025,worst
+    print("PASS Moon Jelly checkpoint, swimming, Verlet arms, stir, Glitter wake, phase and deferred school retirement.")
+
+
 def check_anemone_motion(page,executable):
     fixture=Path(__file__).with_name("anemone-fixture.js").read_text()
     for dense in (False,True):
@@ -2009,6 +2062,7 @@ def main():
                     check_plasma_motion(page, executable)
                     check_koi_motion(page, executable)
                     check_anemone_motion(page, executable)
+                    check_jelly_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -2026,6 +2080,7 @@ def main():
                     check_material_download(browser,url,executable,"Plasma")
                     check_material_download(browser,url,executable,"Koi")
                     check_material_download(browser,url,executable,"Anemones")
+                    check_material_download(browser,url,executable,"Moon jellies")
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

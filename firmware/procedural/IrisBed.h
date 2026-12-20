@@ -161,7 +161,7 @@ class IrisBed {
   bool populated_=false,ready_=false;
 
   static bool validMaterial(uint8_t id,uint8_t version) {
-    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10)||(version>=24&&id==13)||(version>=25&&id==19)||(version>=26&&id==20);
+    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10)||(version>=24&&id==13)||(version>=25&&id==19)||(version>=26&&id==20)||(version>=27&&id==18);
   }
 
   static Point position(unsigned i) {

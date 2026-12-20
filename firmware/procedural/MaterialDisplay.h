@@ -4,6 +4,7 @@
 #include "Grade.h"
 #include "PigmentOptics.h"
 #include "Kaleidoscope.h"
+#include "JellyRaster.h"
 #include "KoiRaster.h"
 #include "LavaOptics.h"
 #include "MaterialResponse.h"
@@ -29,8 +30,9 @@ class ParticleSurface {
                  [&](PaintTint tint){return player.tintStops(tint);}),
         koi_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);},
              [&](PaintTint tint){return player.tintStops(tint);}),
+        jelly_(player.visibleParticles(),player.jellyGlow(),[&](PaintTint tint){return player.tintAt(tint);}),
         hasPigment_(player.visibleParticles().size()>player.visibleParticles().lavaCount()+player.visibleParticles().plasmaCount()+player.visibleParticles().koiCount()+
-                    player.visibleParticles().anemoneCount()) {
+                    player.visibleParticles().anemoneCount()+player.visibleParticles().jellyCount()) {
     for (size_t i=0; i<player.visibleParticles().size(); ++i)
       colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
     if (auto* ink=player.visibleParticles().ink())
@@ -46,9 +48,10 @@ class ParticleSurface {
     plasma_.row(y,pixels,ids);
     anemone_.row(y,pixels,ids);
     koi_.row(y,pixels,ids);
+    jelly_.row(y,pixels,ids);
   }
 
-  bool ready() const { return pigment_.ready()&&moss_.ready()&&plasma_.ready()&&anemone_.ready()&&koi_.ready(); }
+  bool ready() const { return pigment_.ready()&&moss_.ready()&&plasma_.ready()&&anemone_.ready()&&koi_.ready()&&jelly_.ready(); }
 
   Rgba sample(int x,int y) const { return cachedRow(y).pixels[x]; }
 
@@ -70,6 +73,7 @@ class ParticleSurface {
   PlasmaRaster plasma_;
   AnemoneRaster anemone_;
   KoiRaster koi_;
+  JellyRaster jelly_;
   bool hasPigment_;
   const InkPlume::Paint* ink_=nullptr;
   mutable std::array<Row,4> rows_;

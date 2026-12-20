@@ -2,6 +2,14 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Moon Jellies, version 27
+
+Moon Jellies use material ID 18. The tagged `SNP2` particle record contains position X and Y, radius, X and Y velocity, phase, age, size, angle, turn, spin, swim phase, period, pitch and hue as fifteen binary64 values. Append the arm count (nine for a dish, five at an iris site) and pending retirement flag. Each arm has its phase and resting segment length in binary64, then thirteen nodes. Each node stores X and Y and the previous X and Y in binary32. End the body with its tagged tint. All fields are little-endian.
+
+After each population's Koi and Anemone deck records, append the jelly stroke tip ordinal or 65,535, followed by the count of pending jets, both unsigned 16-bit integers. Each jet has X, Y, X and Y velocity and radius in binary64. After the last population, write the opening glow phase as a binary64 fraction of a beat. Opcode 55 releases the Moon Jelly brush stroke. Opcode 56 carries the drawn glow phase as an unsigned 24-bit beat fraction in units of 1/16,777,216. It is applied in render order, including before mode-specific sampling and at retained effect layers.
+
+The first cue of every authored clip is opcode 57. Its first byte gives the overlap with the next clip, including wrap. The other bytes are zero. The overlap is 0–16 and at most a third of either adjacent clip. Studio uses the same circular glow-phase distance and length penalty for its preview and the exported overlap. A hidden procedural lead-in carries drawing state but has no overlap cue.
+
 ## Anemones, version 26
 
 Anemones use material ID 20. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, size, beat, rotation, tilt, recoil and flash as fifteen little-endian binary64 values. Append the 32-bit generator state for the arm arrangement, the form index (0–7 in Studio's ordering), its natural colourway (0 or 1), the arm count and the pending retirement flag. Then write six little-endian binary32 values per arm in order: swing, swing velocity, tip angle, tip velocity, retraction and impact. End with the standard tagged tint. Playback generates the arm lengths, widths, curvature and spacing from the seed and renders the disc, arms and highlights from the live joints.

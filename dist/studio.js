@@ -574,7 +574,7 @@ function controls(){
 function releasePaint(mask){
  if(mask&1)physics.release();
  if(mask&2)bloom.brush?.release();
- if(mat===13||mat===19||mat===20)eachTrace(take=>take.releasePaint(mask));
+ if(mat===13||mat===18||mat===19||mat===20)eachTrace(take=>take.releasePaint(mask));
 }
 function clearContact(){
  playbackContact=null;
@@ -998,7 +998,9 @@ function drawMaterial(){
  const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
  const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode);
  const properties=state==='recording'||mode===9 ? pigment : null;
- const raw=liquidOptics(layer,source,studioLight,beatAt(gesture.now),properties);
+ const beat=beatAt(gesture.now);
+ if(source.bodies.some(b=>b.mat===18))eachTrace(take=>take.jellyGlow(beat));
+ const raw=liquidOptics(layer,source,studioLight,beat,properties);
  if(mode===4){
   const petals=warpMaterials(raw,4,flowTime+phase,fold,gesture);
   eachTrace(take=>take.bloomDraw(warpMaterials.bloomFootprint));
@@ -1116,7 +1118,7 @@ $('clearLoop').onclick=()=>{
 function exportCheckpoint(take=recording,includeIris=false){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
-  origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,
+  origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,jellyGlow:beatAt(gesture.now??performance.now())%1,
   vortex:mode===3?water.vortexState():null,eye:mode===5||mode===15||mode===16?eye.pose:null,
   iris:includeIris?irisParticles.checkpoint()??false:undefined
  });
@@ -1142,7 +1144,7 @@ function record(now){
   else if(isEye(mode))irisView(target,layer,mode,geometry(),true);
   else target.drawImage(warpMaterials(layer,mode,mode===2?flowTime:flowTime+phase,fold,gesture,true),0,0);
  },mode===4);
- recording.capture(newClip);
+ recording.capture(newClip,glowing?phaseNow:undefined);
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
  const pupil=mode===16||mode===15?{x:eye.pose.x,y:eye.pose.y}:null;
  clips.at(-1).push(frame.then(blob=>{

@@ -19,9 +19,11 @@ class LoopTimeline {
  public:
   void clear() { count_ = rawTicks_ = frames_ = 0; }
 
-  bool append(uint16_t length) {
+  static constexpr uint8_t autoOverlap=255;
+
+  bool append(uint16_t length,uint8_t overlap=autoOverlap) {
     if (!length || length > Loop::maxTicks - rawTicks_) return false;
-    clips_[count_++] = {rawTicks_, length, 0};
+    clips_[count_++] = {rawTicks_,length,0,overlap};
     rawTicks_ += length;
     return true;
   }
@@ -34,6 +36,11 @@ class LoopTimeline {
       auto& clip = clips_[i];
       const auto& next = clips_[(i + 1) % count_];
       const int limit = std::min(16, std::min(clip.length / 3, next.length / 3));
+      if (clip.requested!=autoOverlap) {
+        clip.overlap=clip.requested;
+        frames_+=clip.length-clip.overlap;
+        continue;
+      }
       int best = std::min(6, limit);
       double start = 0, score = 2;
       if (phase(next.start, start)) {
@@ -73,7 +80,7 @@ class LoopTimeline {
   }
 
  private:
-  struct Clip { uint16_t start, length, overlap; };
+  struct Clip { uint16_t start,length;uint8_t overlap,requested; };
   std::array<Clip, Loop::maxTicks> clips_;
   size_t count_ = 0;
   uint16_t rawTicks_ = 0, frames_ = 0;

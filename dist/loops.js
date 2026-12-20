@@ -8,22 +8,24 @@ export const blends=[
 export function captureFrame(canvas){
  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),'image/webp',.94));
 }
-export function makeTimeline(clips,glowPhase){
- const valid=clips.filter(c=>c.length);
- const overlap=valid.map((clip,i)=>{
-  const next=valid[(i+1)%valid.length],limit=Math.min(16,Math.floor(clip.length/3),Math.floor(next.length/3));
+export function chooseOverlaps(lengths,phase){
+ return lengths.map((length,i)=>{
+  const next=(i+1)%lengths.length,limit=Math.min(16,Math.floor(length/3),Math.floor(lengths[next]/3));
   let best=Math.min(6,limit),score=Infinity;
-  // Line up the light pulses across a cut. This prevents a bright bell
-  // crossfading into a dark one half a beat away.
-  const start=glowPhase?.get(next[0]);
+  // Line up the light pulses across a cut, including the wrap.
+  const start=phase(next,0);
   if(start!==undefined)for(let n=1;n<=limit;n++){
-   const end=glowPhase.get(clip[clip.length-n]);
+   const end=phase(i,length-n);
    if(end===undefined)continue;
    const delta=Math.abs(end-start),error=Math.min(delta,1-delta)+.012*Math.abs(n-6);
    if(error<score){best=n;score=error;}
   }
   return best;
  });
+}
+export function makeTimeline(clips,glowPhase){
+ const valid=clips.filter(c=>c.length);
+ const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]));
  const list=[];
  valid.forEach((clip,i)=>{
   const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
@@ -84,7 +86,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39, eyeX: 40, eyeY: 41, eyeBlink: 42, eyeFocus: 43, irisStart: 44, irisStep: 45, irisPop: 46, irisKick: 47, irisGlow: 48, bloomOpen: 49, bloomStroke: 50, bloomTick: 51, bloomDraw: 52, bloomSeal: 53, bloomPop: 54, releasePaint: 55 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39, eyeX: 40, eyeY: 41, eyeBlink: 42, eyeFocus: 43, irisStart: 44, irisStep: 45, irisPop: 46, irisKick: 47, irisGlow: 48, bloomOpen: 49, bloomStroke: 50, bloomTick: 51, bloomDraw: 52, bloomSeal: 53, bloomPop: 54, releasePaint: 55, jellyGlow: 56 };
 
 function makeClipCapture() {
  const clips=[];
@@ -93,9 +95,10 @@ function makeClipCapture() {
   add(type,a,b,c){pending.push(command[type],a,b,c);},
   mark(){return {bytes:pending,offset:pending.length};},
   pending(){return pending.slice();},
-  capture(newClip,draw){
+  capture(newClip,draw,glow){
    if(newClip||!clips.length)clips.push({ticks:0,nextTick:0,bytes:[]});
    const clip=clips.at(-1);
+   if(glow!==undefined)(clip.glow??=[])[clip.ticks]=glow;
    if(pending.length){
     const delay=clip.ticks-clip.nextTick;
     if(delay>0xffffff)throw new RangeError('Loop clip is too long.');
@@ -221,6 +224,10 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
   }
  }
  function releasePaint(mask){traceCue('releasePaint',mask);}
+ function jellyGlow(beat){
+  const units=Math.round((beat%1+1)%1*16777216)&0xffffff;
+  traceCue('jellyGlow',units&255,(units>>>8)&255,units>>>16);
+ }
  function bloomSeal(){traceCue('bloomSeal');}
  function bloomPop(x,y,r){
   legacy?.add('pop',x,y,r);
@@ -236,17 +243,17 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
  function freezeDraw() {
   if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=1;
  }
- function capture(newClip) {
+ function capture(newClip,glow) {
   legacy?.capture(newClip);
   if(trace){
    if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=2;
-   trace.capture(newClip,lastDraw);
+   trace.capture(newClip,lastDraw,glow);
    if(++captured===1)tracePrevious=null;
    if(captured>720)trace=null;
   }
  }
  return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,eyeState,irisStart,irisStep,irisPop,irisScatter,
-  bloomOpen,bloomStroke,bloomTick,bloomDraw,bloomSeal,bloomPop,releasePaint,
+  bloomOpen,bloomStroke,bloomTick,bloomDraw,bloomSeal,bloomPop,releasePaint,jellyGlow,
   pending(){return trace?.pending()??null;},
   get origin(){return previous;},
   get timedClips(){return timed?(trace?.clips??null):undefined;}

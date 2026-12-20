@@ -22,13 +22,25 @@ class PathRaster {
         const int x=column*blockSide+i;
         const auto pixel=(*block)[y%blockSide*blockSide+i];
         if (!pixel.a) continue;
-        if (ids&&pixel.a>out[x].a*.45) ids[x]=material;
-        out[x]=overPremultiplied(out[x],pixel);
+        if (screen_) {
+          const auto prior=out[x];
+          auto combined=onBlack(prior);
+          screen(combined,pixel,1);
+          combined.a=lighten(prior.a,pixel.a);
+          if (ids&&combined.a>prior.a) ids[x]=material;
+          out[x]={clampByte(combined.r*255.0/combined.a),clampByte(combined.g*255.0/combined.a),
+                  clampByte(combined.b*255.0/combined.a),combined.a};
+        } else {
+          if (ids&&pixel.a>out[x].a*.45) ids[x]=material;
+          out[x]=overPremultiplied(out[x],pixel);
+        }
       }
     }
   }
 
  protected:
+  explicit PathRaster(bool screen=false) : screen_(screen) {}
+
   struct Point {
     double x,y;
     Point operator+(Point b) const { return {x+b.x,y+b.y}; }
@@ -68,12 +80,12 @@ class PathRaster {
     }
   };
 
-  using Path=Polygon<65>;
-  using Outline=Polygon<148>;
+  using Path=Polygon<85>;
+  using Outline=Polygon<188>;
   struct Scratch {
     Outline outline;
-    std::array<Point,148> transformed;
-    double intersections[148],coverage[displaySide];
+    std::array<Point,188> transformed;
+    double intersections[188],coverage[displaySide];
   };
   std::unique_ptr<Scratch> scratch_;
 
@@ -85,6 +97,7 @@ class PathRaster {
   size_t tileCapacity_=0;
   Bounds clip_{};
   bool failed_=false,clipped_=false;
+  const bool screen_;
 
   static Rgba rgba(uint32_t packed,uint8_t alpha=255) {
     return {uint8_t(packed>>16),uint8_t(packed>>8),uint8_t(packed),alpha};
@@ -99,8 +112,8 @@ class PathRaster {
     return (a+b)*(half/std::max(.2,1+a.x*b.x+a.y*b.y));
   }
 
-  template<size_t capacity>
-  static Bounds bounds(const Polygon<capacity>& p,const Frame& f) {
+  template<size_t capacity,class Transform>
+  static Bounds bounds(const Polygon<capacity>& p,const Transform& f) {
     Point lo=f.place(p.points[0]),hi=lo;
     for (size_t i=1;i<p.size;++i) {
       const auto q=f.place(p.points[i]);
@@ -117,21 +130,41 @@ class PathRaster {
     dest={channel(src.r,dest.r),channel(src.g,dest.g),channel(src.b,dest.b),channel(255,dest.a)};
   }
 
-  void paint(int x,int y,Rgba colour,double coverage) {
-    if (clipped_) {over(tile(x,y),colour,coverage);return;}
+  static uint8_t lighten(uint8_t dest,double src) { return clampByte(dest+src-dest*src/255.0); }
+
+  static void screen(Rgba& dest,Rgba premultiplied,double coverage) {
+    dest={lighten(dest.r,premultiplied.r*coverage),lighten(dest.g,premultiplied.g*coverage),
+          lighten(dest.b,premultiplied.b*coverage),lighten(dest.a,premultiplied.a*coverage)};
+  }
+
+  void paint(int x,int y,Rgba colour,double coverage,bool premultiplied=false) {
+    if (screen_&&!premultiplied) {
+      const auto alpha=clampByte(colour.a*coverage);
+      if (!alpha) return;
+      const double strength=alpha/255.0;
+      colour={clampByte(colour.r*strength),clampByte(colour.g*strength),clampByte(colour.b*strength),alpha};
+      coverage=1;
+    }
+    if (clipped_) {
+      if (screen_) screen(tile(x,y),colour,coverage);
+      else over(tile(x,y),colour,coverage);
+      return;
+    }
     auto& block=(*blocks_)[y/blockSide*blocksWide+x/blockSide];
     if (!block) {
       if (failed_) return;
       block.reset(new(std::nothrow) Block{});
       if (!block) {failed_=true;return;}
     }
-    over((*block)[y%blockSide*blockSide+x%blockSide],colour,coverage);
+    auto& pixel=(*block)[y%blockSide*blockSide+x%blockSide];
+    if (screen_) screen(pixel,colour,coverage);
+    else over(pixel,colour,coverage);
   }
 
   Rgba& tile(int x,int y) { return tile_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]; }
 
-  template<size_t capacity,class Store>
-  void raster(const Polygon<capacity>& path,const Frame& frame,Bounds region,const Store& store) {
+  template<size_t capacity,class Transform,class Store>
+  void raster(const Polygon<capacity>& path,const Transform& frame,Bounds region,const Store& store) {
     if (region.left>=region.right||region.top>=region.bottom) return;
     auto& p=scratch_->transformed;
     for (size_t i=0;i<path.size;++i) p[i]=frame.place(path.points[i]);
@@ -159,17 +192,22 @@ class PathRaster {
     }
   }
 
-  template<size_t capacity>
-  void fill(const Polygon<capacity>& path,const Frame& frame,Rgba colour) {
+  template<size_t capacity,class Transform,class Shade>
+  void fillShade(const Polygon<capacity>& path,const Transform& frame,const Shade& shade) {
     auto area=bounds(path,frame);
     if (clipped_) area={std::max(area.left,clip_.left),std::max(area.top,clip_.top),
                         std::min(area.right,clip_.right),std::min(area.bottom,clip_.bottom)};
     raster(path,frame,area,[&](int x,int y,double a){
-      paint(x,y,colour,a);
+      paint(x,y,shade(Point{x+.5,y+.5}),a);
     });
   }
 
-  void stroke(const Path& line,const Frame& frame,double width,Rgba colour,bool closed=false,bool round=false) {
+  template<size_t capacity,class Transform>
+  void fill(const Polygon<capacity>& path,const Transform& frame,Rgba colour) {
+    fillShade(path,frame,[&](Point){return colour;});
+  }
+
+  const Outline& strokeOutline(const Path& line,double width,bool closed,bool round) {
     auto& path=scratch_->outline;
     path.size=0;
     const size_t size=line.size;
@@ -194,7 +232,12 @@ class PathRaster {
         }
       }
     }
-    fill(path,frame,colour);
+    return path;
+  }
+
+  template<class Transform>
+  void stroke(const Path& line,const Transform& frame,double width,Rgba colour,bool closed=false,bool round=false) {
+    fill(strokeOutline(line,width,closed,round),frame,colour);
   }
 
   void ray(Point from,Point to,const Frame& frame,double width,Rgba colour) {
@@ -234,7 +277,10 @@ class PathRaster {
 
   void endClip(const Path& path,const Frame& frame) {
     clipped_=false;
-    raster(path,frame,clip_,[&](int x,int y,double a){paint(x,y,tile(x,y),a);});
+    raster(path,frame,clip_,[&](int x,int y,double a){
+      const auto pixel=tile(x,y);
+      if (pixel.a) paint(x,y,pixel,a,screen_);
+    });
   }
 
 };

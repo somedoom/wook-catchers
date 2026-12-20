@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth, EyeX, EyeY, EyeBlink, EyeFocus, IrisStart, IrisStep, IrisPop, IrisKick, IrisGlow, BloomOpen, BloomStroke, BloomTick, BloomDraw, BloomSeal, BloomPop
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth, EyeX, EyeY, EyeBlink, EyeFocus, IrisStart, IrisStep, IrisPop, IrisKick, IrisGlow, BloomOpen, BloomStroke, BloomTick, BloomDraw, BloomSeal, BloomPop, ReleasePaint
 };
 
 struct Cue {
@@ -82,7 +82,7 @@ class Loop {
     s.hasPrelude = s.version>=16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 23 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 24 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
@@ -391,7 +391,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16,17,17,17,17,18,18,18,19,19,20,20,20,20,20,20};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16,17,17,17,17,18,18,18,19,19,20,20,20,20,20,20,24};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -426,6 +426,7 @@ class Loop {
       case Op::BloomTick: return a<=10 && b<=3 && !c && (!(b&2)||!a);
       case Op::BloomDraw: return a<=1 && !b && !c;
       case Op::BloomStroke: case Op::BloomSeal: return !a && !b && !c;
+      case Op::ReleasePaint: return a>=1 && a<=3 && !b && !c;
       case Op::IrisStep: return a<=10 && !b && !c;
       case Op::IrisPop: return a<51 && !b && !c;
       case Op::IrisKick: case Op::IrisGlow: return cue.wide()<=2097152;

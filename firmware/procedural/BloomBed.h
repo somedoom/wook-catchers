@@ -54,9 +54,12 @@ class BloomBed {
     for (uint8_t i=0;ready_&&!sealed_&&i<steps;++i) {
       soap_.step(4,flowTime,folds,[&](SoapFilm* films,size_t count){
         particles_.step(work_,4,flowTime,folds,films,count);
-      },[&](const SoapFilm& film){particles_.recoil(film);});
+      },[&](const SoapFilm& film){particles_.recoil(film);},{},nullptr,
+      [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
     }
   }
+
+  void release() { particles_.release(); }
 
   void stroke() { sealed_=false; }
   void seal() { sealed_=true; }

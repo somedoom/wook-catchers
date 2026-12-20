@@ -571,10 +571,15 @@ function controls(){
   : 'Round display. Paint with a pointer, or use arrow keys and Enter to stamp.');
  syncAudioPreview();
 }
+function releasePaint(mask){
+ if(mask&1)physics.release();
+ if(mask&2)bloom.brush?.release();
+ if(mat===13)eachTrace(take=>take.releasePaint(mask));
+}
 function clearContact(){
  playbackContact=null;
- bloom.brush?.release();
- physics.release();tapCandidate=pendingPop=null;
+ releasePaint(3);
+ tapCandidate=pendingPop=null;
  const pointer=activePointer;
  activePointer=point=targetPoint=null;
  if(pointer!==null&&screen.hasPointerCapture(pointer))screen.releasePointerCapture(pointer);
@@ -956,7 +961,7 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  clearContact();
 };
 screen.ondragover=e=>{if(!audioMode&&e.dataTransfer.types.includes('application/x-wook-material'))e.preventDefault();};
-screen.ondrop=e=>{e.preventDefault();if(audioMode)return;let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);physics.release();place(position(e),1);winceAt(position(e));physics.release();};
+screen.ondrop=e=>{e.preventDefault();if(audioMode)return;let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);releasePaint(1);place(position(e),1);winceAt(position(e));releasePaint(1);};
 screen.onkeydown=e=>{
  let vectors={ArrowLeft:[-9,0],ArrowRight:[9,0],ArrowUp:[0,-9],ArrowDown:[0,9]};
  if(vectors[e.key]){
@@ -972,7 +977,7 @@ screen.onkeydown=e=>{
   if(state!=='playback'){
    const film=bubbleAt(keyboard);
    if(film&&!e.repeat){popFilm(film,keyboard);return;}
-   physics.release();place(keyboard);if(!e.repeat)winceAt(keyboard);physics.release();return;}
+   releasePaint(1);place(keyboard);if(!e.repeat)winceAt(keyboard);releasePaint(1);return;}
   if(activePointer===null&&!e.repeat){
    const now=performance.now();
    previousFrame=null;lastRelease=now;

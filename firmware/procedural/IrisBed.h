@@ -74,7 +74,8 @@ class IrisBed {
       anchor();
       soap_.step(mode,flowTime,folds,[&](SoapFilm* films,size_t count){
         particles_.step(work_,mode,flowTime,folds,films,count,grip);
-      },[&](const SoapFilm& film){particles_.recoil(film);},grip);
+      },[&](const SoapFilm& film){particles_.recoil(film);},grip,nullptr,
+      [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
     }
     clock_+=amount;
     refresh_+=amount;
@@ -156,7 +157,7 @@ class IrisBed {
   bool populated_=false,ready_=false;
 
   static bool validMaterial(uint8_t id,uint8_t version) {
-    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10);
+    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10)||(version>=24&&id==13);
   }
 
   static Point position(unsigned i) {
@@ -176,6 +177,7 @@ class IrisBed {
     const auto& recipe=site.recipe;
     site.last=clock_;
     particles_.replaceSite(i);
+    particles_.release();
     soap_.replaceSite(i);
     const auto pos=position(i);
     const Deposit d{pos.x,pos.y,.72,0,0,recipe.scale*(recipe.material==5?.45:recipe.material==4?1.65:1.12),0,

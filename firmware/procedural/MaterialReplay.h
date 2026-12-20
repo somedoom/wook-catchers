@@ -227,7 +227,7 @@ class MaterialReplay {
 
   bool supportedMaterial(uint8_t material) const {
     return material==2 || material==4 || material==6 || (material==5&&loop_.settings().version>=21) ||
-           (material==17&&loop_.settings().version>=22) || (material==10&&loop_.settings().version>=23);
+           (material==17&&loop_.settings().version>=22) || (material==10&&loop_.settings().version>=23) || (material==13&&loop_.settings().version>=24);
   }
   bool supportedMode(uint8_t mode) const {
     return (mode==4 && loop_.settings().version>=20) || (mode==5 && loop_.settings().version>=19) || mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||
@@ -249,7 +249,7 @@ class MaterialReplay {
       case Op::IrisStart: case Op::IrisStep: case Op::IrisPop:
       case Op::IrisKick: case Op::IrisGlow:
       case Op::BloomOpen: case Op::BloomStroke: case Op::BloomTick: case Op::BloomDraw:
-      case Op::BloomSeal: case Op::BloomPop: return true;
+      case Op::BloomSeal: case Op::BloomPop: case Op::ReleasePaint: return true;
       default: return false;
     }
   }
@@ -277,7 +277,8 @@ class MaterialReplay {
     if (vortex) vortex_.step();
     soap_.step(mode_,flowTime_,folds_,
                [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_,vortex);},
-               [&](const SoapFilm& film){particles_.recoil(film);},grip_,vortex);
+               [&](const SoapFilm& film){particles_.recoil(film);},grip_,vortex,
+               [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
   }
 
   void stir(double x,double y,double dx,double dy,double size) {
@@ -354,6 +355,14 @@ class MaterialReplay {
         if (mode_!=cue.a && bloom_) bloom_->clear();
         if (mode_!=cue.a && (cue.a==5||cue.a==15||cue.a==16)) eye_={};
         mode_ = cue.a;
+        break;
+      case Op::ReleasePaint:
+        if (cue.a&1) particles_.release();
+        if (cue.a&2) bloom_->release();
+        return;
+      case Op::Material:
+        particles_.release();
+        if (bloom_) bloom_->release();
         break;
       case Op::VortexHold: vortexHold_=true; return;
       case Op::MeltDraw: meltTime_=cue.wide();++meltPass_;return;

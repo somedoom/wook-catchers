@@ -116,7 +116,7 @@ class InkPlume {
     b.vx-=dx*gain;
     b.vy-=dy*gain;
     if (warmth) *warmth*=1-wetness*materialStep*.7;
-    const double lift=material==6?35:material==2?12:0;
+    const double lift=material==6||material==13?35:material==2?12:0;
     const double drag=(light?1.7:6)*materialStep/cell;
     brush(b.x,b.y,std::max(4.0,1.6*b.r),[&](int i,double ox,double oy,double w) {
       const double radial=(dx*ox+dy*oy)*.68;

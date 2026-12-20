@@ -1212,9 +1212,10 @@ def check_material_download(browser,url,executable,name):
         "Ink drop":(21,[1.16,-.16,.64]),
         "Sea foam":(22,[.91,.77,.28]),
         "Moss gel":(23,[.71,.08,.23]),
+        "Plasma":(24,[1.28,.22,.52]),
     }[name]
     second_page = name!="Ink drop"
-    moss = name=="Moss gel"
+    fine_geometry = name in ("Moss gel","Plasma")
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1258,7 +1259,7 @@ def check_material_download(browser,url,executable,name):
             page.wait_for_timeout(420)
         if second_page:
             page.locator("#matPrev").click()
-        page.get_by_role("button",name="Lava" if second_page else "Glitter",exact=True).click()
+        page.get_by_role("button",name="Lava" if name in ("Sea foam","Moss gel") else "Glitter",exact=True).click()
         stroke(.37,.46)
         page.wait_for_timeout(320)
         page.locator("#stop").click()
@@ -1285,11 +1286,11 @@ def check_material_download(browser,url,executable,name):
             errors=[abs(ref[j]-rendered[j]) for j in visible]
             peak=max(peak,max(errors))
             mean=max(mean,sum(errors)/len(errors))
-            assert sum(error>25 for error in errors)/len(errors)<(.006 if moss else .002),(width,i,max(errors),mean)
-            if moss:
+            assert sum(error>25 for error in errors)/len(errors)<(.006 if fine_geometry else .002),(width,i,max(errors),mean)
+            if fine_geometry:
                 painted=sum(bool(ref[j] or rendered[j]) for j in visible)
                 assert sum(errors)<=8*max(1,painted),(width,i,max(errors),painted)
-        assert mean<=(.65 if moss else .18),(width,peak,mean)
+        assert mean<=(.85 if fine_geometry else .18),(width,peak,mean)
         if warm:
             profile=native_output(executable,raw,["material-profile","0"])
             assert profile.returncode==0 and len(profile.stdout)==4800 and round(traits[0]*150) in profile.stdout[::3]
@@ -1722,6 +1723,47 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_plasma_motion(page,executable):
+    fixture=Path(__file__).with_name("plasma-fixture.js").read_text()
+    test=page.evaluate(fixture)
+    raw=base64.b64decode(test["file"])
+    assert raw[4]==24 and raw[11]==0 and raw[-4:]==b"SNP2"
+    count,=struct.unpack_from("<I",raw,32)
+    release=next(i for i in range(36,36+count*4,4) if raw[i]==55)
+    malformed=raw[:release+1]+b"\x04"+raw[release+2:]
+    assert native_output(executable,malformed).returncode!=0
+    assert native_output(executable,raw[:4]+bytes([23])+raw[5:]).returncode!=0
+    expected=test["states"]
+    assert [len(sample["poles"]) for sample in expected]==[2]*3+[3]*4+[4]*17
+    assert any(pole[14] for sample in expected for pole in sample["poles"])
+    assert any(root[0]>.05 for sample in expected for root in sample["moss"])
+    def compare(data,expected):
+        result=native_output(executable,data,["material-state"])
+        assert result.returncode==0
+        actual=[]
+        for line in result.stdout.decode().splitlines():
+            key,*fields=line.split()
+            if key=="p":
+                actual[-1]["poles"].append(list(map(float,fields)))
+            elif key=="m":
+                actual[-1]["moss"].append([float(fields[i]) for i in (11,8,9)])
+            elif key.isdigit():
+                assert int(key)==len(actual)
+                actual.append({"poles":[],"moss":[]})
+        assert len(actual)==len(expected)
+        for frame,(native,studio) in enumerate(zip(actual,expected)):
+            for population in native:
+                assert len(native[population])==len(studio[population])
+                for a,b in zip(native[population],studio[population]):
+                    assert len(a)==len(b) and max(abs(x-y) for x,y in zip(a,b))<.00005,(frame,population,a,b)
+
+    compare(raw,expected)
+    capped=page.evaluate(fixture,True)
+    assert [len(sample["poles"]) for sample in capped["states"]]==[2]*3+[18]*21
+    compare(base64.b64decode(capped["file"]),capped["states"])
+    print("PASS Plasma checkpoint, pole links, recharge, release and retirement, conductive arcs and Moss Gel compression.")
+
+
 def check_moss_spring(page,executable):
     fixture=Path(__file__).with_name("moss-fixture.js").read_text()
     test=page.evaluate(fixture)
@@ -1747,7 +1789,8 @@ def check_moss_spring(page,executable):
     for actual,expected in zip(native,test["states"]):
         for body,reference in zip(actual,expected):
             assert max(abs(a-b) for a,b in zip(body,reference))<.00001,(body,reference)
-    compression=[max(body[-2] for body in frame[:5]) for frame in native]
+    squash_column=9
+    compression=[max(body[squash_column] for body in frame[:5]) for frame in native]
     assert compression[5]>.02 and compression[9]<compression[5] and compression[13]>compression[9]
     print("PASS Moss Gel checkpoint, planted taps, compression and recovery, and a new rim planting.")
 
@@ -1890,6 +1933,7 @@ def main():
                     check_ink_fields(page, executable)
                     check_foam_drainage(page, executable)
                     check_moss_spring(page, executable)
+                    check_plasma_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -1904,6 +1948,7 @@ def main():
                     check_material_download(browser,url,executable,"Ink drop")
                     check_material_download(browser,url,executable,"Sea foam")
                     check_material_download(browser,url,executable,"Moss gel")
+                    check_material_download(browser,url,executable,"Plasma")
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

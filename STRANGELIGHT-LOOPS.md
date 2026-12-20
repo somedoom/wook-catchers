@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Plasma, version 24
+
+Plasma uses material ID 13. Its tagged `SNP2` particle record stores position X and Y, radius, velocity X and Y, phase, anchor X and Y, age, size, power, focus X and Y, local density, warmth and the last discharge endpoint X and Y as seventeen little-endian binary64 values. Append the earlier linked pole’s zero-based 16-bit index among the Plasma poles in the same population. Use 65,535 for an unlinked pole. In the following byte, bit 0 marks a present discharge and bit 1 marks a pole awaiting retirement. Then write the standard tagged tint.
+
+Opcode 55 ends the current paint stroke for a Plasma brush link. Bit 0 in its first byte releases the main dish, and bit 1 releases Prism Bloom’s separate brush. At least one bit is set and the remaining two bytes are zero. Each iris site starts its own stroke. The playback solver reconnects live poles, exchanges momentum with other material, and generates the bright channels, forks and sparks from their state. The checkpoint and event stream share the 256 KiB file limit.
+
 ## Moss Gel, version 23
 
 Moss Gel uses material ID 10. Its tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, root X, root Y, age, size, reach, lean, press, squash, compression rate and charge as sixteen little-endian binary64 values. Write a byte for the dew capsule, zero or one, followed by the standard tagged tint. An iris site can also use ID 10. Its attachment uses the same position record as the other anchored materials.

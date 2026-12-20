@@ -131,9 +131,11 @@ class Soap {
     return true;
   }
 
-  template <class Interact, class Recoil>
+  struct FilmObserver { void operator()(size_t,const SoapFilm&) const {} };
+
+  template <class Interact,class Recoil,class Observe=FilmObserver>
   void step(uint8_t mode, double flowTime, uint8_t folds,
-            const Interact& interact, const Recoil& recoil, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
+            const Interact& interact, const Recoil& recoil, const FlowGrip& grip = {}, const Vortex* vortex = nullptr,const Observe& observe={}) {
     time_ += materialStep;
     const double gain = 1 - std::exp(-materialStep * 8 * .66);
     for (size_t i = 0; i < filmCount_; ++i) {
@@ -159,6 +161,7 @@ class Soap {
     for (size_t i = filmCount_; i > 0; --i) {
       auto& b = films_[i - 1];
       if (contain(b, .32) && b.y < 120) b.rimTime += materialStep;
+      observe(i-1,b);
       if (b.popped || b.age > b.life || b.rimTime > b.rimLife) pop(i - 1, recoil);
     }
   }

@@ -4,6 +4,7 @@
 #include "InkPlume.h"
 #include "MaterialWake.h"
 #include "MossMotion.h"
+#include "PlasmaMotion.h"
 #include "LavaMotion.h"
 #include "Soap.h"
 
@@ -12,11 +13,11 @@ namespace wook {
 struct Particle {
   struct FoilState { double angle,spin,age; };
   double x,y,r,vx,vy,phase;
-  union { FoilState foil; LavaState lava; FoamState foam; uint16_t mossSlot; };
+  union { FoilState foil; LavaState lava; FoamState foam; uint16_t mossSlot; uint16_t plasmaSlot; };
   // Pack the material ID beside the tint index so the particle types fit
   // the original foil slot. A mixed take still has one 440-particle budget.
   uint32_t tintSolid;
-  uint16_t tintTrack:9,root:3;
+  uint16_t tintTrack:9,root:3,expired:1;
   uint8_t material,site;
   double tintOffset;
 
@@ -51,6 +52,9 @@ class MaterialParticles {
   size_t lavaCount() const { return lavaCount_; }
   size_t foamCount() const { return foamCount_; }
   size_t mossCount() const { return mossCount_; }
+  size_t plasmaCount() const { return plasmaCount_; }
+  const PlasmaState& plasma(const Particle& body) const { return plasma_->states[body.plasmaSlot]; }
+  void release() { plasmaTip_=PlasmaState::noPole; }
   const MossState& moss(const Particle& b) const { return moss_->states[b.mossSlot]; }
   InkPlume* ink() const { return ink_ && ink_->wet()?ink_.get():nullptr; }
   const InkPlume* inkState() const { return ink_.get(); }
@@ -62,13 +66,15 @@ class MaterialParticles {
     time_ = time;
     count_ = count;
     wet_ = wet;
-    lavaCount_ = foamCount_ = mossCount_ = 0;
+    lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = 0;
+    if (plasma_) plasma_->occupied.fill(false);
+    release();
     if (moss_) moss_->occupied.fill(false);
     for (size_t i = 0; i < count; ++i) {
       auto& b = bodies_[i];
       b.material = tagged?reader.byte():4;
       b.site=255;
-      b.root=0;
+      b.root=0;b.expired=false;
       reader.numbers(b.x,b.y,b.r,b.vx,b.vy);
       if (b.material==4) {
         b.foil={};
@@ -98,17 +104,40 @@ class MaterialParticles {
             std::abs(moss->ax)>270 || std::abs(moss->ay)>270 || moss->press<0 || moss->press>1 ||
             std::abs(moss->squash)>1.5 || std::abs(moss->rate)>32 || moss->charge<0 || moss->charge>2)
           return false;
+      } else if (b.material==13 && version>=24) {
+        auto* pole=makePlasma(b);
+        if (!pole) return false;
+        reader.numbers(b.phase,pole->ax,pole->ay,pole->age,pole->size,pole->power,pole->focusX,
+                       pole->focusY,pole->density,pole->warmth,pole->arcX,pole->arcY);
+        pole->previous=reader.word();
+        const auto flags=reader.byte();
+        pole->hasArc=flags&1;
+        b.expired=bool(flags&2);
+        plasma_->expired[b.plasmaSlot]=b.expired;
+        if (std::abs(b.x)>270||std::abs(b.y)>270||b.r<.75||b.r>15||pole->age<0||
+            pole->power<0||pole->power>1||pole->size<.104||pole->size>2.5||
+            pole->density<0||pole->density>51||pole->warmth<0||pole->warmth>1||flags>3||
+            std::abs(pole->ax)>270||std::abs(pole->ay)>270||std::abs(pole->arcX)>270||std::abs(pole->arcY)>270||
+            std::abs(pole->focusX)>270||std::abs(pole->focusY)>270) return false;
       } else return false;
       b.colour(reader.tint());
       if (!reader.good()) return false;
+    }
+    if (plasmaCount_) {
+      for (size_t i=0;i<count_;++i) if (bodies_[i].material==13) {
+        const auto previous=plasma(bodies_[i]).previous;
+        if (previous!=PlasmaState::noPole && (previous>=bodies_[i].plasmaSlot || previous>=plasmaCount_)) return false;
+      }
     }
     return !wet || wake_.restore(reader);
   }
 
   void clear() {
-    count_=lavaCount_=foamCount_=mossCount_=0; time_=0; wake_.clear(); wet_=false;
+    count_=lavaCount_=foamCount_=mossCount_=plasmaCount_=0; time_=0; wake_.clear(); wet_=false;
     if (ink_) ink_->clear();
     if (moss_) moss_->occupied.fill(false);
+    if (plasma_) plasma_->occupied.fill(false);
+    release();
     allocationFailed_=false;
   }
 
@@ -119,11 +148,13 @@ class MaterialParticles {
       ink_->emit(d,tint,stops);
       return;
     }
-    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10;
+    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10,plasma=d.material==13;
     if (moss && site==255 && pressMoss(d)) return;
+    if (plasma && site==255 && rechargePlasma(d)) return;
     MaterialRandom random(d.seed);
     const int count=depositCount(d.material);
-    const double spread=lava?5:foam?8:moss?7:10, radius=lava?6.7:foam?6.4:moss?3.6:2.5;
+    const double spread=lava?5:foam?8:moss?7:plasma?0:10;
+    const double radius=lava?6.7:foam?6.4:moss?3.6:plasma?4:2.5;
     for (int i=0; i<count; ++i) {
       const double phi=random.next()*tau, distance=d.scale*spread*std::sqrt(random.next());
       const double r=std::max(.75,radius*d.scale*(.62+.70*random.next())*(.84+.32*d.pressure));
@@ -133,10 +164,10 @@ class MaterialParticles {
       const double aspect=.83+.38*random.next();
       if (count_==capacity) retire();
       auto& b=bodies_[count_++];
-      const double launch=lava?(i?28:5):foam||moss?5:43;
+      const double launch=lava?(i?28:5):foam||moss||plasma?5:43;
       b.x=d.x+c*distance;b.y=d.y+s*distance;b.r=lava&&i?r*.63:r;
       b.vx=d.dx*1.1+c*launch;b.vy=d.dy*1.1+s*launch;
-      b.phase=phase;b.material=d.material;b.site=site;b.root=i;b.colour(tint);
+      b.phase=phase;b.material=d.material;b.site=site;b.root=i;b.expired=false;b.colour(tint);
       if (lava) {
         b.lava={warmth,0,0};
         ++lavaCount_;
@@ -149,6 +180,16 @@ class MaterialParticles {
         const double size=d.scale*(site==255?1:.63);
         const double reach=(12+random.next()*17)*size,lean=(random.next()-.5)*25*size;
         *state={b.x,b.y,0,size,reach,lean,0,0,0,0,random.next()<.16};
+      } else if (plasma) {
+        auto* state=makePlasma(b);
+        if (!state) { --count_;return; }
+        state->ax=state->focusX=d.x;
+        state->ay=state->focusY=d.y;
+        state->size=d.scale*(site==255?1:.42);
+        state->power=site==255?1:0;
+        state->warmth=warmth;
+        state->previous=plasmaTip_;
+        plasmaTip_=b.plasmaSlot;
       } else b.foil={phi,spin,0};
     }
   }
@@ -173,6 +214,11 @@ class MaterialParticles {
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
       const double w=std::max(0.0,1-std::hypot(b.x-x,b.y-y)/(b.r+25*scale));
+      if (b.material==13 && b.site==255) {
+        auto& pole=plasma_->states[b.plasmaSlot];
+        const double pull=1-std::hypot(x-b.x,y-b.y)/(90*pole.size);
+        if (pull>0) pole.aim(x,y,std::sqrt(pull));
+      }
       if (b.material==10) {
         auto& moss=moss_->states[b.mossSlot];
         moss.press=std::max(moss.press,w);
@@ -199,8 +245,8 @@ class MaterialParticles {
   void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
     const bool inky=ink()!=nullptr;
-    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ &&
-                         (lavaCount_||foamCount_||mossCount_);
+    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ &&
+                         (lavaCount_||foamCount_||mossCount_||plasmaCount_);
     const bool mixed=(count_&&(filmCount||different)) || (inky&&(count_||filmCount));
     if (mixed) {
       if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
@@ -209,7 +255,19 @@ class MaterialParticles {
       for (size_t i=0; i<count_; ++i) wake_.collect(work.wake,bodies_[i],1);
       for (size_t i=0; i<filmCount; ++i) wake_.collect(work.wake,films[i],.36);
       wake_.advance(work.wake);
-      for (size_t i=0; i<count_; ++i) wake_.move(bodies_[i],bodies_[i].material==17);
+      for (size_t i=0;i<count_;++i) {
+        auto& b=bodies_[i];
+        wake_.move(b,b.material==17);
+        if (b.material==13) {
+          auto& pole=plasma_->states[b.plasmaSlot];
+          const auto velocity=wake_.sampleAt(b.x,b.y);
+          pole.ax+=materialStep*.72*velocity.x;
+          pole.ay+=materialStep*.72*velocity.y;
+          const double scale=std::min(1.0,113/std::hypot(pole.ax-120,pole.ay-120));
+          pole.ax=120+(pole.ax-120)*scale;
+          pole.ay=120+(pole.ay-120)*scale;
+        }
+      }
       for (size_t i=0; i<filmCount; ++i) wake_.move(films[i]);
       wet_=true;
     } else {
@@ -225,22 +283,31 @@ class MaterialParticles {
     const double lavaGain=1-std::exp(-materialStep*4.5*.66);
     const double foamGain=1-std::exp(-materialStep*5.6*.66);
     const double mossGain=1-std::exp(-materialStep*3.8*.66);
-    const auto firstFoam=foamCount_;
+    const double plasmaGain=1-std::exp(-materialStep*9*.66);
+    size_t expired=0;
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
-      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10;
-      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:7.6);
-      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:foilGain,grip);
+      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10,plasma=b.material==13;
+      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:plasma?9:7.6);
+      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:plasma?plasmaGain:foilGain,grip);
       work.drained[i]=false;
       if (lava) moveLava(b,time_,mode==6);
       else if (moss) moveMoss(b,moss_->states[b.mossSlot],time_);
+      else if (plasma) {
+        auto& pole=plasma_->states[b.plasmaSlot];
+        if (pole.previous!=PlasmaState::noPole && plasma_->expired[pole.previous]) pole.previous=PlasmaState::noPole;
+        pole.hasArc=false;
+        pole.arcTarget=PlasmaState::noTarget;
+        movePlasma(b,pole,time_);
+      }
       else if (!foam) moveFoil(b);
       else if (!moveFoam(b,time_,[&](const Particle& cell){releaseFoam(cell);})) {
         work.drained[i]=true;
-        --foamCount_;
+        ++expired;
         continue;
       }
       if (inky) ink_->couple(b,b.material,lava?&b.lava.warmth:nullptr);
+      if (b.expired) {work.drained[i]=true;++expired;continue;}
       const int gx=cell(b.x),gy=cell(b.y);
       neighbors(work,gx,gy,[&](Particle& a){contact(a,b,mode==6);});
       insert(work,gx,gy,i);
@@ -248,14 +315,40 @@ class MaterialParticles {
     for (size_t i=0; i<filmCount; ++i) {
       auto& b=films[i];
       if (inky) ink_->couple(b,2);
-      neighbors(work,cell(b.x),cell(b.y),[&](Particle& a){if (!b.popped) contactFilm(a,b);});
+      neighbors(work,cell(b.x),cell(b.y),[&](Particle& a){if (!b.popped) contactFilm(a,b,i);});
     }
-    if (foamCount_!=firstFoam) {
+    if (plasmaCount_) updatePlasmaDensity();
+    for (size_t i=0;i<count_;++i) if (!work.drained[i]) wall(bodies_[i]);
+    if (plasmaCount_) {
+      for (size_t i=0;i<count_;++i) if (bodies_[i].material==13) {
+        auto& pole=plasma_->states[bodies_[i].plasmaSlot];
+        if (pole.hasArc&&!pole.filmArc) {
+          const auto& tip=bodies_[pole.arcTarget];
+          pole.arcX=tip.x;
+          pole.arcY=tip.y;
+        }
+      }
+    }
+    if (expired) {
       size_t kept=0;
-      for (size_t i=0;i<count_;++i) if (!work.drained[i]) bodies_[kept++]=bodies_[i];
+      for (size_t i=0;i<count_;++i) {
+        if (!work.drained[i]) bodies_[kept++]=bodies_[i];
+        else removed(bodies_[i]);
+      }
       count_=kept;
     }
-    for (size_t i=0; i<count_; ++i) wall(bodies_[i]);
+
+  }
+
+  void resolveFilmArc(size_t index,const SoapFilm& film) {
+    if (!plasmaCount_) return;
+    for (size_t i=0;i<plasma_->states.size();++i) if (plasma_->occupied[i]) {
+      auto& pole=plasma_->states[i];
+      if (pole.hasArc&&pole.filmArc&&pole.arcTarget==index) {
+        pole.arcX=film.x;
+        pole.arcY=film.y;
+      }
+    }
   }
 
  private:
@@ -268,8 +361,16 @@ class MaterialParticles {
     std::array<bool,capacity> occupied{};
   };
 
+  struct PlasmaPool {
+    std::array<PlasmaState,capacity> states;
+    std::array<bool,capacity> occupied{},expired{};
+    std::array<uint16_t,capacity> indices;
+  };
+  std::unique_ptr<PlasmaPool> plasma_;
+  uint16_t plasmaTip_=PlasmaState::noPole;
+
   std::unique_ptr<MossPool> moss_;
-  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0;
+  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0;
   double time_=0;
   bool wet_=false,allocationFailed_=false;
 
@@ -294,7 +395,7 @@ class MaterialParticles {
   static void wall(Particle& b) {
     const double dx=b.x-120,dy=b.y-120,d=std::hypot(dx,dy),overlap=d+b.r-119;
     if (overlap<=0) return;
-    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:b.material==17?1.1:b.material==10?1.02:1.12);
+    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:b.material==17?1.1:b.material==10?1.02:b.material==13?1.08:1.12);
     b.x-=overlap*nx;
     b.y-=overlap*ny;
     b.vx-=normal*nx;
@@ -315,7 +416,7 @@ class MaterialParticles {
     b.vx-=nx*impulse*(1-share); b.vy-=ny*impulse*(1-share);
   }
 
-  static void contact(Particle& a,Particle& b,bool lamp) {
+  void contact(Particle& a,Particle& b,bool lamp) {
     if (a.material==b.material && (a.material==4||a.material==10)) {
       contactFlakes(a,b);
       return;
@@ -326,20 +427,36 @@ class MaterialParticles {
     const bool foamA=a.material==17,foamB=b.material==17;
     if (foamA&&foamB) contactFoam(a,b,dx,dy,d);
     else if (a.material==6&&b.material==6) joinLava(a,b,dx,dy,d,lamp);
+    else if (a.material==13&&b.material==13&&d<36) {
+      const double sign=std::cos(a.phase)*std::cos(b.phase)>0?-1:1;
+      const double k=sign*.28*(1-d/36),nx=d?dx/d:1,ny=d?dy/d:0;
+      a.vx+=nx*k;a.vy+=ny*k;b.vx-=nx*k;b.vy-=ny*k;
+    }
     else {
-      if (foamA&&b.material==6) warmFoam(a,b,d);
-      if (foamB&&a.material==6) warmFoam(b,a,d);
+      if (a.material!=b.material) {
+        if (a.material==13) discharge(a,b,d,uint16_t(&b-bodies_.data()),false,b.material==4,b.material==10);
+        if (b.material==13) discharge(b,a,d,uint16_t(&a-bodies_.data()),false,a.material==4,a.material==10);
+      }
+      if (foamA&&b.material==13) warmFoam(a,plasma(b).warmth,b.r,d);
+      if (foamB&&a.material==13) warmFoam(b,plasma(a).warmth,a.r,d);
+      if (foamA&&b.material==6) warmFoam(a,b.lava.warmth,b.r,d);
+      if (foamB&&a.material==6) warmFoam(b,a.lava.warmth,a.r,d);
       mixedContact(a,b,dx,dy,d,density(a.material),density(b.material),foamA||foamB?.24:.07,
                    spin(a),spin(b),false,
                    (a.material==4&&b.material==10)||(a.material==10&&b.material==4));
     }
   }
 
-  static void contactFilm(Particle& a,SoapFilm& b) {
+  void contactFilm(Particle& a,SoapFilm& b,size_t index) {
     const double dx=b.x-a.x,dy=b.y-a.y,reach=a.r+b.r;
-    const double limit=a.material==17?reach*1.28:reach;
+    const double limit=a.material==13?std::max(48.0,1.48*reach):a.material==17?reach*1.28:reach;
     if (std::abs(dx)>=limit||std::abs(dy)>=limit) return;
     const double d=std::hypot(dx,dy),contact=1-d/reach;
+    if (a.material==13) {
+      discharge(a,b,d,index,true,false,false);
+      if (contact>0) b.popped=true;
+      return;
+    }
     if (contact<=0 && (a.material!=17 || contact<-.28)) return;
     if (a.material==6&&a.lava.warmth>.44) {
       b.popped=true;
@@ -390,7 +507,7 @@ class MaterialParticles {
   }
 
   static int depositCount(uint8_t material) {
-    return material==6?2:material==17?3:material==10?5:6;
+    return material==6?2:material==17?3:material==10?5:material==13?1:6;
   }
 
   static double density(uint8_t material) {
@@ -399,9 +516,9 @@ class MaterialParticles {
 
   static double* spin(Particle& b) { return b.material==4?&b.foil.spin:nullptr; }
 
-  static void warmFoam(Particle& foam,const Particle& lava,double distance) {
-    const double contact=std::max(0.0,1-distance/(foam.r+lava.r));
-    foam.foam.warmth-=materialStep*contact*lava.lava.warmth*4;
+  static void warmFoam(Particle& foam,double warmth,double radius,double distance) {
+    const double contact=std::max(0.0,1-distance/(foam.r+radius));
+    foam.foam.warmth-=materialStep*contact*warmth*4;
   }
 
   void releaseFoam(const Particle& cell) {
@@ -419,11 +536,19 @@ class MaterialParticles {
     if (b.material==6) --lavaCount_;
     else if (b.material==17) --foamCount_;
     else if (b.material==10) {moss_->occupied[b.mossSlot]=false;--mossCount_;}
+    else if (b.material==13) {
+      plasma_->occupied[b.plasmaSlot]=false;
+      --plasmaCount_;
+      if (plasmaTip_==b.plasmaSlot) release();
+      for (size_t i=0;i<plasma_->states.size();++i)
+        if (plasma_->occupied[i] && plasma_->states[i].previous==b.plasmaSlot)
+          plasma_->states[i].previous=PlasmaState::noPole;
+    }
   }
 
   double deposits(uint8_t material) const {
     const size_t count=material==6?lavaCount_:material==17?foamCount_:material==10?mossCount_:
-                       count_-lavaCount_-foamCount_-mossCount_;
+                       material==13?plasmaCount_:count_-lavaCount_-foamCount_-mossCount_-plasmaCount_;
     return double(count)/depositCount(material);
   }
 
@@ -452,13 +577,93 @@ class MaterialParticles {
     return planted;
   }
 
-  void retire() {
-    const double threshold=.87*std::max({deposits(4),deposits(6),deposits(17),deposits(10)});
-    size_t i=0;
-    while (deposits(bodies_[i].material)<threshold) ++i;
+  PlasmaState* makePlasma(Particle& b) {
+    if (!plasma_) plasma_.reset(new(std::nothrow) PlasmaPool);
+    if (!plasma_) {allocationFailed_=true;return nullptr;}
+    const auto slot=std::find(plasma_->occupied.begin(),plasma_->occupied.end(),false);
+    if (slot==plasma_->occupied.end()) {allocationFailed_=true;return nullptr;}
+    *slot=true;
+    b.plasmaSlot=slot-plasma_->occupied.begin();
+    ++plasmaCount_;
+    plasma_->expired[b.plasmaSlot]=false;
+    auto& state=plasma_->states[b.plasmaSlot];
+    state=PlasmaState{};
+    return &state;
+  }
+
+  bool rechargePlasma(const Deposit& d) {
+    size_t first=count_,active=0;
+    for (size_t i=0;i<count_;++i) {
+      const auto& b=bodies_[i];
+      if (b.material!=13||b.expired) continue;
+      if (first==count_) first=i;
+      ++active;
+      if (std::hypot(b.x-d.x,b.y-d.y)>=15*d.scale) continue;
+      plasma_->states[b.plasmaSlot].aim(d.x,d.y,1);
+      plasmaTip_=b.plasmaSlot;
+      return true;
+    }
+    if (active>=18) {
+      auto& b=bodies_[first];
+      b.expired=true;
+      plasma_->expired[b.plasmaSlot]=true;
+      if (plasmaTip_==b.plasmaSlot) release();
+    }
+    return false;
+  }
+
+  template<class Body>
+  void discharge(Particle& b,Body& tip,double distance,uint16_t index,bool film,bool conductive,bool moss) {
+    const double radius=tip.r+(conductive?42:19);
+    if (distance>=radius) return;
+    auto& pole=plasma_->states[b.plasmaSlot];
+    const double reach=1-distance/radius;
+    if (moss) {
+      auto& root=moss_->states[bodies_[index].mossSlot];
+      root.charge=std::max(root.charge,reach);
+      root.press=std::max(root.press,root.charge*.42);
+    }
+    const double gain=(conductive?1.25:.32)*reach/std::max(distance,1.0);
+    const double x=(tip.x-b.x)*gain,y=(tip.y-b.y)*gain;
+    b.vx+=x;
+    b.vy+=y;
+    if (conductive) {tip.vx-=x;tip.vy-=y;}
+    if (!pole.hasArc || distance<pole.arcDistance) {
+      pole.hasArc=true;
+      pole.filmArc=film;
+      pole.arcDistance=distance;
+      pole.arcTarget=index;
+    }
+  }
+
+  void updatePlasmaDensity() {
+    auto& indices=plasma_->indices;
+    size_t count=0;
+    for (size_t i=0;i<count_;++i) if (bodies_[i].material==13) indices[count++]=i;
+    const double ease=1-std::exp(-materialStep*6);
+    for (size_t i=0;i<count;++i) {
+      const auto& b=bodies_[indices[i]];
+      auto& pole=plasma_->states[b.plasmaSlot];
+      double nearby=0;
+      for (size_t j=0;j<count;++j) if (i!=j) {
+        const auto& other=bodies_[indices[j]];
+        nearby+=std::max(0.0,1-std::hypot(other.x-b.x,other.y-b.y)/(112*pole.size));
+      }
+      pole.density+=(nearby-pole.density)*ease;
+    }
+  }
+
+  void removeAt(size_t i) {
     removed(bodies_[i]);
     for (++i;i<count_;++i) bodies_[i-1]=bodies_[i];
     --count_;
+  }
+
+  void retire() {
+    const double threshold=.87*std::max({deposits(4),deposits(6),deposits(17),deposits(10),deposits(13)});
+    size_t i=0;
+    while (deposits(bodies_[i].material)<threshold) ++i;
+    removeAt(i);
   }
 };
 

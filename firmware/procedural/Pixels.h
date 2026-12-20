@@ -52,6 +52,17 @@ inline Rgba onBlack(Rgba pixel) {
           clampByte(pixel.b * pixel.a / 255.0), 255};
 }
 
+inline Rgba overPremultiplied(Rgba base,Rgba overlay) {
+  if (!overlay.a) return base;
+  const auto covered=onBlack(base);
+  const double rest=1-overlay.a/255.0;
+  const auto alpha=clampByte(overlay.a+base.a*rest);
+  const auto channel=[&](uint8_t a,uint8_t b) {
+    return clampByte(clampByte(a+b*rest)*255.0/alpha);
+  };
+  return {channel(overlay.r,covered.r),channel(overlay.g,covered.g),channel(overlay.b,covered.b),alpha};
+}
+
 inline Rgba throughCanvas(Rgba pixel) {
   if (!pixel.a || pixel.a == 255) return pixel;
   const auto opaque = onBlack(pixel);

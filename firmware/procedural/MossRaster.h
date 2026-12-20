@@ -34,13 +34,7 @@ class MossRaster {
       if (!leaf.a) continue;
       auto& pixel=out[x];
       if (ids&&leaf.a>pixel.a*.45) ids[x]=10;
-      const auto base=onBlack(pixel);
-      const double rest=1-leaf.a/255.0;
-      const auto alpha=clampByte(leaf.a+pixel.a*rest);
-      const auto channel=[&](uint8_t a,uint8_t b) {
-        return clampByte(clampByte(a+b*rest)*255.0/alpha);
-      };
-      pixel={channel(leaf.r,base.r),channel(leaf.g,base.g),channel(leaf.b,base.b),alpha};
+      pixel=overPremultiplied(pixel,leaf);
     }
   }
 

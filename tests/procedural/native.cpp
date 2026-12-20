@@ -81,10 +81,24 @@ static int material(wook::Source source, const char* command, bool display = fal
         if (b.material==6)
           printf("l %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.lava.warmth,b.lava.travelX,b.lava.travelY);
+        else if (b.material==13) {
+          const auto& p=particles.plasma(b);
+          int previous=-1,ordinal=0;
+          for (size_t j=0;j<particles.size();++j) {
+            const auto& target=particles.bodies()[j];
+            if (target.material!=13) continue;
+            if (target.plasmaSlot==p.previous) {previous=ordinal;break;}
+            ++ordinal;
+          }
+          printf("p %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %d %d\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.phase,p.age,p.power,p.focusX,p.focusY,p.density,
+                 p.hasArc?p.arcX:0,p.hasArc?p.arcY:0,p.hasArc?p.arcDistance:0,int(p.hasArc),
+                 previous);
+        }
         else if (b.material==10) {
           const auto& moss=particles.moss(b);
-          printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
-                 b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate);
+          printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate,moss.charge);
         } else if (b.material==17)
           printf("s %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.foam.age,b.foam.warmth,b.foam.angle,b.foam.aspect);

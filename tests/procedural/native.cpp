@@ -33,6 +33,20 @@ static int mirror(int grid) {
   return 0;
 }
 
+static int irisPigment(int mode,char** settings) {
+  constexpr int pixels=wook::displaySide*wook::displaySide;
+  std::vector<wook::Rgba> input(pixels),output(pixels);
+  if (fread(input.data(),sizeof(wook::Rgba),pixels,stdin)!=pixels) return 2;
+  wook::EyeState pose;
+  pose.x=std::atof(settings[0]);pose.y=std::atof(settings[1]);
+  pose.blink=std::atof(settings[2]);pose.focus=std::atof(settings[3]);
+  pose.scatter=std::atof(settings[4]);
+  const double time=std::atof(settings[5]);
+  auto iris=std::unique_ptr<wook::IrisRaster>(new wook::IrisRaster);
+  iris->drawPigment(input.data(),wook::EyeGeometry(pose,time,mode),output.data(),false,std::atoi(settings[6])!=0);
+  return fwrite(output.data(),sizeof(wook::Rgba),pixels,stdout)==pixels?0:2;
+}
+
 static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
   wook::MaterialDisplay optics(player);
   std::vector<wook::Rgba> scratch(wook::displaySide*wook::displaySide);
@@ -477,6 +491,7 @@ static int inkFields() {
 }
 
 int main(int argc, char** argv) {
+  if (argc==10 && std::strcmp(argv[1],"iris-pigment")==0) return irisPigment(std::atoi(argv[2]),argv+3);
   if (argc==2 && std::strcmp(argv[1],"ink-fields")==0) return inkFields();
   if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),false);
   if ((argc == 4 || argc == 5) && std::strcmp(argv[1], "touch-mixed") == 0)

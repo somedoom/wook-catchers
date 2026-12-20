@@ -1059,6 +1059,39 @@ def check_iris_touch(page,executable,data,visible):
     print(f"PASS Particle Iris scatter, hold, drag and release against Studio touchback, maximum RGB error {peak}")
 
 
+def check_iris_raster(page,executable):
+    cases=[
+        (120,120,0,0,0,1.35),(157,92,.77,.65,.37,3.7),(97,141,.99,.22,.14,8.1),
+        (102,136,.17,.32,.27,7.42),(151,125,.45,.7,.42,4.31),(117,105,.07,.47,.1,5.3),
+    ]
+    fixture=Path(__file__).with_name("iris-raster-fixture.js").read_text()
+    fields=("x","y","blink","pressure","scatter")
+    for mode in (5,15,16):
+        for i,case in enumerate(cases):
+            test=page.evaluate(fixture,dict(pose=dict(zip(fields,case)),time=case[-1],mode=mode))
+            eye,expected=test["eye"],base64.b64decode(test["output"])
+            options=["iris-pigment",str(mode),*map(str,case),str(int(test["sampled"]))]
+            result=native_output(executable,base64.b64decode(test["input"]),options)
+            actual=result.stdout
+            assert result.returncode==0 and len(actual)==len(expected)
+            lid_error,inside_error=[],[]
+            for offset in range(0,len(expected),4):
+                x,y=offset//4%240+.5,offset//4//240+.5
+                if (x-120)**2+(y-120)**2>=120**2:
+                    continue
+                outside=(x-eye["x"])**2+(y-eye["y"])**2>(eye["r"]+2)**2
+                section=lid_error if outside else inside_error
+                section.extend(abs(actual[offset+ch]-expected[offset+ch]) for ch in range(3)
+                               if actual[offset+ch] or expected[offset+ch])
+            if mode==5:
+                assert max(lid_error)<=48 and sum(lid_error)/len(lid_error)<4.6,(i,max(lid_error))
+            # Near-closed lids occupy very little area. Keep their mean
+            # separate so a sparse blink cannot hide a wider draw regression.
+            limit=4.0 if i==2 else 2.25
+            assert sum(inside_error)/len(inside_error)<limit,(mode,i,test["sampled"],max(inside_error))
+    print("PASS fixed-source eye projection, bright edges and dotted lids through six poses.")
+
+
 def check_painted_eye(browser,url,executable,mode,name):
     feline=mode==16
     particles=mode==5
@@ -1115,7 +1148,15 @@ def check_painted_eye(browser,url,executable,mode,name):
             page.locator("#downloadProceduralLoop").click()
         data=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        assert data[4]==(19 if particles else 18 if feline else 17) and data[7]==(mode if warm else 20) and data[11]==0
+        sampled=page.evaluate("async()=> (await import('./iris.js')).samplesIrisClip()")
+        version=28 if sampled else 19 if particles else 18 if feline else 17
+        assert data[4]==version and data[7]==(mode if warm else 20) and data[11]==0
+        if sampled:
+            assert data[36]==57
+            args=["material-screen",str(len(refs)//2)]
+            analytic=native_output(executable,data[:4]+bytes([27])+data[5:],args)
+            accelerated=native_output(executable,data,args)
+            assert analytic.returncode==accelerated.returncode==0 and analytic.stdout!=accelerated.stdout
         assert compare_events(executable,data)==len(refs) and len(refs)>=12
         peak=mean=0
         for tick,raw in enumerate(refs):
@@ -1133,7 +1174,9 @@ def check_painted_eye(browser,url,executable,mode,name):
             gaze=next(i for i in range(36,36+count*4,4) if data[i]==40)
             if feline or particles:
                 assert data[-4:]==b"SNP2"
-                site=len(data)-8-17
+                suffix=32 if sampled else 0  # Empty reef stroke records and glow phase in this take.
+                site=len(data)-8-suffix-17
+                assert data[site]<51
                 invalid=data[:site]+b"\xff"+data[site+1:]
                 assert native_output(executable,invalid,["material-state"]).returncode!=0
                 state=native_output(executable,data,["material-visible-state"])
@@ -2060,6 +2103,7 @@ def main():
                     check_foam_drainage(page, executable)
                     check_moss_spring(page, executable)
                     check_plasma_motion(page, executable)
+                    check_iris_raster(page,executable)
                     check_koi_motion(page, executable)
                     check_anemone_motion(page, executable)
                     check_jelly_motion(page, executable)

@@ -2,6 +2,10 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Sampled iris clipping, version 28
+
+A capture using Particle Iris, Glass Eye or Feline Gaze uses version 28 when Studio detects sampled clipping for the transformed iris image. The file keeps the version 27 checkpoint and clip command layout. The version selects four rotated subpixel samples for the lid and iris paths at replay. The sample locations within a display pixel are (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875). The lens image remains procedural. Software-clipped captures continue to use the same version they used before this change, and their edges are rendered with the existing analytic approximation.
+
 ## Moon Jellies, version 27
 
 Moon Jellies use material ID 18. The tagged `SNP2` particle record contains position X and Y, radius, X and Y velocity, phase, age, size, angle, turn, spin, swim phase, period, pitch and hue as fifteen binary64 values. Append the arm count (nine for a dish, five at an iris site) and pending retirement flag. Each arm has its phase and resting segment length in binary64, then thirteen nodes. Each node stores X and Y and the previous X and Y in binary32. End the body with its tagged tint. All fields are little-endian.

@@ -179,6 +179,10 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
   bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===mode));
  const vortex=usedMode(3),melt=usedMode(9),glass=usedMode(15),particleIris=usedMode(5);
  const iris=particleIris||usedMode(16),bloom=usedMode(4);
+ const eyeMode=id=>id===5||id===15||id===16;
+ const preludeEye=prelude&&(eyeMode(prelude.initial.mode)||prelude.bytes.some((op,i)=>
+  i%4===0&&op===5&&eyeMode(prelude.bytes[i+1])));
+ const sampledIris=initial.sampledIris&&(iris||glass||preludeEye)&&Boolean(prelude?prelude.iris:irisCheckpoint);
  const usedMaterial=material=>material===initial.material||material===prelude?.initial.material||
   [...(prelude?[prelude]:[]),...(timedClips??[])].some(({bytes})=>
    bytes.some((op,i)=>i%4===0&&op===4&&bytes[i+1]===material));
@@ -198,7 +202,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
    return clip.bytes[at]!==20&&(jelly||clip.bytes[at]!==56)&&(jelly||anemone||koi||plasma||clip.bytes[at]!==55)&&(clip.bytes[at]!==35||((fades||vortex||melt||glass||iris||bloom||ink||foam||moss||plasma||koi||anemone||jelly)&&(clip.bytes[at+3]&3)));
   })}));
  }
- if(iris||bloom||ink||foam||moss||plasma||koi||anemone||jelly){
+ if(sampledIris||iris||bloom||ink||foam||moss||plasma||koi||anemone||jelly){
   checkpoint=prelude?prelude.iris:irisCheckpoint;
   if(!checkpoint)return null;
  }else if((melt||glass)&&!armedCheckpoint)return null;
@@ -224,13 +228,13 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
   }
  }
  if((lava||vortex||melt||glass||iris||bloom||ink||foam||moss||plasma||koi||anemone||jelly)&&!timedClips)return null;
- if(jelly){
+ if(jelly||sampledIris){
   const seams=chooseOverlaps(clips.map(clip=>clip.ticks),(i,n)=>clips[i].glow?.[n]);
   clips=clips.map((clip,i)=>({...clip,bytes:[57,seams[i],0,0,...clip.bytes]}));
  }
  if(prelude){
   initial=prelude.initial;
-  if(!iris&&!bloom&&!ink&&!foam&&!moss&&!plasma&&!koi&&!anemone&&!jelly)checkpoint=prelude.checkpoint;
+  if(!sampledIris&&!iris&&!bloom&&!ink&&!foam&&!moss&&!plasma&&!koi&&!anemone&&!jelly)checkpoint=prelude.checkpoint;
   const bytes=prelude.bytes.filter((_,i)=>{
    const op=prelude.bytes[i-i%4];
    return op!==20&&(jelly||op!==56)&&(jelly||anemone||koi||plasma||op!==55);
@@ -239,7 +243,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
  }
  const legacy=encodeLoop({initial,clips},style,finish);
  const gradeBytes=legacy[4]===1?6:0;
- const strokes=jelly?checkpoint.jellyStrokes:anemone?checkpoint.reefStrokes:koi?checkpoint.koiStroke:null;
+ const strokes=jelly||sampledIris?checkpoint.jellyStrokes:anemone?checkpoint.reefStrokes:koi?checkpoint.koiStroke:null;
  const payload=checkpoint.bytes.length+(strokes?.length??0);
  const size=legacy.length+gradeBytes+payload+8;
  if(!ticks||ticks>720||size>256*1024)return null;
@@ -247,7 +251,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=jelly?27:anemone?26:koi?25:plasma?24:moss?23:foam?22:ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ data[4]=sampledIris?28:jelly?27:anemone?26:koi?25:plasma?24:moss?23:foam?22:ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
  if(prelude)data[11]=2;
  else if(!melt&&!glass&&!iris&&!bloom&&!ink&&!foam&&!moss&&!plasma&&!koi&&!anemone&&!jelly&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);

@@ -6,7 +6,7 @@ import {audioModes,createAudioVisuals} from './audio-visuals.js?v=desk';
 import {makeModeFlow} from './mode-flow.js';
 import {makeWater} from './water.js';
 import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1';
-import {makeIrisView,irisGeometry,irisInput,isParticleEye} from './iris.js';
+import {makeIrisView,irisGeometry,irisInput,isParticleEye,samplesIrisClip} from './iris.js';
 import {makeIrisParticles} from './iris-particles.js';
 import {makeEyeMotion,isEye} from './eye-motion.js';
 import {makeStrokeFilter} from './brush.js';
@@ -1055,7 +1055,7 @@ function startPlayback(){
  status('Looping · '+blends[blend][0]);controls();
 }
 function newRecording(meltOrigin=performance.now(),traceOnly=false){
- const take=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,
+ const take=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,sampledIris:samplesIrisClip(),
   colour:{...canvasGrade},meltOrigin},{timed:true,traceOnly});
  take.palette=null;
  return take;

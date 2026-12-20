@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EyeGeometry.h"
+#include "IrisClip.h"
 #include "MaterialRaster.h"
 
 namespace wook {
@@ -12,54 +13,57 @@ class IrisRaster {
   Rgba* responsePlane() { return spokes_.data(); }
 
   void draw(MaterialDisplay& optics,const EyeGeometry& eye,Rgba* output,Rgba* scratch,
-            bool properties=false) {
+            bool properties=false,bool sampled=false) {
     for (int y=0;y<displaySide;++y) {
       auto* row=scratch+y*displaySide;
       if (properties) optics.responseRow(y,row);
       else optics.materialRow(y,row);
       for (int x=0;x<displaySide;++x) row[x]=throughCanvas(row[x]);
     }
-    surround(scratch,!eye.slit&&!eye.grains);
+    drawPigment(scratch,eye,output,properties,sampled);
+  }
+
+  // The lens receives the unprojected pigment after the same Canvas
+  // round trip for both the colour and material-response passes.
+  void drawPigment(const Rgba* pigment,const EyeGeometry& eye,Rgba* output,bool properties=false,bool sampled=false) {
+    surround(pigment,!eye.slit&&!eye.grains);
     const bool lit=!properties&&gather();
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
-    double lidTravel=0,lastHeight=0,lastX=-eye.width;
-    for (int x=0;x<displaySide;++x) {
-      const double u=x+.5-120;
-      if (std::abs(u)>eye.width+3) continue;
-      const double x0=std::max(-eye.width,std::min(eye.width,u));
-      const double t=lidParameter(x0,eye.width),h=lidHeight(eye,t);
-      const double dh=eye.height*3.96*(1-2*t)/lidSlope(t,eye.width);
-      const double normal=1/std::hypot(1.0,dh);
-      lidTravel+=std::hypot(h-lastHeight,x0-lastX);
-      lastHeight=h;lastX=x0;
-      const double dash=std::fmod(lidTravel,3.65);
-      const double dashDistance=dash<.25?0:std::min(dash-.25,3.65-dash);
-      for (int y=0;y<displaySide;++y) {
+    if (lit&&eye.grains) dottedLids(eye,output,average());
+    const int first=std::max(0,int(std::floor(120-eye.width-3)));
+    const int last=std::min(displaySide,int(std::ceil(120+eye.width+3)));
+    for (int x=first;x<last;++x) {
+      const double u=x+.5-120,x0=std::max(-eye.width,std::min(eye.width,u));
+      const double t=lidParameter(x0,eye.width);
+      columns_[x]={lidHeight(eye,t),eye.height*3.96*(1-2*t)/lidSlope(t,eye.width),u-x0};
+    }
+    const bool sampledLens=lit&&sampled;
+    if (sampledLens) lens_.prepare(eye);
+    const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
+    const auto tint=lit?average():Rgba{};
+    const double scale=120.0/eye.radius;
+    for (int y=0;y<displaySide;++y) {
+      const auto mask=sampledLens?lens_.at(y):IrisClip::Row{};
+      for (int x=first;x<last;++x) {
         if (!properties&&!inDisplay(x,y)) continue;
-        const double vx=x+.5-eye.x,vy=y+.5-eye.y,v=y+.5-120;
+        const double u=x+.5-120,v=y+.5-120,vx=x+.5-eye.x,vy=y+.5-eye.y;
+        const auto& lid=columns_[x];
         auto& dest=output[y*displaySide+x];
-        if (lit) {
-          const double d=std::hypot((std::abs(v)-h)*normal,u-x0);
-          const auto tint=average();
-          if (eye.grains) {
-            const double dotted=std::hypot(d,dashDistance);
-            over(dest,tint,.16*unit(2.5-dotted));
-            over(dest,tint,.85*unit(1.275-dotted));
-          } else {
-            over(dest,tint,.16*unit(3-d));
-            over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
-          }
+        if (lit&&!eye.grains) {
+          const double d=std::hypot((std::abs(v)-lid.h)/std::hypot(1.0,lid.slope),lid.distance);
+          over(dest,tint,.16*unit(3-d));
+          over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
         }
         const double r=std::hypot(vx,vy);
-        if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>h+std::abs(dh)+1) continue;
-        const double coverage=clip(eye,u,v,r,h,dh);
-        if (!coverage) continue;
-        const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
-        const double scale=120.0/eye.radius;
-        over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
-        if (lit&&!eye.grains) reflections(dest,eye,x+.5-eye.x-(120-eye.x)*.45,y+.5-eye.y-(120-eye.y)*.45,coverage);
+        if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>lid.h+std::abs(lid.slope)+1) continue;
+        const double analytic=(!sampledLens||!eye.grains)?clip(eye,u,v,r,lid.h,lid.slope):0;
+        const double coverage=sampledLens?mask.coverage(x):analytic;
+        if (coverage)
+          over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
+        if (lit&&!eye.grains&&analytic)
+          reflections(dest,eye,vx-(120-eye.x)*.45,vy-(120-eye.y)*.45,analytic);
       }
     }
     if (lit&&eye.grains) grains(eye,output);
@@ -68,6 +72,9 @@ class IrisRaster {
  private:
   static constexpr int pixels=displaySide*displaySide,bins=48;
   std::array<Rgba,pixels> iris_,spokes_;
+  IrisClip lens_;
+  struct LidColumn { double h,slope,distance; };
+  std::array<LidColumn,displaySide> columns_;
   std::array<std::array<float,4>,bins> sectors_;
   std::array<float,4> mean_;
 
@@ -180,6 +187,115 @@ class IrisRaster {
     return t;
   }
 
+  struct LidPoint { float x,y; };
+  struct LidDash { LidPoint first,last,normal; };
+  struct Span { double begin,end; };
+
+  static double lidSpeed(const EyeGeometry& eye,double t) {
+    return std::hypot(lidSlope(t,eye.width),eye.height*3.96*(1-2*t));
+  }
+
+  // Five-point quadrature integrates the speed along the cubic. Each
+  // dash is short enough to approximate its centreline with a chord.
+  static double lidDistance(const EyeGeometry& eye,double first,double last) {
+    constexpr double points[]={.046910077030668,.230765344947158,.5,.769234655052842,.953089922969332};
+    constexpr double weights[]={.118463442528095,.239314335249683,.284444444444444,.239314335249683,.118463442528095};
+    const double delta=last-first;
+    double sum=0;
+    for (int i=0;i<5;++i) sum+=weights[i]*lidSpeed(eye,first+delta*points[i]);
+    return delta*sum;
+  }
+
+  static double lidAdvance(const EyeGeometry& eye,double from,double distance) {
+    double to=from+distance/lidSpeed(eye,from);
+    for (int i=0;i<3;++i) {
+      if (to>1&&lidDistance(eye,from,1)<=distance) return 1;
+      to-= (lidDistance(eye,from,to)-distance)/lidSpeed(eye,to);
+    }
+    return std::min(1.0,to);
+  }
+
+  static Span capsuleSpan(const LidDash& dash,double scan,double r) {
+    Span span{displaySide,0};
+    const auto add=[&](double x){span.begin=std::min(span.begin,x);span.end=std::max(span.end,x);};
+    for (const auto p : {dash.first,dash.last}) {
+      const double dy=scan-p.y;
+      if (std::abs(dy)>=r) continue;
+      const double rx=std::sqrt(r*r-dy*dy);
+      add(p.x-rx);add(p.x+rx);
+    }
+    const double dy=double(dash.last.y)-dash.first.y;
+    if (dy!=0) for (const double side : {-r,r}) {
+      const double t=(scan-dash.first.y-side*dash.normal.y)/dy;
+      if (t>0&&t<1) add(dash.first.x+t*(dash.last.x-dash.first.x)+side*dash.normal.x);
+    }
+    return span;
+  }
+
+  static void addSpan(Span span,float* coverage) {
+    const int first=std::max(0,int(std::floor(span.begin)));
+    const int last=std::min(displaySide,int(std::ceil(span.end)));
+    for (int x=first;x<last;++x) coverage[x]+=std::min(span.end,x+1.0)-std::max(span.begin,double(x));
+  }
+
+  void dottedLids(const EyeGeometry& eye,Rgba* output,Rgba tint) {
+    // The dash distance is measured from the left corner of each lid.
+    // At the outer stroke width adjacent round caps can overlap.
+    std::array<LidDash,112> dashes;
+    size_t count=0;
+    for (double start=0;start<1 && count<dashes.size();start=lidAdvance(eye,start,3.65)) {
+      const double end=lidAdvance(eye,start,.25);
+      const double x0=120+lidX(start,eye.width),y0=120-lidHeight(eye,start);
+      const double x1=120+lidX(end,eye.width),y1=120-lidHeight(eye,end);
+      const double dx=x1-x0,dy=y1-y0,length=std::hypot(dx,dy);
+      if (length>0) dashes[count++]={{float(x0),float(y0)},{float(x1),float(y1)},{float(-dy/length),float(dx/length)}};
+    }
+    shadeDashes(dashes.data(),count,eye.height,2,.16,false,tint,output);
+    shadeDashes(dashes.data(),count,eye.height,.775,.85,false,tint,output);
+    shadeDashes(dashes.data(),count,eye.height,2,.16,true,tint,output);
+    shadeDashes(dashes.data(),count,eye.height,.775,.85,true,tint,output);
+  }
+
+  static void shadeDashes(const LidDash* dashes,size_t count,double height,double r,double opacity,
+                          bool mirror,Rgba tint,Rgba* output) {
+    constexpr int samples=16;
+    std::array<Span,112> spans;
+    std::array<float,displaySide> coverage;
+    std::array<const LidDash*,112> active;
+    const int first=std::max(0,int(std::floor(120-.99*height-r)));
+    const int last=int(std::ceil(120+r));
+    for (int y=first;y<last;++y) {
+      size_t candidates=0;
+      for (size_t i=0;i<count;++i) {
+        const auto& dash=dashes[i];
+        if (y+1>=std::min(dash.first.y,dash.last.y)-r&&y<=std::max(dash.first.y,dash.last.y)+r)
+          active[candidates++]=&dash;
+      }
+      if (!candidates) continue;
+      coverage.fill(0);
+      for (int j=0;j<samples;++j) {
+        const double scan=y+(j+.5)/samples;
+        size_t used=0;
+        for (size_t i=0;i<candidates;++i) {
+          const auto span=capsuleSpan(*active[i],scan,r);
+          if (span.end>span.begin) spans[used++]=span;
+        }
+        std::sort(spans.begin(),spans.begin()+used,[](Span a,Span b){return a.begin<b.begin;});
+        Span combined{displaySide,0};
+        for (size_t i=0;i<used;++i) {
+          if (spans[i].begin>combined.end) {
+            addSpan(combined,coverage.data());
+            combined=spans[i];
+          } else combined.end=std::max(combined.end,spans[i].end);
+        }
+        addSpan(combined,coverage.data());
+      }
+      const int row=mirror?displaySide-1-y:y;
+      for (int x=0;x<displaySide;++x) if (coverage[x]>0&&inDisplay(x,row))
+        over(output[row*displaySide+x],tint,opacity*coverage[x]/samples);
+    }
+  }
+
   static double clip(const EyeGeometry& eye,double x,double y,double r,double h,double slope) {
     const double edge=std::abs(slope)*.5+.6;
     const double vx=120+x-eye.x,vy=120+y-eye.y;
@@ -223,12 +339,15 @@ class IrisRaster {
             const double boundary=eye.height*3.96*(1-2*slope)/lidSlope(slope,eye.width);
             const double coverage=clip(eye,u,v,std::hypot(120+u-eye.x,120+v-eye.y),h,boundary);
             if (!coverage) continue;
-            int hits=0;
-            for (int row=0;row<4;++row) for (int col=0;col<4;++col) {
-              const double dx=px+(col+.5)*.25-x,dy=py+(row+.5)*.25-y;
-              if (dx*dx+dy*dy<radius*radius) ++hits;
+            constexpr int samples=16;
+            double area=0;
+            for (int row=0;row<samples;++row) {
+              const double dy=py+(row+.5)/samples-y;
+              if (std::abs(dy)>=radius) continue;
+              const double dx=std::sqrt(radius*radius-dy*dy);
+              area+=std::max(0.0,std::min(px+1.0,x+dx)-std::max(double(px),x-dx));
             }
-            lighter(output[py*displaySide+px],colour,strength*hits/16*coverage);
+            lighter(output[py*displaySide+px],colour,strength*area/samples*coverage);
           }
         }
       }

@@ -1,3 +1,4 @@
+#include "IrisRaster.h"
 #include "MaterialTake.h"
 #include "MaterialTouchSession.h"
 
@@ -39,7 +40,10 @@ void setup() {
   profile.map=&response;
   touch.advance(400,16,profile);
   const auto frame = [](int x,int y) { return y==127?scan[x]:wook::Rgba{0,0,0,255}; };
-  Serial.println(touch.sample(frame,109,127).r);
+  static wook::IrisClip iris;
+  iris.prepare(wook::EyeGeometry(take.outgoing().eye(),take.outgoing().artTime(),5));
+  const auto pupilEdge=iris.at(127);
+  Serial.println(touch.sample(frame,109,127).r + pupilEdge.coverage(103));
 }
 
 void loop() {}

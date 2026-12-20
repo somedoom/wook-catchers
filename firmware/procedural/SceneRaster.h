@@ -80,7 +80,7 @@ class SceneRaster {
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
     if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
-      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch);
+      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch,false,scene.settings().version>=28);
     } else if (scene.mode()==4) {
       bloom_.draw(*scene.bloom(),output,false);
     } else if (scene.mode()==9) {

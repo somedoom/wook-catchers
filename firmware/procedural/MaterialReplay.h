@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Checkpoint.h"
-#include "GlassEye.h"
+#include "EyeGeometry.h"
+#include "IrisBed.h"
 #include "MaterialParticles.h"
 #include "Mixer.h"
 #include "MaterialProjection.h"
@@ -18,12 +19,14 @@ class MaterialReplay {
  public:
   enum class Result { Ok, InvalidLoop, UnsupportedScene };
 
-  MaterialReplay(Source source,MaterialParticles::Workspace& work) : loop_(source),work_(work) {}
+  MaterialReplay(Source source,MaterialParticles::Workspace& work,IrisBed* iris=nullptr)
+      : loop_(source),work_(work),iris_(iris) {}
 
   Result open(LoopTimeline* timeline = nullptr) {
     available_ = false;
     if (loop_.open() != Error::Ok) return Result::InvalidLoop;
     const auto& settings = loop_.settings();
+    if (settings.version>=18&&!iris_) return Result::UnsupportedScene;
     if (!supportedMaterial(settings.material) || !supportedMode(settings.mode)) return Result::UnsupportedScene;
     Tick tick{};
     bool supported = true;
@@ -57,6 +60,7 @@ class MaterialReplay {
     grip_ = {};
     vortex_ = {};
     eye_=nextEye_={};
+    if (iris_) iris_->clear();
     vortexHold_=false;
     palettes_.clear();
     display_ = {};
@@ -120,6 +124,8 @@ class MaterialReplay {
   const MaterialParticles& particles() const { return particles_; }
   uint8_t mode() const { return mode_; }
   const EyeState& eye() const { return eye_; }
+  const Soap& visibleSoap() const { return visibleIris()?iris_->soap():soap_; }
+  const MaterialParticles& visibleParticles() const { return visibleIris()?iris_->particles():particles_; }
   uint32_t meltTime() const { return meltTime_; }
   uint32_t meltPass() const { return meltPass_; }
   uint32_t meltGeneration() const { return meltGeneration_; }
@@ -137,6 +143,7 @@ class MaterialReplay {
  private:
   Loop loop_;
   MaterialParticles::Workspace& work_;
+  IrisBed* iris_;
   Brush brush_;
   Soap soap_;
   MaterialParticles particles_;
@@ -193,7 +200,9 @@ class MaterialReplay {
     palettes_.activate(active);
     return soap_.restore(reader, time, films, bursts) &&
            particles_.restore(reader, time, particleCount, wet, loop_.taggedCheckpoint()) &&
-           (mode_!=3 || vortex_.restore(reader)) && (mode_!=15 || eye_.restore(reader)) && reader.done();
+           (mode_!=3 || vortex_.restore(reader)) &&
+           ((mode_!=15&&mode_!=16) || eye_.restore(reader)) &&
+           (loop_.settings().version<18 || iris_->restore(reader)) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -203,7 +212,8 @@ class MaterialReplay {
 
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
   bool supportedMode(uint8_t mode) const {
-    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) || mode == 20;
+    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||
+           (mode==16 && loop_.settings().version>=18) || mode == 20;
   }
   bool supportedCue(Cue cue) const {
     switch (cue.op) {
@@ -217,16 +227,20 @@ class MaterialReplay {
       case Op::FocusX: case Op::FocusY:
       case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: case Op::VortexHold:
       case Op::MeltDraw: case Op::MeltTiles: case Op::MeltBirth:
-      case Op::EyeX: case Op::EyeY: case Op::EyeBlink: case Op::EyeFocus: return true;
+      case Op::EyeX: case Op::EyeY: case Op::EyeBlink: case Op::EyeFocus:
+      case Op::IrisStart: case Op::IrisStep: case Op::IrisPop: return true;
       default: return false;
     }
   }
+
+  bool visibleIris() const { return mode_==16 && iris_ && iris_->ready(); }
 
   void beginPalette(Cue cue) {
     std::array<bool, PaletteBank::capacity + 1> used{};
     for (size_t i = 0; i < soap_.filmCount(); ++i) used[soap_.films()[i].tint.track] = true;
     for (size_t i = 0; i < soap_.burstCount(); ++i) used[soap_.bursts()[i].tint.track] = true;
     for (size_t i = 0; i < particles_.size(); ++i) used[particles_.bodies()[i].tintTrack] = true;
+    if (iris_) iris_->tints([&](PaintTint tint){used[tint.track]=true;});
     palettes_.begin(cue.a, cue.b, [&](uint16_t i) { return used[i]; });
   }
 
@@ -246,7 +260,17 @@ class MaterialReplay {
   }
 
   void stirEye(double x,double y,double dx,double dy,double size) {
-    GlassEye(eye_,artTime()).input(x,y,[&](double px,double py){stir(px,py,dx,dy,size);});
+    EyeGeometry(eye_,artTime(),mode_).input(x,y,[&](double px,double py){
+      stir(px,py,dx,dy,size);
+      if (mode_==16 && iris_) iris_->stir(px,py,dx,dy,size);
+    });
+  }
+
+  void eyeGrip() {
+    grip_.x=eye_.x;
+    grip_.y=eye_.y;
+    grip_.pressure=eye_.focus;
+    grip_.dy=eye_.blink;
   }
 
   void apply(Cue cue) {
@@ -268,7 +292,7 @@ class MaterialReplay {
         nextEye_.focus=cue.wide()/1048576.0;
         const auto old=eye_;
         eye_=nextEye_;
-        GlassEye(eye_,artTime()).wake(old,eye_,[&](double x,double y,double dx,double dy,double size){
+        EyeGeometry(eye_,artTime(),mode_).wake(old,eye_,[&](double x,double y,double dx,double dy,double size){
           stirEye(x,y,dx,dy,size);
         });
         return;
@@ -281,15 +305,20 @@ class MaterialReplay {
         footprint_.set(left_,right_,top_,bottom_,cue.wide()/255.0);
         hasFootprint_=true;
         return;
+      case Op::IrisStart: iris_->ensure();return;
+      case Op::IrisStep:
+        eyeGrip();
+        iris_->advance(batchTime_,cue.a,mode_,flowTime_,folds_,grip_);
+        return;
       case Op::Physics:
-        if (mode_==15) { grip_.x=eye_.x;grip_.y=eye_.y; }
+        if (mode_==15||mode_==16) eyeGrip();
         for (uint8_t i = 0; i < cue.a; ++i) step();
         if (cue.b) flowTime_ += batchTime_;
         return;
       case Op::Mode:
         if (mode_!=cue.a && cue.a==3) vortex_={};
         if (mode_!=cue.a && cue.a==9) ++meltGeneration_;
-        if (mode_!=cue.a && cue.a==15) eye_={};
+        if (mode_!=cue.a && (cue.a==15||cue.a==16)) eye_={};
         mode_ = cue.a;
         break;
       case Op::VortexHold: vortexHold_=true; return;
@@ -303,7 +332,8 @@ class MaterialReplay {
       case Op::Swatch: palettes_.swatch(rgb(cue)); break;
       case Op::Phase: palettes_.phase(cue.wide()); break;
       case Op::Colour: grade_ = {cue.a, cue.b, cue.c}; break;
-      case Op::Pop: soap_.popNearest(cue.a,cue.b,cue.c,recoil); break;
+      case Op::IrisPop: iris_->pop(cue.a);return;
+      case Op::Pop: soap_.popNearest(cue.a,cue.b,cue.c,recoil);break;
       case Op::Reset:
         mode_ = 20;
         grid_ = 2;
@@ -313,6 +343,7 @@ class MaterialReplay {
         tint_ = 0;
         soap_.clear();
         particles_.clear();
+        if (iris_) iris_->clear();
         work_.wake.clearFeed();
         break;
       default: break;
@@ -323,15 +354,16 @@ class MaterialReplay {
         vortexHold_=false;
       }
       const auto tint=palettes_.deposit(d.paletteAlongStroke,clock_,tint_);
-      if (mode_==15) {
-        GlassEye(eye_,artTime()).input(d.x,d.y,[&](double x,double y){d.x=x;d.y=y;});
-        d.scale=std::min(2.5,d.scale*(d.material==4?1.45:1.12));
+      if (mode_==15||mode_==16) {
+        EyeGeometry(eye_,artTime(),mode_).input(d.x,d.y,[&](double x,double y){d.x=x;d.y=y;});
+        if (mode_==15) d.scale=std::min(2.5,d.scale*(d.material==4?1.45:1.12));
       }
       if (d.material==2) soap_.emit(d,tint,recoil);
       else particles_.emit(d,tint);
+      if (iris_ && loop_.settings().version>=18) iris_->add(d,tint,mode_==16);
     }, [&](double x,double y,double dx,double dy,double size) {
       if (mode_==3) vortex_.drag(x,y,dx,dy);
-      if (mode_==15) stirEye(x,y,dx,dy,size);
+      if (mode_==15||mode_==16) stirEye(x,y,dx,dy,size);
       else stir(x,y,dx,dy,size);
     });
   }

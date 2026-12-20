@@ -39,7 +39,8 @@ static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
 
 static int material(wook::Source source, const char* command, bool display = false) {
   wook::MaterialParticles::Workspace work;
-  wook::MaterialReplay player(source,work);
+  auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
+  wook::MaterialReplay player(source,work,bed.get());
   const auto result = player.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   if (std::strcmp(command, "material-tints") == 0) {
@@ -54,10 +55,11 @@ static int material(wook::Source source, const char* command, bool display = fal
     }
     return 0;
   }
-  if (std::strcmp(command, "material-state") == 0) {
+  const bool visible=std::strcmp(command,"material-visible-state")==0;
+  if (visible || std::strcmp(command, "material-state") == 0) {
     wook::Tick tick{};
     while (player.next(tick)) {
-      const auto& dish = player.soap();
+      const auto& dish = visible?player.visibleSoap():player.soap();
       printf("%u %u %u %zu %zu\n", tick.index, player.mode(), player.grid(),
              dish.filmCount(), dish.burstCount());
       for (size_t i = 0; i < dish.filmCount(); ++i) {
@@ -70,7 +72,7 @@ static int material(wook::Source source, const char* command, bool display = fal
         printf("b %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                b.x,b.y,b.r,b.phase,b.age,b.vx,b.vy,b.duration);
       }
-      const auto& particles=player.particles();
+      const auto& particles=visible?player.visibleParticles():player.particles();
       for (size_t i=0; i<particles.size(); ++i) {
         const auto& b=particles.bodies()[i];
         if (b.material==6)
@@ -121,7 +123,8 @@ static int material(wook::Source source, const char* command, bool display = fal
 static int materialProfile(wook::Source source,unsigned at) {
   constexpr int side=wook::displaySide;
   wook::MaterialParticles::Workspace work;
-  wook::MaterialReplay player(source,work);
+  auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
+  wook::MaterialReplay player(source,work,bed.get());
   const auto result=player.open();
   if (result!=wook::MaterialReplay::Result::Ok) return 10+static_cast<int>(result);
   wook::Tick tick{};
@@ -146,7 +149,8 @@ static int materialProfile(wook::Source source,unsigned at) {
 }
 
 static int materialMix(wook::Source source, int argc, char** argv) {
-  wook::MaterialTake take(source);
+  auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
+  wook::MaterialTake take(source,&beds[0],&beds[1]);
   const auto result = take.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   constexpr size_t pixels = wook::displaySide * wook::displaySide;

@@ -13,6 +13,7 @@ struct SoapFilm {
   double x, y, r, vx, vy, age, phase, rate, life, rimTime, rimLife, squash, axis;
   PaintTint tint;
   bool popped;
+  uint8_t site;
 };
 
 struct SoapBurst {
@@ -42,6 +43,7 @@ class Soap {
                      b.rimTime,b.rimLife,b.squash,b.axis);
       b.tint = reader.tint();
       b.popped = false;
+      b.site = 255;
       if (!reader.good() || b.r < 1 || b.r > 60 || b.life <= 0) return false;
     }
     for (size_t i = 0; i < bursts; ++i) {
@@ -56,7 +58,7 @@ class Soap {
   void clear() { filmCount_ = burstCount_ = 0; time_ = 0; }
 
   template <class Recoil>
-  void emit(const Deposit& d, PaintTint tint, const Recoil& recoil) {
+  void emit(const Deposit& d, PaintTint tint, const Recoil& recoil,uint8_t site=255) {
     MaterialRandom random(d.seed);
     const int count = d.held && random.next() < .55 ? 2 : 1;
     for (int i = 0; i < count; ++i) {
@@ -75,10 +77,21 @@ class Soap {
       b.rimLife = .38 + random.next() * 1.25;
       b.axis = axis;
       b.tint = tint;
+      b.site = site;
       contain(b, .2);
       if (filmCount_ == films_.size()) pop(0, recoil);
       films_[filmCount_++] = b;
     }
+  }
+
+  template<class Visit>
+  void eachFilm(const Visit& visit) {
+    for (size_t i=0;i<filmCount_;++i) visit(films_[i]);
+  }
+
+  void replaceSite(uint8_t site) {
+    for (size_t i=filmCount_;i>0;--i)
+      if (films_[i-1].site==site) erase(films_,filmCount_,i-1);
   }
 
   void stir(double x, double y, double dx, double dy, double size) {
@@ -87,6 +100,15 @@ class Soap {
       const double w = std::max(0.0, 1 - std::hypot(b.x - x, b.y - y) / (b.r + 25 * size));
       b.vx = std::max(-100.0, std::min(100.0, b.vx + dx * w * 1.8));
       b.vy = std::max(-100.0, std::min(100.0, b.vy + dy * w * 1.8));
+    }
+  }
+
+  template<class Recoil>
+  void popSite(uint8_t site,const Recoil& recoil) {
+    for (size_t i=0;i<filmCount_;++i) {
+      if (films_[i].site!=site) continue;
+      pop(i,recoil);
+      return;
     }
   }
 

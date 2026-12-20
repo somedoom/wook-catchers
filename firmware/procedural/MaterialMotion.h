@@ -25,6 +25,7 @@ class MaterialRandom {
 struct FlowGrip {
   double x = 120, y = 120, dx = 0, dy = 0;
   bool held = false;
+  double pressure=0;
 };
 
 template <class Body>
@@ -81,6 +82,13 @@ void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain,
       const double spin=.36*std::sin(.73*time)+.014*(grip.x-120);
       vx=(grip.x-120)*.7-(b.y-120)*spin;
       vy=(grip.y-120)*.85+(b.x-120)*spin;
+      break;
+    }
+    case 16: {
+      const double u=b.x-120,v=b.y-120,edge=32+grip.pressure*28;
+      const int side=(u>0)-(u<0);
+      vx=(edge-std::abs(u))*side*1.5;
+      vy=-.43*v+32*std::sin(time*2+u*.07)-grip.dy*v*2;
       break;
     }
     default: return;

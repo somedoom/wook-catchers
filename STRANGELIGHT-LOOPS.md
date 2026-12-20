@@ -2,6 +2,14 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Feline Gaze, version 18
+
+Takes using Feline Gaze (mode 16) use the tagged `SNP2` checkpoint. An opening Feline pose uses the four fields from version 17. All version 18 checkpoints also append the iris state. Byte 0 means no sites, 1 means seeded sites awaiting their first draw, and 2 means seeded sites with a running particle bed.
+
+After state 1 or 2, store the site clock and refresh accumulator as binary64 seconds, then a byte for the refresh cursor. Store all 51 site recipes in order, each with material, unsigned little-endian 32-bit seed, binary64 scale, the standard tagged tint, and binary64 last replacement time. State 2 then carries the bed’s binary64 physics time, soap-film and spray counts as bytes, a 16-bit particle count, and the byte for shared current. Follow with the corresponding film, spray, and tagged particle records and current data. At the end, append the site ID and two binary64 anchor coordinates for each film and then each particle, in population order.
+
+Opcode 44 announces initial creation of the field. Opcode 45 supplies the independent substep count, from zero through ten, before the main dish’s physics opcode. Opcodes 40 through 43 carry the eye state. Opcode 46 removes the soap film at the exact iris site in its first byte and leaves the other two bytes zero. Seeded site emission, local replacements and the anchor motion reconstruct the iris, with no raster textures in the file. The round iris and pointed slit are reconstructed during playback. A Pixel Melt prelude can remain present when a take also uses Feline Gaze.
+
 ## Glass Eye, version 17
 
 Takes that use Glass Eye (mode 15) use version 17. When the saved checkpoint is in Glass Eye, append four little-endian binary64 values in this order: pupil X, pupil Y, blink amplitude and focus. X is between 77 and 163, Y is between 91 and 149, and blink and focus are between zero and one.

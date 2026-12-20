@@ -15,6 +15,7 @@ static_assert(sizeof(Rgba)==4,"Canvas requires packed RGBA");
 std::array<uint8_t,Loop::maxBytes> input;
 Raster first,second,scratch,combined,output;
 std::array<SceneRaster,2> surfaces;
+std::array<IrisBed,2> beds;
 MaterialResponseMap profile;
 TouchResponse response;
 MaterialTouchSession gesture;
@@ -50,7 +51,7 @@ bool renderFrame(uint16_t frame) {
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
     const auto a=[](int x,int y){return first[y*side+x];};
     const auto b=[](int x,int y){return second[y*side+x];};
-    if (primary.mode()==15 && take->incoming().mode()==15) {
+    if ((primary.mode()==15||primary.mode()==16) && take->incoming().mode()==primary.mode()) {
       const auto& eye=take->incoming().eye();
       view.pupil.x+=(eye.x-view.pupil.x)*mix.mix;
       view.pupil.y+=(eye.y-view.pupil.y)*mix.mix;
@@ -84,7 +85,7 @@ int wook_open(uint32_t size) {
   wook_reset_touch();
   for (auto& surface : surfaces) surface.clear();
   if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
-  take=new(takeStorage) MaterialTake({nullptr,size,readInput});
+  take=new(takeStorage) MaterialTake({nullptr,size,readInput},&beds[0],&beds[1]);
   return int(take->open());
 }
 

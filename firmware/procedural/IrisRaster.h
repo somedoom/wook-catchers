@@ -1,17 +1,17 @@
 #pragma once
 
-#include "GlassEye.h"
+#include "EyeGeometry.h"
 #include "MaterialRaster.h"
 
 namespace wook {
 
 // Reconstruct the painted iris, then draw its moving lens, lids and corneal
 // reflections. The material-response pass uses the same geometry without light.
-class GlassIrisRaster {
+class IrisRaster {
  public:
   Rgba* responsePlane() { return spokes_.data(); }
 
-  void draw(MaterialDisplay& optics,const GlassEye& eye,Rgba* output,Rgba* scratch,
+  void draw(MaterialDisplay& optics,const EyeGeometry& eye,Rgba* output,Rgba* scratch,
             bool properties=false) {
     for (int y=0;y<displaySide;++y) {
       auto* row=scratch+y*displaySide;
@@ -19,17 +19,17 @@ class GlassIrisRaster {
       else optics.materialRow(y,row);
       for (int x=0;x<displaySide;++x) row[x]=throughCanvas(row[x]);
     }
-    surround(scratch);
+    surround(scratch,!eye.slit);
     const bool lit=!properties&&gather();
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
     for (int x=0;x<displaySide;++x) {
       const double u=x+.5-120;
-      if (std::abs(u)>GlassEye::width+3) continue;
-      const double x0=std::max(-118.0,std::min(118.0,u));
-      const double t=lidParameter(x0),h=lidHeight(eye,t);
-      const double dh=eye.height*3.96*(1-2*t)/lidSlope(t);
+      if (std::abs(u)>eye.width+3) continue;
+      const double x0=std::max(-eye.width,std::min(eye.width,u));
+      const double t=lidParameter(x0,eye.width),h=lidHeight(eye,t);
+      const double dh=eye.height*3.96*(1-2*t)/lidSlope(t,eye.width);
       const double normal=1/std::hypot(1.0,dh);
       for (int y=0;y<displaySide;++y) {
         if (!properties&&!inDisplay(x,y)) continue;
@@ -39,16 +39,16 @@ class GlassIrisRaster {
           const double d=std::hypot((std::abs(v)-h)*normal,u-x0);
           const auto tint=average();
           over(dest,tint,.16*unit(3-d));
-          over(dest,tint,.85*unit(1.025-d));
+          over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
         }
         const double r=std::hypot(vx,vy);
-        if (r>GlassEye::radius+1||r<eye.hole-1||std::abs(v)>h+std::abs(dh)+1) continue;
+        if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>h+std::abs(dh)+1) continue;
         const double coverage=clip(eye,u,v,r,h,dh);
         if (!coverage) continue;
         const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
-        const double scale=120.0/GlassEye::radius;
+        const double scale=120.0/eye.radius;
         over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
-        if (lit) reflections(dest,x+.5-eye.x-(120-eye.x)*.45,y+.5-eye.y-(120-eye.y)*.45,coverage);
+        if (lit) reflections(dest,eye,x+.5-eye.x-(120-eye.x)*.45,y+.5-eye.y-(120-eye.y)*.45,coverage);
       }
     }
   }
@@ -75,8 +75,9 @@ class GlassIrisRaster {
     to.b=clampByte(to.b+from.b*opacity);
   }
 
-  void surround(const Rgba* pigment) {
+  void surround(const Rgba* pigment,bool rotate) {
     std::copy_n(pigment,pixels,spokes_.data());
+    if (!rotate) return;
     const auto read=[&](int x,int y){return pigment[y*displaySide+x];};
     constexpr double sine=.86602540378443864676;
     for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x) {
@@ -119,13 +120,13 @@ class GlassIrisRaster {
     return float((std::atan2(y+.5-120,x+.5-120)+tau*.5)*bins/tau);
   }
 
-  void project(const GlassEye& eye,bool lit) {
+  void project(const EyeGeometry& eye,bool lit) {
     for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x) {
       auto& pixel=iris_[y*displaySide+x];
       const double dx=x+.5-120,dy=y+.5-120,r=std::hypot(dx,dy);
-      const double q=float(r/120),inner=eye.hole/GlassEye::radius;
+      const double q=float(r/120),c=float(dx/r),s=float(dy/r),inner=eye.innerRadius(c,s);
       if (q>1||q<inner-.03) { pixel={}; continue; }
-      const double c=float(dx/r),s=float(dy/r),d=119*eye.sourceRadius(q);
+      const double d=119*eye.sourceRadius(q,inner);
       const auto pigment=spokes_[int(120+s*d)*displaySide+int(120+c*d)];
       if (!lit) { pixel=throughCanvas(pigment); continue; }
       const double u=std::max(0.0,(q-inner)/(1-inner)),a=std::atan2(s,c),angle=azimuth(x,y);
@@ -133,58 +134,64 @@ class GlassIrisRaster {
       const double fibre=float(.45*std::sin(branch*91+q*4)+.32*std::cos(branch*177-q*7)+.23*std::sin(a*43+q*2));
       const double caustic=std::max(0.0,s*.75+c*.54);
       const double arc=std::max(0.0,1-22*std::abs(q-.87+.045*c));
-      const double base=.19+.1*fibre+.31*u*u+.45*caustic+arc*caustic;
-      const double shine=caustic*caustic*arc*87+std::max(0.0,1-25*u)*65;
+      const double tufts=std::sin(16*u+fibre*2.6+angle*.65);
+      const double base=eye.slit ? (.55+.34*fibre+.13*tufts)*(1-.65*std::pow(q,6))+
+                                   std::max(0.0,1-12*u)*.75 : .19+.1*fibre+.31*u*u+.45*caustic+arc*caustic;
+      const double shine=eye.slit?0:caustic*caustic*arc*87+std::max(0.0,1-25*u)*65;
       const double film=pigment.a/255.0,light=(1-.64*std::pow(q,14))*(.96-.18*s);
+      const double texture=film*(eye.slit?1.04+.3*fibre:1.19);
       const int bin=int(angle)%bins;
       const double blend=angle-std::floor(angle);
       const auto channel=[&](int i,int value) {
         const double tint=sectors_[bin][i]*(1-blend)+sectors_[(bin+1)%bins][i]*blend;
-        return clampByte((base*tint*(1-film*.64)+film*1.19*value+shine)*light);
+        return clampByte((base*tint*(1-film*.64)+texture*value+shine)*light);
       };
       pixel={channel(0,pigment.r),channel(1,pigment.g),channel(2,pigment.b),255};
     }
   }
 
-  static double lidX(double t) {
+  static double lidX(double t,double width) {
     const double inv=1-t;
-    return 118*(-inv*inv*inv-1.35*t*inv*inv+1.44*t*t*inv+t*t*t);
+    return width*(-inv*inv*inv-1.35*t*inv*inv+1.44*t*t*inv+t*t*t);
   }
 
-  static double lidSlope(double t) {
+  static double lidSlope(double t,double width) {
     const double inv=1-t;
-    return 3*118*(.55*inv*inv+1.86*inv*t+.52*t*t);
+    return 3*width*(.55*inv*inv+1.86*inv*t+.52*t*t);
   }
 
-  static double lidHeight(const GlassEye& eye,double t) { return eye.height*3.96*t*(1-t); }
+  static double lidHeight(const EyeGeometry& eye,double t) { return eye.height*3.96*t*(1-t); }
 
-  static double lidParameter(double x) {
-    double t=(x+118)/236;
-    for (int i=0;i<5;++i) t=unit(t-(lidX(t)-x)/lidSlope(t));
+  static double lidParameter(double x,double width) {
+    double t=(x+width)/(2*width);
+    for (int i=0;i<5;++i) t=unit(t-(lidX(t,width)-x)/lidSlope(t,width));
     return t;
   }
 
-  static double clip(const GlassEye& eye,double x,double y,double r,double h,double slope) {
+  static double clip(const EyeGeometry& eye,double x,double y,double r,double h,double slope) {
     const double edge=std::abs(slope)*.5+.6;
-    if (std::abs(y)<h-edge && r<GlassEye::radius-.72 && r>eye.hole+.72) return 1;
+    const double vx=120+x-eye.x,vy=120+y-eye.y;
+    const double pupil=eye.radius*eye.innerRadius(r?vx/r:1,r?vy/r:0);
+    if (std::abs(y)<h-edge && r<eye.radius-.72 && r>pupil+(eye.slit?4:.72)) return 1;
+    if (r<pupil-(eye.slit?4:.72)) return 0;
     int count=0;
     for (int i=0;i<4;++i) {
       const double dx=(i-1.5)*.25,u=x+dx;
-      if (std::abs(u)>=GlassEye::width) continue;
-      const double height=lidHeight(eye,lidParameter(u));
+      if (std::abs(u)>=eye.width) continue;
+      const double height=lidHeight(eye,lidParameter(u,eye.width));
       for (int j=0;j<4;++j) {
         const double v=y+(j-1.5)*.25;
-        const double q=(120+u-eye.x)*(120+u-eye.x)+(120+v-eye.y)*(120+v-eye.y);
-        if (std::abs(v)<height && q<GlassEye::radius*GlassEye::radius && q>eye.hole*eye.hole) ++count;
+        const double a=120+u-eye.x,b=120+v-eye.y;
+        if (std::abs(v)<height && a*a+b*b<eye.radius*eye.radius && !eye.insidePupil(a,b)) ++count;
       }
     }
     return count/16.0;
   }
 
-  static void reflections(Rgba& out,double x,double y,double clip) {
-    constexpr double r=GlassEye::radius;
+  static void reflections(Rgba& out,const EyeGeometry& eye,double x,double y,double clip) {
+    const double r=eye.radius;
     const double radial=unit((r*.62-std::hypot(x+.34*r,y+.46*r))/(r*.62-1));
-    lighter(out,{238,250,255,255},radial*112/255*clip);
+    lighter(out,{238,250,255,255},radial*(eye.slit?58:112)/255*clip);
     const auto arc=[&](double rad,double start,double end,double width,double alpha) {
       double angle=std::atan2(y,x);
       if (angle<0) angle+=tau;
@@ -193,10 +200,12 @@ class GlassIrisRaster {
                               std::hypot(x-r*rad*std::cos(end),y-r*rad*std::sin(end)));
       lighter(out,{236,251,255,255},unit(width*.5+.5-a)*alpha*clip);
     };
-    arc(.93,3.38,4.99,1.35,.83);
-    arc(.93,5.07,5.27,1,.64);
-    arc(.96,.12,1.51,2.1,.66);
-    arc(.73,3.67,4.18,6,.4);
+    if (!eye.slit) {
+      arc(.93,3.38,4.99,1.35,.83);
+      arc(.93,5.07,5.27,1,.64);
+      arc(.96,.12,1.51,2.1,.66);
+      arc(.73,3.67,4.18,6,.4);
+    }
     const double u=x+.33*r,v=y+.43*r;
     const double a=(u*std::cos(.63)-v*std::sin(.63))/(.115*r);
     const double b=(u*std::sin(.63)+v*std::cos(.63))/(.053*r);

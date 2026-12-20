@@ -137,7 +137,9 @@ const eye=makeEyeMotion((...cue)=>{if(state==='recording')recording.add(...cue);
 gesture.eye=eye.pose;
 const modeFlow=makeModeFlow();
 const water=makeWater();gesture.water=water;
-const irisView=makeIrisView(),irisParticles=makeIrisParticles();
+const irisView=makeIrisView(),irisParticles=makeIrisParticles(()=>{
+ if(mode===16&&state==='recording')recording.irisStart();
+});
 function geometry(){return irisGeometry(mode,eye.pose,flowTime+phase,activePointer!==null);}
 function eyeStir(x,y,dx,dy,size){
  const shape=geometry(),p=irisInput(x,y,shape,mode);
@@ -175,7 +177,11 @@ function bubbleAt(p){
 function popFilm({sim,b},p){
  if(!sim.pop(b))return;
  activity();settleUntil=Math.max(settleUntil,performance.now()+650);
- if(state==='recording')recording.add('pop',Math.round(b.x),Math.round(b.y),Math.round(b.r));
+ if(state==='recording'){
+  const xyz=[Math.round(b.x),Math.round(b.y),Math.round(b.r)];
+  if(mode===16&&b.site)recording.irisPop(...xyz,b.site.index);
+  else recording.add('pop',...xyz);
+ }
  if(mode===2)water.touch(p,null,.85,materialSize/100,true);
  winceAt(p);drawLive();
 }
@@ -649,7 +655,10 @@ function chooseMode(i){
   mode=i;water.enter(mode);
   pixelMelt.reset();propertyMelt.reset();
   meltHistory=mode===9?newRecording(performance.now(),true):null;
-  if(meltHistory)meltHistory.armedCheckpoint=exportCheckpoint(meltHistory);
+  if(meltHistory){
+   meltHistory.armedCheckpoint=exportCheckpoint(meltHistory);
+   meltHistory.irisCheckpoint=exportCheckpoint(meltHistory,true);
+  }
   if(mode===9&&hasPaint){
    const now=performance.now();
    meltDeposit(120,120,120,now);
@@ -1036,11 +1045,14 @@ $('play').onclick=()=>{
  if(history){
   const bytes=history.pending();
   if(bytes?.length&&history.armedCheckpoint){
-   recording.prelude={initial:history.initial,checkpoint:history.armedCheckpoint,bytes};
+   recording.prelude={initial:history.initial,checkpoint:history.armedCheckpoint,iris:history.irisCheckpoint,bytes};
    recording.palette=history.palette;
    recording.armedCheckpoint=history.armedCheckpoint;
   }
- }else if(mode!==9||!hasPaint)recording.armedCheckpoint=exportCheckpoint();
+ }else if(mode!==9||!hasPaint){
+  recording.armedCheckpoint=exportCheckpoint();
+  recording.irisCheckpoint=exportCheckpoint(recording,true);
+ }
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
  if(hasPaint&&isEye(mode))eye.snapshot();
  $('mixHint').textContent='Recording take';clearRail();
@@ -1073,11 +1085,12 @@ $('clearLoop').onclick=()=>{
  else controls();
  status('Loop cleared');
 };
-function exportCheckpoint(take=recording){
+function exportCheckpoint(take=recording,includeIris=false){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
   origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,
-  vortex:mode===3?water.vortexState():null,eye:mode===15?eye.pose:null
+  vortex:mode===3?water.vortexState():null,eye:mode===15||mode===16?eye.pose:null,
+  iris:includeIris?irisParticles.checkpoint()??false:undefined
  });
 }
 function record(now){
@@ -1203,11 +1216,14 @@ function tick(now){
  gesture.focusY+=((held?gesture.y:120)-gesture.focusY)*follow;
  if(isEye(mode)&&hasPaint){
   eye.step(dt,activePointer!==null,reduced,eyeStir,mode);
-  if(mode===15&&state==='recording')recording.eyeState(eye.pose);
+  if((mode===15||mode===16)&&state==='recording')recording.eyeState(eye.pose);
  }
  gesture.held=activePointer!==null;
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
- if(hasPaint&&isParticleEye(mode))irisParticles.advance(dt,current);
+ if(hasPaint&&isParticleEye(mode)){
+  const steps=irisParticles.advance(dt,current);
+  if(mode===16&&state==='recording'&&steps!==undefined)recording.irisStep(steps);
+ }
  const steps=physics.advance(dt,current);
  if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);
  const advanceFlow=!reduced||now-lastActivity<350;

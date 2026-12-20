@@ -9,7 +9,8 @@ namespace wook {
 // wrapping resets only the cursor that needs to move backwards.
 class MaterialTake {
  public:
-  explicit MaterialTake(Source source) : first_(source,work_), second_(source,work_) {}
+  explicit MaterialTake(Source source,IrisBed* first=nullptr,IrisBed* second=nullptr)
+      : first_(source,work_,first), second_(source,work_,second) {}
   MaterialTake(const MaterialTake&) = delete;
   MaterialTake& operator=(const MaterialTake&) = delete;
 
@@ -53,7 +54,7 @@ class MaterialTake {
 
  private:
   struct Cursor {
-    Cursor(Source source,MaterialParticles::Workspace& work) : player(source,work) {}
+    Cursor(Source source,MaterialParticles::Workspace& work,IrisBed* iris) : player(source,work,iris) {}
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 

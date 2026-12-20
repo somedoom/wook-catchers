@@ -1,6 +1,6 @@
 #pragma once
 
-#include "GlassIrisRaster.h"
+#include "IrisRaster.h"
 #include "LiveFadeRaster.h"
 #include "MaterialRaster.h"
 #include "PixelMeltRaster.h"
@@ -52,9 +52,9 @@ class SceneRaster {
 
   TouchResponse response(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* scratch,
                          MaterialResponseMap& map,bool allowUniform=false) {
-    if (scene.mode()==15) {
+    if (scene.mode()==15||scene.mode()==16) {
       auto* plane=iris_.responsePlane();
-      iris_.draw(optics,GlassEye(scene.eye(),scene.artTime()),plane,scratch,true);
+      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,scratch,true);
       map.record([&](int x,int y){return plane[y*displaySide+x];});
     } else if (scene.mode()==9) {
       enter(scene);
@@ -68,8 +68,8 @@ class SceneRaster {
 
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
-    if (scene.mode()==15) {
-      iris_.draw(optics,GlassEye(scene.eye(),scene.artTime()),output,scratch);
+    if (scene.mode()==15||scene.mode()==16) {
+      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch);
     } else if (scene.mode()==9) {
       enter(scene);
       melt_.draw(output,scene.meltTime(),true);
@@ -92,7 +92,7 @@ class SceneRaster {
   }
 
   LiveFadeRaster fade_;
-  GlassIrisRaster iris_;
+  IrisRaster iris_;
   PixelMeltRaster melt_,response_;
   uint32_t generation_=0,pass_=0;
 };

@@ -25,6 +25,7 @@ struct TouchView {
       case 13: return {Mode::Crystal,grid,folds,phase};
       case 14: return {Mode::Solar,grid,folds};
       case 15: return {Mode::Glass,grid,folds};
+      case 16: return {Mode::Feline,grid,folds};
       default: return {Mode::Free,grid,folds};
     }
   }

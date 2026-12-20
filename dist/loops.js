@@ -84,7 +84,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39, eyeX: 40, eyeY: 41, eyeBlink: 42, eyeFocus: 43 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39, eyeX: 40, eyeY: 41, eyeBlink: 42, eyeFocus: 43, irisStart: 44, irisStep: 45, irisPop: 46 };
 
 function makeClipCapture() {
  const clips=[];
@@ -147,6 +147,12 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
  function scalar(type,value) {
   const units=Math.round(value*65536);
   traceCue(type,units&255,(units>>>8)&255,units>>>16);
+ }
+ function irisStart(){traceCue('irisStart');}
+ function irisStep(steps){traceCue('irisStep',steps);}
+ function irisPop(x,y,r,site) {
+  legacy?.add('pop',x,y,r);
+  traceCue('irisPop',site);
  }
  function eyeState({x,y,blink,pressure}) {
   scalar('eyeX',x);scalar('eyeY',y);
@@ -214,7 +220,7 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
    if(captured>720)trace=null;
   }
  }
- return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,eyeState,
+ return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,eyeState,irisStart,irisStep,irisPop,
   pending(){return trace?.pending()??null;},
   get origin(){return previous;},
   get timedClips(){return timed?(trace?.clips??null):undefined;}

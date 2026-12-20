@@ -214,10 +214,12 @@ export function makeMaterialPhysics({iris=false}={}) {
   }
 
   return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,
-    checkpoint() {
-      if(iris||honey.length||threads.length)return null;
+    checkpoint(includeIris=false) {
+      if((iris&&!includeIris)||honey.length||threads.length)return null;
       const state=matter.checkpoint();
-      return state?{...state,bubbles,bursts,time}:null;
+      if(!state)return null;
+      const roots=iris?[...bubbles,...state.particles].map(b=>anchors.get(b)??b):null;
+      return {...state,bubbles,bursts,time,roots};
     },
     replaceSite(site) {
       // Iris deposits are independent. A site owns one batch of grains,

@@ -14,7 +14,7 @@ struct Particle {
   // the original foil slot. A mixed take still has one 440-particle budget.
   uint32_t tintSolid;
   uint16_t tintTrack;
-  uint8_t material;
+  uint8_t material,site;
   double tintOffset;
 
   void colour(PaintTint value) {
@@ -46,7 +46,7 @@ class MaterialParticles {
   size_t lavaCount() const { return lavaCount_; }
 
   template<class Reader>
-  bool restore(Reader& reader, double time, size_t count, bool wet, bool tagged) {
+  bool restore(Reader& reader, double time, size_t count, bool wet, bool tagged,double foilRadiusLimit=12) {
     if (count > capacity) return false;
     time_ = time;
     count_ = count;
@@ -55,11 +55,12 @@ class MaterialParticles {
     for (size_t i = 0; i < count; ++i) {
       auto& b = bodies_[i];
       b.material = tagged?reader.byte():4;
+      b.site=255;
       reader.numbers(b.x,b.y,b.r,b.vx,b.vy);
       if (b.material==4) {
         b.foil={};
         reader.numbers(b.foil.angle,b.foil.spin,b.phase,b.foil.age);
-        if (b.r<.75||b.r>12) return false;
+        if (b.r<.75||b.r>foilRadiusLimit) return false;
       } else if (b.material==6) {
         ++lavaCount_;
         b.lava={};
@@ -74,7 +75,7 @@ class MaterialParticles {
 
   void clear() { count_=lavaCount_=0; time_=0; wake_.clear(); wet_=false; }
 
-  void emit(const Deposit& d,PaintTint tint) {
+  void emit(const Deposit& d,PaintTint tint,uint8_t site=255) {
     MaterialRandom random(d.seed);
     const bool lava=d.material==6;
     const int count=lava?2:6;
@@ -90,12 +91,26 @@ class MaterialParticles {
       const double launch=lava?(i?28:5):43;
       b.x=d.x+c*distance;b.y=d.y+s*distance;b.r=lava&&i?r*.63:r;
       b.vx=d.dx*1.1+c*launch;b.vy=d.dy*1.1+s*launch;
-      b.phase=phase;b.material=d.material;b.colour(tint);
+      b.phase=phase;b.material=d.material;b.site=site;b.colour(tint);
       if (lava) {
         b.lava={warmth,0,0};
         ++lavaCount_;
       } else b.foil={phi,spin,0};
     }
+  }
+
+  template<class Visit>
+  void eachBody(const Visit& visit) {
+    for (size_t i=0;i<count_;++i) visit(bodies_[i]);
+  }
+
+  void replaceSite(uint8_t site) {
+    size_t output=0;
+    for (size_t i=0;i<count_;++i) {
+      if (bodies_[i].site!=site) bodies_[output++]=bodies_[i];
+      else if (bodies_[i].material==6) --lavaCount_;
+    }
+    count_=output;
   }
 
   void stir(Workspace& work,double x,double y,double dx,double dy,double scale) {

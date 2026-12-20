@@ -17,11 +17,11 @@ namespace wook {
 class ParticleSurface {
  public:
   explicit ParticleSurface(const MaterialReplay& player)
-      : glitter_(player.particles(),colours_.data()),
-        lava_(player.particles(),player.artTime(),player.mode()==6,colours_.data()),
-        hasGlitter_(player.particles().size()>player.particles().lavaCount()) {
-    for (size_t i=0; i<player.particles().size(); ++i)
-      colours_[i]=player.tintAt(player.particles().bodies()[i].tint());
+      : glitter_(player.visibleParticles(),colours_.data()),
+        lava_(player.visibleParticles(),player.artTime(),player.mode()==6,colours_.data()),
+        hasGlitter_(player.visibleParticles().size()>player.visibleParticles().lavaCount()) {
+    for (size_t i=0; i<player.visibleParticles().size(); ++i)
+      colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
   }
 
   void row(int y,Rgba* pixels,uint8_t* ids=nullptr) const {
@@ -67,10 +67,10 @@ class ParticleSurface {
 class MaterialDisplay {
  public:
   explicit MaterialDisplay(const MaterialReplay& player)
-      : under_(player), films_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }),
-        spray_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
-        mode_(player.mode()), hasParticles_(player.particles().size()!=0),
-        hasSoap_(player.soap().filmCount()!=0 || player.soap().burstCount()!=0),
+      : under_(player), films_(player.visibleSoap(), [&](PaintTint tint) { return player.tintAt(tint); }),
+        spray_(player.visibleSoap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
+        mode_(player.mode()), hasParticles_(player.visibleParticles().size()!=0),
+        hasSoap_(player.visibleSoap().filmCount()!=0 || player.visibleSoap().burstCount()!=0),
         tiles_(player.grid()), kaleido_(player.folds(), player.artTime()),
         projection_(player.mode(),player.artTime(),player.folds(),player.focusX(),player.focusY()) {
     if (const auto* shape=player.footprint()) projection_.recordedFootprint(*shape);

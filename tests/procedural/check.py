@@ -974,7 +974,43 @@ def check_authored_fades(browser,url,executable):
 
 
 
-def check_glass_eye(browser,url,executable):
+def check_feline_pop(page,executable):
+    sample=page.evaluate("""async ()=>{
+      const {makeIrisParticles}=await import('./iris-particles.js');
+      const {makeLoopRecording}=await import('./loops.js');
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {naturalColour}=await import('./colour.js');
+      const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
+      const initial={mode:16,material:2,materialSize:100,size:100,fold:10,grid:2,
+                     colour:naturalColour(),phase:.65,flowTime:0,brushDistance:0,seed:11};
+      const eye={x:120,y:120,blink:0,pressure:0};
+      const iris=makeIrisParticles(),physics=makeMaterialPhysics();
+      iris.add(2,120,120,11,{scale:1},true);
+      const bed=iris.live();
+      const take=makeLoopRecording(initial,{timed:true});
+      take.irisCheckpoint=captureCheckpoint(physics.checkpoint(),{...initial,eye,iris:iris.checkpoint()});
+      take.draw(1,true);take.capture(true);
+      const film=bed.bubbles[7];
+      take.irisPop(Math.round(film.x),Math.round(film.y),Math.round(film.r),film.site.index);
+      bed.pop(film);
+      take.draw(1,true);take.capture(false);
+      return {bytes:Array.from(encodeCheckpointLoop(take,0)),
+              burst:[bed.bursts[0].x,bed.bursts[0].y,bed.bursts[0].r],remaining:bed.bubbles.length};
+    }""")
+    raw=bytes(sample["bytes"])
+    assert raw[4]==18 and compare_events(executable,raw)==2
+    state=native_output(executable,raw,["material-visible-state"])
+    assert state.returncode==0
+    lines=state.stdout.decode().splitlines()
+    tick=next(i for i,row in enumerate(lines) if row.startswith("1 16 "))
+    assert lines[tick].split()[-2:]==[str(sample["remaining"]),"1"]
+    burst=next(row for row in lines[tick+1:] if row.startswith("b "))
+    assert all(abs(float(a)-b)<1e-10 for a,b in zip(burst.split()[1:4],sample["burst"]))
+    print("PASS Feline Iris pop targets the recorded site and preserves the burst")
+
+
+def check_painted_eye(browser,url,executable,mode,name):
+    feline=mode==16
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
              for c in range(3)]
@@ -985,7 +1021,10 @@ def check_glass_eye(browser,url,executable):
         page.add_init_script("Math.random=()=>.58")
         page.goto(url)
         page.locator("#modeBanks").get_by_role("button",name="Eyes",exact=True).click()
-        page.get_by_role("button",name="Glass eye",exact=True).click()
+        eye=page.get_by_role("button",name=name,exact=True)
+        warm=not feline or width==390
+        if warm:
+            eye.click()
         page.get_by_role("button",name="Glitter",exact=True).click()
         screen=page.locator("#screen")
         box=screen.bounding_box()
@@ -998,6 +1037,8 @@ def check_glass_eye(browser,url,executable):
         page.wait_for_timeout(230)
         record_capture_pixels(page)
         page.locator("#play").click()
+        if not warm:
+            eye.click()
         screen.scroll_into_view_if_needed()
         box=screen.bounding_box()
         def move(x,y):
@@ -1021,7 +1062,7 @@ def check_glass_eye(browser,url,executable):
             page.locator("#downloadProceduralLoop").click()
         data=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        assert data[4]==17 and data[7]==15 and data[11]==0
+        assert data[4]==(18 if feline else 17) and data[7]==(mode if warm else 20) and data[11]==0
         assert compare_events(executable,data)==len(refs) and len(refs)>=12
         peak=mean=0
         for tick,raw in enumerate(refs):
@@ -1037,6 +1078,13 @@ def check_glass_eye(browser,url,executable):
         if width==390:
             _,count=struct.unpack_from("<II",data,28)
             gaze=next(i for i in range(36,36+count*4,4) if data[i]==40)
+            if feline:
+                assert data[-4:]==b"SNP2"
+                site=len(data)-8-17
+                invalid=data[:site]+b"\xff"+data[site+1:]
+                assert native_output(executable,invalid,["material-state"]).returncode!=0
+                state=native_output(executable,data,["material-visible-state"])
+                assert state.returncode==0 and sum(row.startswith(b"g ") for row in state.stdout.splitlines())>=250
             for malformed in (data[:gaze+1]+b"\xff\xff\xff"+data[gaze+4:],
                               data[:gaze+4]+bytes([15,0,0,0])+data[gaze+8:]):
                 assert native_output(executable,malformed).returncode!=0
@@ -1049,10 +1097,10 @@ def check_glass_eye(browser,url,executable):
                     ["p",1205,35],["e",1232],["p",1340,40],["p",1580,40]]
             code=Path(__file__).with_name("touch-fixture.js").read_text()
             profile=base64.b64encode(properties.stdout).decode()
-            ref=page.evaluate(code,{"mode":"glass","grid":1,"profile":profile,
+            ref=page.evaluate(code,{"mode":"feline" if feline else "glass","grid":1,"profile":profile,
                                     "frames":[refs[tick]]*2,"events":events})
             commands="".join(" ".join(map(str,event))+"\n" for event in events).encode()
-            native=native_output(executable,image*2+properties.stdout+commands,["touch-mixed","15","1"])
+            native=native_output(executable,image*2+properties.stdout+commands,["touch-mixed",str(mode),"1"])
             assert native.returncode==0 and len(native.stdout)==len(image)*len(ref)
             assert any(native.stdout[i:i+len(image)]!=image for i in range(0,len(native.stdout),len(image)))
             for i,frame in enumerate(ref):
@@ -1062,7 +1110,7 @@ def check_glass_eye(browser,url,executable):
         viewer=context.new_page()
         viewer.goto(url+"firmware-sim.html")
         viewer.locator("#loopFile").set_input_files(
-            {"name":"glass-eye.bin","mimeType":"application/octet-stream","buffer":data})
+            {"name":"painted-eye.bin","mimeType":"application/octet-stream","buffer":data})
         viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
         slider=viewer.locator("#position")
         count=int(slider.get_attribute("max"))+1
@@ -1075,7 +1123,7 @@ def check_glass_eye(browser,url,executable):
             viewer.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=pos)
             assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),native.stdout[i*stride:(i+1)*stride]))<=2
         context.close()
-        print(f"PASS Studio Glass Eye at {width}px, {len(refs)} captured frames, "
+        print(f"PASS Studio {name} at {width}px, {len(refs)} captured frames, "
               f"maximum/mean RGB errors {peak}/{mean:.3f}")
 
 
@@ -1433,7 +1481,9 @@ def main():
                     check_fade_checkpoint(page,executable)
                     check_authored_fades(browser,url,executable)
                     check_pixel_melt(browser,url,executable)
-                    check_glass_eye(browser,url,executable)
+                    check_painted_eye(browser,url,executable,15,"Glass eye")
+                    check_painted_eye(browser,url,executable,16,"Feline gaze")
+                    check_feline_pop(page,executable)
                     browser.close()
             finally:
                 server.shutdown()

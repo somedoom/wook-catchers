@@ -2,7 +2,7 @@ import {packColour} from './colour.js';
 import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
-const supportedMode=value=>[0,3,6,7,9,13,14,15,20].includes(value);
+const supportedMode=value=>[0,3,6,7,9,13,14,15,16,20].includes(value);
 const supportedMaterial=value=>value===2||value===4||value===6;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
@@ -11,19 +11,30 @@ const flakeFields=['x','y','r','vx','vy','angle','spin','phase','age'];
 const lavaFields=['x','y','r','vx','vy','phase','warmth','travelX','travelY'];
 
 export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,origin,seed,
-                                         phase,flowTime,brushDistance,palette,vortex,eye}) {
- if(!state||!supportedMode(mode)||!supportedMaterial(material)||(mode===3&&!vortex)||(mode===15&&!eye))return null;
+                                         phase,flowTime,brushDistance,palette,vortex,eye,iris}) {
+ if(!state||iris===false||!supportedMode(mode)||!supportedMaterial(material)||
+    (mode===3&&!vortex)||((mode===15||mode===16)&&!eye))return null;
  const {bubbles,bursts,particles,wake,time}=state;
- const tagged=particles.some(body=>body.mat===6);
+ const tagged=Boolean(iris)||particles.some(body=>body.mat===6);
  const tracks=new Map();
- for(const group of [bubbles,bursts,particles])for(const body of group){
+ function collect(body){
   const track=body.tint?.palette;
   if(track&&!tracks.has(track))tracks.set(track,tracks.size+1);
+ }
+ for(const group of [bubbles,bursts,particles])group.forEach(collect);
+ if(iris){
+  if(iris.sites.some(({deposit})=>!supportedMaterial(deposit.mat)))return null;
+  for(const site of iris.sites)collect(site.deposit);
+  if(iris.surface){
+   const layer=iris.surface;
+   if(layer.particles.some(body=>!supportedMaterial(body.mat)))return null;
+   for(const group of [layer.bubbles,layer.bursts,layer.particles])group.forEach(collect);
+  }
  }
  if(palette&&!tracks.has(palette))tracks.set(palette,tracks.size+1);
  if(tracks.size>(tagged?302:155)||bubbles.length>56||bursts.length>24||particles.length>440)return null;
 
- const data=new Uint8Array(64*1024);
+ const data=new Uint8Array((iris?128:64)*1024);
  const view=new DataView(data.buffer);
  let offset=0;
  const byte=value=>{view.setUint8(offset++,value);};
@@ -43,9 +54,7 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
   byte(track.colours.length);byte(Math.round(secondsPerStop*100));
   for(const rgb of track.colours){byte(rgb>>16);byte(rgb>>8);byte(rgb);}
  }
- function bodyState(body,fields) {
-  for(const key of fields)number(body[key]);
-  const tint=body.tint;
+ function tintState(tint) {
   const track=tracks.get(tint?.palette)??0;
   trackIndex(track);
   if(track){
@@ -54,36 +63,64 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
    number(at<0?at+n:at);
   }else integer(tint??0);
  }
- for(const body of bubbles)bodyState(body,filmFields);
- for(const body of bursts)bodyState(body,burstFields);
- for(const body of particles){
-  if(tagged)byte(body.mat);
-  bodyState(body,body.mat===6?lavaFields:flakeFields);
+ function bodyState(body,fields){
+  for(const key of fields)number(body[key]);
+  tintState(body.tint);
  }
- if(wake)for(const value of wake){view.setFloat32(offset,value,true);offset+=4;}
+ function population(bubbles,bursts,particles,wake){
+  for(const body of bubbles)bodyState(body,filmFields);
+  for(const body of bursts)bodyState(body,burstFields);
+  for(const body of particles){
+   if(tagged)byte(body.mat);
+   bodyState(body,body.mat===6?lavaFields:flakeFields);
+  }
+  if(wake)for(const value of wake){view.setFloat32(offset,value,true);offset+=4;}
+ }
+ population(bubbles,bursts,particles,wake);
  if(mode===3){
   for(const value of vortex.slice(0,5))number(value);
   byte(vortex[5]);
  }
- if(mode===15)for(const value of [eye.x,eye.y,eye.blink,eye.pressure])number(value);
+ if(mode===15||mode===16)for(const value of [eye.x,eye.y,eye.blink,eye.pressure])number(value);
+ if(iris){
+  byte(iris.surface?2:iris.sites.length?1:0);
+  if(iris.sites.length){
+   number(iris.clock);number(iris.refreshTime);byte(iris.cursor);
+   for(const {deposit,last} of iris.sites){
+    byte(deposit.mat);integer(deposit.seed);number(deposit.scale);tintState(deposit.tint);number(last);
+   }
+   if(iris.surface){
+    const layer=iris.surface;
+    number(layer.time);byte(layer.bubbles.length);byte(layer.bursts.length);word(layer.particles.length);byte(layer.wake?1:0);
+    population(layer.bubbles,layer.bursts,layer.particles,layer.wake);
+    [...layer.bubbles,...layer.particles].forEach((body,i)=>{
+     const root=layer.roots[i];
+     byte(body.site.index);number(root.x);number(root.y);
+    });
+   }
+  }
+ }
  return {bytes:data.slice(0,offset),tagged};
 }
 
-export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,timedClips,prelude},style,finish) {
+export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,irisCheckpoint,timedClips,prelude},style,finish) {
  if(timedClips===null)return null;
  const usedMode=mode=>initial.mode===mode||timedClips?.some(({bytes})=>
   bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===mode));
- const vortex=usedMode(3),melt=usedMode(9),glass=usedMode(15);
+ const vortex=usedMode(3),melt=usedMode(9),glass=usedMode(15),feline=usedMode(16);
  let fades=false;
  if(timedClips){
   fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
   clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
    const at=i-i%4;
-   return clip.bytes[at]!==35||((fades||vortex||melt||glass)&&(clip.bytes[at+3]&3));
+   return clip.bytes[at]!==35||((fades||vortex||melt||glass||feline)&&(clip.bytes[at+3]&3));
   })}));
  }
- if((melt||glass)&&!armedCheckpoint)return null;
- if((fades||melt||glass)&&armedCheckpoint)checkpoint=armedCheckpoint;
+ if(feline){
+  checkpoint=prelude?prelude.iris:irisCheckpoint;
+  if(!checkpoint)return null;
+ }else if((melt||glass)&&!armedCheckpoint)return null;
+ else if((fades||melt||glass)&&armedCheckpoint)checkpoint=armedCheckpoint;
  else if(fades){
   // A pending stir can prevent the arming checkpoint. The first captured
   // state still works if its visible frame has no earlier fade to replay.
@@ -104,10 +141,10 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
     return null;
   }
  }
- if((lava||vortex||melt||glass)&&!timedClips)return null;
+ if((lava||vortex||melt||glass||feline)&&!timedClips)return null;
  if(prelude){
   initial=prelude.initial;
-  checkpoint=prelude.checkpoint;
+  if(!feline)checkpoint=prelude.checkpoint;
   clips=[{ticks:1,bytes:prelude.bytes},...clips];
  }
  const legacy=encodeLoop({initial,clips},style,finish);
@@ -118,9 +155,9 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ data[4]=feline?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
  if(prelude)data[11]=2;
- else if(!melt&&!glass&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
+ else if(!melt&&!glass&&!feline&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

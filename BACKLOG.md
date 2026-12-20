@@ -40,6 +40,8 @@ The procedural path rasterizer now reuses the edges that cross each display row.
 
 Studio and new Moon Jelly exports now round each completed physics step to the same fine grid. The crowded full-minute regression stays aligned without adding saved poses. Versions 29 and 30 retain the existing command and checkpoint layout.
 
+Glass Eye replay now uses Studio’s fine-brush magnification for Moss Gel, Plasma and Sea Foam. The iris renderer shades only texture rows that the moving lids can reveal.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

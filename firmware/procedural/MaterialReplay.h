@@ -415,7 +415,11 @@ class MaterialReplay {
       const auto tint=palettes_.deposit(d.paletteAlongStroke,clock_,tint_);
       if (paintedEye()) {
         EyeGeometry(eye_,artTime(),mode_).input(d.x,d.y,[&](double x,double y){d.x=x;d.y=y;});
-        if (mode_==15) d.scale=std::min(2.5,d.scale*(d.material==4?1.45:1.12));
+        if (mode_==15) {
+          // Match the fine materials magnified by Studio's Glass Eye brush.
+          const bool fine=d.material==4||d.material==10||d.material==13||d.material==17;
+          d.scale=std::min(2.5,d.scale*(fine?1.45:1.12));
+        }
       }
       if (d.material==2) soap_.emit(d,tint,recoil);
       else particles_.emit(d,tint,255,palettes_.stops(tint));

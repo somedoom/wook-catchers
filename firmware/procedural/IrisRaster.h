@@ -175,7 +175,15 @@ class IrisRaster {
   }
 
   void project(const EyeGeometry& eye,bool lit) {
-    for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x) {
+    // Project just the texture rows reachable through the moving lids.
+    // Include the antialias samples outside the lid and both bilinear texels.
+    const double half=.99*eye.height+.5;
+    const double scale=120.0/eye.radius;
+    const double center=119.5+(120-eye.y)*scale;
+    const auto bound=[](int row){return std::max(0,std::min(displaySide,row));};
+    const int top=bound(int(std::floor(center-half*scale)));
+    const int bottom=bound(int(std::floor(center+half*scale))+2);
+    for (int y=top;y<bottom;++y) for (int x=0;x<displaySide;++x) {
       auto& pixel=iris_[y*displaySide+x];
       const double dx=x+.5-120,dy=y+.5-120,r=std::hypot(dx,dy);
       const double q=float(r/120),c=float(dx/r),s=float(dy/r),inner=eye.innerRadius(c,s);

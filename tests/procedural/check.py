@@ -2077,6 +2077,23 @@ def check_jelly_motion(page,executable):
               f"{len(test['states'])} sampled poses, maximum arm error {worst:.2g} pixels.")
 
 
+def check_glass_brush_sizes(page,executable):
+    fixture=Path(__file__).with_name("glass-brush-fixture.js").read_text()
+    expected=page.evaluate(fixture)
+    result=native_output(executable,base64.b64decode(expected["file"]),["material-state"])
+    assert result.returncode==0
+    ids={"m":10,"p":13,"s":17,"u":18}
+    actual=[]
+    for line in result.stdout.decode().splitlines():
+        kind,*fields=line.split()
+        if kind in ids:
+            actual.append((ids[kind],float(fields[2])))
+    assert len(actual)==len(expected["expected"])
+    for (material,radius),(reference,reference_radius) in zip(actual,expected["expected"]):
+        assert material==reference and abs(radius-reference_radius)<1e-8,(material,radius,reference_radius)
+    print("PASS Glass Eye brush magnification for Moss Gel, Plasma, Sea Foam and Moon Jelly.")
+
+
 def check_screen_gradient(page,executable):
     expected=page.evaluate("""()=>{
       const canvas=document.createElement('canvas');canvas.width=240;canvas.height=8;
@@ -2429,6 +2446,7 @@ def main():
                     check_anemone_motion(page, executable)
                     check_reef_raster(page, executable)
                     check_screen_gradient(page, executable)
+                    check_glass_brush_sizes(page, executable)
                     assert native_output(executable,b"",["path-winding"]).returncode==0
                     check_jelly_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}

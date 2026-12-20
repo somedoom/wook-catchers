@@ -96,7 +96,7 @@ class IrisBed {
     for (size_t i=0;i<particles_.size();++i) use(particles_.bodies()[i].tint());
   }
 
-  bool restore(CheckpointReader& reader,bool foam) {
+  bool restore(CheckpointReader& reader,uint8_t version) {
     clear();
     const auto state=reader.byte();
     if (!state) return reader.good();
@@ -113,7 +113,7 @@ class IrisBed {
       site.recipe.scale=reader.number(2.5);
       site.recipe.tint=reader.tint();
       site.last=reader.number();
-      if (!validMaterial(site.recipe.material,foam)||site.recipe.scale<.25||site.last< -1||site.last>clock_) return false;
+      if (!validMaterial(site.recipe.material,version)||site.recipe.scale<.25||site.last< -1||site.last>clock_) return false;
     }
     if (state==1) return reader.good();
     time_=reader.number();
@@ -121,14 +121,14 @@ class IrisBed {
     const auto count=reader.word();
     const auto wet=reader.byte();
     if (time_<0 || wet>1 || !soap_.restore(reader,time_,films,bursts) ||
-        !particles_.restore(reader,time_,count,wet,true,16,foam)) return false;
+        !particles_.restore(reader,time_,count,wet,true,16,version)) return false;
     std::array<uint8_t,siteCount> seen{};
     bool valid=true;
     const auto restoreAnchor=[&](uint8_t& site,uint8_t material) -> unsigned {
       site=reader.byte();
       const double x=reader.number(300),y=reader.number(300);
       if (site>=siteCount || sites_[site].recipe.material!=material ||
-          seen[site]>=(material==4?6:material==6?2:material==17?3:1)) {
+          seen[site]>=(material==4?6:material==6?2:material==17?3:material==10?5:1)) {
         valid=false;
         return 0;
       }
@@ -155,7 +155,9 @@ class IrisBed {
   unsigned cursor_=0;
   bool populated_=false,ready_=false;
 
-  static bool validMaterial(uint8_t id,bool foam) { return id==2||id==4||id==6||(foam&&id==17); }
+  static bool validMaterial(uint8_t id,uint8_t version) {
+    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10);
+  }
 
   static Point position(unsigned i) {
     const double angle=i*2.3999632297,r=110*std::sqrt((i+.5)/siteCount);

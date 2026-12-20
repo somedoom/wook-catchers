@@ -179,7 +179,7 @@ class MaterialReplay {
 
   bool restoreCheckpoint() {
     CheckpointReader reader(loop_);
-    const bool foam=loop_.settings().version>=22;
+    const auto version=loop_.settings().version;
     mode_ = reader.byte();
     const auto material = reader.byte();
     const auto size = reader.byte();
@@ -214,10 +214,10 @@ class MaterialReplay {
     }
     palettes_.activate(active);
     return soap_.restore(reader, time, films, bursts) &&
-           particles_.restore(reader,time,particleCount,wet,loop_.taggedCheckpoint(),12,foam) &&
+           particles_.restore(reader,time,particleCount,wet,loop_.taggedCheckpoint(),12,version) &&
            (mode_!=3 || vortex_.restore(reader)) &&
            ((mode_!=5&&mode_!=15&&mode_!=16) || eye_.restore(reader)) &&
-           (loop_.settings().version<18 || iris_->restore(reader,foam)) && reader.done();
+           (loop_.settings().version<18 || iris_->restore(reader,version)) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -227,7 +227,7 @@ class MaterialReplay {
 
   bool supportedMaterial(uint8_t material) const {
     return material==2 || material==4 || material==6 || (material==5&&loop_.settings().version>=21) ||
-           (material==17&&loop_.settings().version>=22);
+           (material==17&&loop_.settings().version>=22) || (material==10&&loop_.settings().version>=23);
   }
   bool supportedMode(uint8_t mode) const {
     return (mode==4 && loop_.settings().version>=20) || (mode==5 && loop_.settings().version>=19) || mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||

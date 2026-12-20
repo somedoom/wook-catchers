@@ -81,7 +81,11 @@ static int material(wook::Source source, const char* command, bool display = fal
         if (b.material==6)
           printf("l %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.lava.warmth,b.lava.travelX,b.lava.travelY);
-        else if (b.material==17)
+        else if (b.material==10) {
+          const auto& moss=particles.moss(b);
+          printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate);
+        } else if (b.material==17)
           printf("s %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.foam.age,b.foam.warmth,b.foam.angle,b.foam.aspect);
         else

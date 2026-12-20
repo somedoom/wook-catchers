@@ -541,7 +541,7 @@ export function makeMaterialBodies() {
     return !!bodies.length||hasInk;
   }
   function checkpoint() {
-    if(ink.wet||pendingWake||bodies.some(b=>b.mat!==GLITTER&&b.mat!==LAVA&&b.mat!==FOAM))return null;
+    if(ink.wet||pendingWake||bodies.some(b=>b.mat!==GLITTER&&b.mat!==LAVA&&b.mat!==FOAM&&b.mat!==MOSS))return null;
     if(!mixedWake)return {particles:bodies,wake:null};
     const wake=new Float32Array(24*24*2);
     let i=0;

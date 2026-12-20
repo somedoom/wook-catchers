@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Moss Gel, version 23
+
+Moss Gel uses material ID 10. Its tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, root X, root Y, age, size, reach, lean, press, squash, compression rate and charge as sixteen little-endian binary64 values. Write a byte for the dew capsule, zero or one, followed by the standard tagged tint. An iris site can also use ID 10. Its attachment uses the same position record as the other anchored materials.
+
+Version 23 restores the planted clumps at arming and applies the recorded brush contacts and physics steps. Replay grows the stems from their roots and renders the leaves and dew from the plant’s state. A take with existing moss uses version 23 when another brush is selected at arming. The opening state and event stream share the 256 KiB file limit.
+
 ## Sea Foam, version 22
 
 Sea Foam uses material ID 17 in brush cues, iris site recipes and tagged `SNP2` particle records. Each existing foam film stores its X and Y position, radius, X and Y velocity, phase, age, warmth, angle and aspect as ten little-endian binary64 values, followed by the tagged tint. The fields describe the live raft at arming. The simulator advances its drainage, soft contacts and flow using the recorded physics cues. The height field and lighting are rendered during playback.

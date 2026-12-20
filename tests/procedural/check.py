@@ -1207,10 +1207,14 @@ def check_bloom_touch(page,executable,data,visible):
     print(f"PASS Prism Bloom layered tap, hold, drag and release against Studio touchback, maximum RGB error {peak}")
 
 
-def check_material_download(browser,url,executable,foam=False):
-    name="Sea foam" if foam else "Ink drop"
-    version=22 if foam else 21
-    traits=[.91,.77,.28] if foam else [1.16,-.16,.64]
+def check_material_download(browser,url,executable,name):
+    version,traits={
+        "Ink drop":(21,[1.16,-.16,.64]),
+        "Sea foam":(22,[.91,.77,.28]),
+        "Moss gel":(23,[.71,.08,.23]),
+    }[name]
+    second_page = name!="Ink drop"
+    moss = name=="Moss gel"
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1220,14 +1224,14 @@ def check_material_download(browser,url,executable,foam=False):
         page=context.new_page()
         page.goto(url)
         screen=page.locator("#screen")
-        if foam:
+        if second_page:
             page.locator("#matNext").click()
         page.get_by_role("button",name=name,exact=True).click()
 
         def stroke(x,y):
             screen.scroll_into_view_if_needed()
             box=screen.bounding_box()
-            if foam:
+            if second_page:
                 screen.click(position={"x":x*box["width"],"y":y*box["height"]})
                 box=screen.bounding_box()
             page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
@@ -1252,9 +1256,9 @@ def check_material_download(browser,url,executable,foam=False):
         if not warm:
             page.locator("#freeMode").click()
             page.wait_for_timeout(420)
-        if foam:
+        if second_page:
             page.locator("#matPrev").click()
-        page.get_by_role("button",name="Lava" if foam else "Glitter",exact=True).click()
+        page.get_by_role("button",name="Lava" if second_page else "Glitter",exact=True).click()
         stroke(.37,.46)
         page.wait_for_timeout(320)
         page.locator("#stop").click()
@@ -1263,7 +1267,7 @@ def check_material_download(browser,url,executable,foam=False):
             page.locator("#downloadProceduralLoop").click()
         raw=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        prelude=warm and not foam
+        prelude=warm and not second_page
         assert raw[4]==version and raw[11]==2*prelude and len(raw)<8192
         assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
         assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
@@ -1281,8 +1285,11 @@ def check_material_download(browser,url,executable,foam=False):
             errors=[abs(ref[j]-rendered[j]) for j in visible]
             peak=max(peak,max(errors))
             mean=max(mean,sum(errors)/len(errors))
-            assert sum(error>25 for error in errors)/len(errors)<.002,(width,i,max(errors),mean)
-        assert mean<=.18,(width,peak,mean)
+            assert sum(error>25 for error in errors)/len(errors)<(.006 if moss else .002),(width,i,max(errors),mean)
+            if moss:
+                painted=sum(bool(ref[j] or rendered[j]) for j in visible)
+                assert sum(errors)<=8*max(1,painted),(width,i,max(errors),painted)
+        assert mean<=(.65 if moss else .18),(width,peak,mean)
         if warm:
             profile=native_output(executable,raw,["material-profile","0"])
             assert profile.returncode==0 and len(profile.stdout)==4800 and round(traits[0]*150) in profile.stdout[::3]
@@ -1715,6 +1722,36 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_moss_spring(page,executable):
+    fixture=Path(__file__).with_name("moss-fixture.js").read_text()
+    test=page.evaluate(fixture)
+    raw=base64.b64decode(test["file"])
+    assert raw[4]==23 and raw[11]==0 and raw[-4:]==b"SNP2"
+    assert native_output(executable,raw[:4]+bytes([22])+raw[5:],["material-state"]).returncode!=0
+    size,=struct.unpack_from("<I",raw,len(raw)-8)
+    capsule=len(raw)-8-size+55+1+16*8
+    assert raw[capsule] in (0,1)
+    assert native_output(executable,raw[:capsule]+bytes([2])+raw[capsule+1:],["material-state"]).returncode!=0
+    result=native_output(executable,raw,["material-state"])
+    assert result.returncode==0
+    native=[]
+    for line in result.stdout.decode().splitlines():
+        if line.startswith("m "):
+            native[-1].append([float(value) for value in line.split()[1:]])
+        else:
+            tick,mode,grid,films,bursts=map(int,line.split())
+            assert tick==len(native) and mode==20 and not films and not bursts
+            native.append([])
+    assert list(map(len,native))==[10]*14+[15]*10
+    assert len(native)==len(test["states"])
+    for actual,expected in zip(native,test["states"]):
+        for body,reference in zip(actual,expected):
+            assert max(abs(a-b) for a,b in zip(body,reference))<.00001,(body,reference)
+    compression=[max(body[-2] for body in frame[:5]) for frame in native]
+    assert compression[5]>.02 and compression[9]<compression[5] and compression[13]>compression[9]
+    print("PASS Moss Gel checkpoint, planted taps, compression and recovery, and a new rim planting.")
+
+
 def check_foam_drainage(page,executable):
     fixture=Path(__file__).with_name("foam-fixture.js").read_text()
     reference=page.evaluate(fixture)
@@ -1852,6 +1889,7 @@ def main():
                     check_glitter(page, executable)
                     check_ink_fields(page, executable)
                     check_foam_drainage(page, executable)
+                    check_moss_spring(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -1863,8 +1901,9 @@ def main():
                     check_authored_fades(browser,url,executable)
                     check_pixel_melt(browser,url,executable)
                     check_prism_bloom(browser,url,executable)
-                    check_material_download(browser,url,executable)
-                    check_material_download(browser,url,executable,foam=True)
+                    check_material_download(browser,url,executable,"Ink drop")
+                    check_material_download(browser,url,executable,"Sea foam")
+                    check_material_download(browser,url,executable,"Moss gel")
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

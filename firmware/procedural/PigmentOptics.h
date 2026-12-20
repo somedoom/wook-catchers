@@ -1,6 +1,6 @@
 #pragma once
 
-#include "FoamOptics.h"
+#include "GelOptics.h"
 #include "InkOptics.h"
 #include "MaterialParticles.h"
 #include "Pixels.h"
@@ -13,10 +13,10 @@ class PigmentOptics {
  public:
   PigmentOptics(const MaterialParticles& material,const uint32_t* colours,double time,uint8_t folds)
       : material_(material),colors_(colours),time_(time),folds_(folds) {
-    if (material.foamCount()) rows_.reset(new(std::nothrow) std::array<Row,3>);
+    if (material.foamCount()||material.mossCount()) rows_.reset(new(std::nothrow) std::array<Row,3>);
   }
 
-  bool ready() const { return !material_.foamCount() || bool(rows_); }
+  bool ready() const { return (material_.foamCount()==0&&material_.mossCount()==0) || bool(rows_); }
 
   void row(int y,Rgba* out,uint8_t* ids=nullptr,const InkPlume::Paint* ink=nullptr) const {
     std::fill_n(out,displaySide,Rgba{});
@@ -56,10 +56,10 @@ class PigmentOptics {
       const auto color=middle.tint[x];
       const auto id=middle.id[x];
       if (id==5) out[x]=shadeInk(h,color,studioSoftbox(x,y));
-      else if (id==17) {
+      else if (id==17||id==10) {
         const double dx=(double(middle.height[x-1])-middle.height[x+1])*.66;
         const double dy=(double(above.height[x])-below.height[x])*.66;
-        out[x]=shadeFoam(x,y,h,dx,dy,time_,folds_,color);
+        out[x]=shadeGel(x,y,h,dx,dy,time_,folds_,color,id==10);
       } else out[x]={uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),clampByte(255*unit(double(h)/3.2))};
       if (ids) ids[x]=id;
     }
@@ -86,6 +86,7 @@ class PigmentOptics {
       const auto& b=material_.bodies()[i];
       if (b.material==4 && std::abs(b.y-y)<=b.r*5.2+3) flake(row,b,colors_[i]);
       if (b.material==17) foamFilm(row,b,colors_[i]);
+      if (b.material==10) mossGel(row,b,material_.moss(b),colors_[i]);
     }
   }
 
@@ -141,6 +142,28 @@ class PigmentOptics {
       const double rim=std::sqrt(r2)-.89,capX=u+.3,capY=v+.50;
       const double bump=.025*(1-r2)+.83*std::exp(-(rim*rim)/.003)+.3*std::exp(-(capX*capX+capY*capY)/.024);
       if (depth>0) deposit(row,x,bump*depth,tint,17);
+    }
+  }
+
+  static void mossGel(Row& row,const Particle& b,const MossState& moss,uint32_t tint) {
+    const double r=b.r*3.36*(.68+.35*(1-std::exp(-moss.age*2)));
+    const double aspect=1.13+.43*moss.squash,a=moss.squash*.2,rx=r*aspect,ry=r/aspect;
+    const double reach=std::max(rx,ry);
+    if (row.y<std::floor(moss.ay-reach)||row.y>std::ceil(moss.ay+reach)) return;
+    const int lo=std::max(0,int(std::floor(moss.ax-reach))),hi=std::min(displaySide-1,int(std::ceil(moss.ax+reach)));
+    const double c=std::cos(a),s=std::sin(a),oy=row.y-moss.ay;
+    for (int x=lo;x<=hi;++x) {
+      const double ox=x-moss.ax,u=(ox*c+oy*s)/rx,v=(oy*c-ox*s)/ry,r2=u*u+v*v;
+      if (r2>=1) continue;
+      const double bump=5*(1-r2)*(1-r2),old=row.height[x];
+      const uint8_t id=row.id[x];
+      if (id==10) row.height[x]=old+bump*(1-old/7.5);
+      else row.height[x]=std::max(bump,old);
+      if (old && (id==5 || (id==10&&(tint||row.tint[x])))) {
+        const auto previous=row.tint[x]?row.tint[x]:id==5?0x19c56f5:0x141cca0;
+        row.tint[x]=mixTint(previous,tint?tint:0x141cca0,bump/(old+bump));
+      } else if (!old||bump>old*.42) row.tint[x]=tint;
+      if (!old||bump>old*.42) row.id[x]=10;
     }
   }
 

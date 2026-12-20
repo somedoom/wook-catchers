@@ -7,6 +7,7 @@
 #include "MaterialResponse.h"
 #include "MaterialProjection.h"
 #include "MirrorTiles.h"
+#include "MossRaster.h"
 #include "MaterialReplay.h"
 #include "SoapSpray.h"
 #include "SoapOptics.h"
@@ -19,6 +20,7 @@ class ParticleSurface {
   explicit ParticleSurface(const MaterialReplay& player)
       : pigment_(player.visibleParticles(),colours_.data(),player.artTime(),player.folds()),
         lava_(player.visibleParticles(),player.artTime(),player.mode()==6,colours_.data()),
+        moss_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);}),
         hasPigment_(player.visibleParticles().size()>player.visibleParticles().lavaCount()) {
     for (size_t i=0; i<player.visibleParticles().size(); ++i)
       colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
@@ -31,9 +33,10 @@ class ParticleSurface {
     if (hasPigment_||ink_) pigment_.row(y,pixels,ids,ink_);
     else std::fill_n(pixels,displaySide,Rgba{});
     lava_.row(y,pixels,ids);
+    moss_.row(y,pixels,ids);
   }
 
-  bool ready() const { return pigment_.ready(); }
+  bool ready() const { return pigment_.ready()&&moss_.ready(); }
 
   Rgba sample(int x,int y) const { return cachedRow(y).pixels[x]; }
 
@@ -51,6 +54,7 @@ class ParticleSurface {
   std::array<uint32_t,MaterialParticles::capacity> colours_;
   PigmentOptics pigment_;
   LavaOptics lava_;
+  MossRaster moss_;
   bool hasPigment_;
   const InkPlume::Paint* ink_=nullptr;
   mutable std::array<Row,4> rows_;

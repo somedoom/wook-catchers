@@ -2,7 +2,7 @@ import {packColour} from './colour.js';
 import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
-const supportedMode=value=>[0,3,6,7,9,13,14,20].includes(value);
+const supportedMode=value=>[0,3,6,7,9,13,14,15,20].includes(value);
 const supportedMaterial=value=>value===2||value===4||value===6;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
@@ -11,8 +11,8 @@ const flakeFields=['x','y','r','vx','vy','angle','spin','phase','age'];
 const lavaFields=['x','y','r','vx','vy','phase','warmth','travelX','travelY'];
 
 export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,origin,seed,
-                                         phase,flowTime,brushDistance,palette,vortex}) {
- if(!state||!supportedMode(mode)||!supportedMaterial(material)||(mode===3&&!vortex))return null;
+                                         phase,flowTime,brushDistance,palette,vortex,eye}) {
+ if(!state||!supportedMode(mode)||!supportedMaterial(material)||(mode===3&&!vortex)||(mode===15&&!eye))return null;
  const {bubbles,bursts,particles,wake,time}=state;
  const tagged=particles.some(body=>body.mat===6);
  const tracks=new Map();
@@ -65,6 +65,7 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
   for(const value of vortex.slice(0,5))number(value);
   byte(vortex[5]);
  }
+ if(mode===15)for(const value of [eye.x,eye.y,eye.blink,eye.pressure])number(value);
  return {bytes:data.slice(0,offset),tagged};
 }
 
@@ -72,17 +73,17 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  if(timedClips===null)return null;
  const usedMode=mode=>initial.mode===mode||timedClips?.some(({bytes})=>
   bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===mode));
- const vortex=usedMode(3),melt=usedMode(9);
+ const vortex=usedMode(3),melt=usedMode(9),glass=usedMode(15);
  let fades=false;
  if(timedClips){
   fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
   clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
    const at=i-i%4;
-   return clip.bytes[at]!==35||((fades||vortex||melt)&&(clip.bytes[at+3]&3));
+   return clip.bytes[at]!==35||((fades||vortex||melt||glass)&&(clip.bytes[at+3]&3));
   })}));
  }
- if(melt&&!armedCheckpoint)return null;
- if((fades||melt)&&armedCheckpoint)checkpoint=armedCheckpoint;
+ if((melt||glass)&&!armedCheckpoint)return null;
+ if((fades||melt||glass)&&armedCheckpoint)checkpoint=armedCheckpoint;
  else if(fades){
   // A pending stir can prevent the arming checkpoint. The first captured
   // state still works if its visible frame has no earlier fade to replay.
@@ -103,7 +104,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
     return null;
   }
  }
- if((lava||vortex||melt)&&!timedClips)return null;
+ if((lava||vortex||melt||glass)&&!timedClips)return null;
  if(prelude){
   initial=prelude.initial;
   checkpoint=prelude.checkpoint;
@@ -117,9 +118,9 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ data[4]=glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
  if(prelude)data[11]=2;
- else if(!melt&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
+ else if(!melt&&!glass&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

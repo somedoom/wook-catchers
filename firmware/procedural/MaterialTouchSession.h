@@ -9,6 +9,7 @@ struct TouchView {
   MaterialTouch::Mode mode;
   uint8_t grid, folds;
   double phase;
+  TouchPoint pupil{120,120};
 
   TouchView(MaterialTouch::Mode mode,uint8_t grid,uint8_t folds,double phase=0)
       : mode(mode),grid(grid),folds(folds),phase(phase) {}
@@ -23,6 +24,7 @@ struct TouchView {
       case 9: return {Mode::Melt,grid,folds};
       case 13: return {Mode::Crystal,grid,folds,phase};
       case 14: return {Mode::Solar,grid,folds};
+      case 15: return {Mode::Glass,grid,folds};
       default: return {Mode::Free,grid,folds};
     }
   }
@@ -84,9 +86,9 @@ class MaterialTouchSession {
 
   template <class Read>
   Rgba sample(const Read& read,int x,int y) const {
-    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds,false,view_.phase);
+    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds,false,view_.phase,view_.pupil);
     if (!previous_) return current;
-    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds,false,old_.phase);
+    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds,false,old_.phase,old_.pupil);
     return crossfade(outgoing,current,blend_*blend_*(3-2*blend_));
   }
 

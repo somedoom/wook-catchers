@@ -77,6 +77,12 @@ void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain,
       vy = jet*v/std::max(8.0,r);
       break;
     }
+    case 15: {
+      const double spin=.36*std::sin(.73*time)+.014*(grip.x-120);
+      vx=(grip.x-120)*.7-(b.y-120)*spin;
+      vy=(grip.y-120)*.85+(b.x-120)*spin;
+      break;
+    }
     default: return;
   }
   b.vx += (vx - b.vx * .62) * gain;

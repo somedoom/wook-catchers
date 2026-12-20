@@ -43,12 +43,18 @@ bool renderFrame(uint16_t frame) {
   surfaces[0].draw(primary,optics,first.data(),scratch.data());
   response=surfaces[0].response(primary,optics,scratch.data(),profile,true);
   view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
+  view.pupil={primary.eye().x,primary.eye().y};
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
     MaterialDisplay incoming(take->incoming());
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
     const auto a=[](int x,int y){return first[y*side+x];};
     const auto b=[](int x,int y){return second[y*side+x];};
+    if (primary.mode()==15 && take->incoming().mode()==15) {
+      const auto& eye=take->incoming().eye();
+      view.pupil.x+=(eye.x-view.pupil.x)*mix.mix;
+      view.pupil.y+=(eye.y-view.pupil.y)*mix.mix;
+    }
     const uint8_t blend=primary.settings().blend;
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
       combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);

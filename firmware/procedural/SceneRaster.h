@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GlassIrisRaster.h"
 #include "LiveFadeRaster.h"
 #include "MaterialRaster.h"
 #include "PixelMeltRaster.h"
@@ -51,10 +52,15 @@ class SceneRaster {
 
   TouchResponse response(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* scratch,
                          MaterialResponseMap& map,bool allowUniform=false) {
-    if (scene.mode()!=9) return rasterResponse(optics,scratch,map,allowUniform);
-    enter(scene);
-    response_.draw(scratch,scene.meltTime(),false);
-    map.record([&](int x,int y){return PixelMeltRaster::unpremultiply(scratch[y*displaySide+x]);});
+    if (scene.mode()==15) {
+      auto* plane=iris_.responsePlane();
+      iris_.draw(optics,GlassEye(scene.eye(),scene.artTime()),plane,scratch,true);
+      map.record([&](int x,int y){return plane[y*displaySide+x];});
+    } else if (scene.mode()==9) {
+      enter(scene);
+      response_.draw(scratch,scene.meltTime(),false);
+      map.record([&](int x,int y){return PixelMeltRaster::unpremultiply(scratch[y*displaySide+x]);});
+    } else return rasterResponse(optics,scratch,map,allowUniform);
     TouchResponse traits;
     traits.map=&map;
     return traits;
@@ -62,12 +68,15 @@ class SceneRaster {
 
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
-    if (scene.mode()!=9) {
+    if (scene.mode()==15) {
+      iris_.draw(optics,GlassEye(scene.eye(),scene.artTime()),output,scratch);
+    } else if (scene.mode()==9) {
+      enter(scene);
+      melt_.draw(output,scene.meltTime(),true);
+    } else {
       drawRaster(optics,output,scratch);
       return;
     }
-    enter(scene);
-    melt_.draw(output,scene.meltTime(),true);
     const ColourGrade grade(scene.colour());
     for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x) {
       auto& pixel=output[y*displaySide+x];
@@ -83,6 +92,7 @@ class SceneRaster {
   }
 
   LiveFadeRaster fade_;
+  GlassIrisRaster iris_;
   PixelMeltRaster melt_,response_;
   uint32_t generation_=0,pass_=0;
 };

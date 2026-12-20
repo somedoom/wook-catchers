@@ -1077,7 +1077,7 @@ function exportCheckpoint(take=recording){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
   origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,
-  vortex:mode===3?water.vortexState():null
+  vortex:mode===3?water.vortexState():null,eye:mode===15?eye.pose:null
  });
 }
 function record(now){
@@ -1201,7 +1201,10 @@ function tick(now){
  gesture.engagement+=((held?1:0)-gesture.engagement)*(1-Math.exp(-dt*(held?12:3.5)));
  gesture.focusX+=((held?gesture.x:120)-gesture.focusX)*follow;
  gesture.focusY+=((held?gesture.y:120)-gesture.focusY)*follow;
- if(isEye(mode)&&hasPaint)eye.step(dt,activePointer!==null,reduced,eyeStir,mode);
+ if(isEye(mode)&&hasPaint){
+  eye.step(dt,activePointer!==null,reduced,eyeStir,mode);
+  if(mode===15&&state==='recording')recording.eyeState(eye.pose);
+ }
  gesture.held=activePointer!==null;
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
  if(hasPaint&&isParticleEye(mode))irisParticles.advance(dt,current);

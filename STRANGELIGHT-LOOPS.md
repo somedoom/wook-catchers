@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Glass Eye, version 17
+
+Takes that use Glass Eye (mode 15) use version 17. When the saved checkpoint is in Glass Eye, append four little-endian binary64 values in this order: pupil X, pupil Y, blink amplitude and focus. X is between 77 and 163, Y is between 91 and 149, and blink and focus are between zero and one.
+
+A timed physics batch can end its input cues with four consecutive pose opcodes before opcode 23. Opcode 40 is pupil X and opcode 41 is pupil Y, each an unsigned little-endian 24-bit value at 65,536 units per pixel. Opcode 42 is blink amplitude and opcode 43 is focus, each at 1,048,576 units per whole value. These cues drive the lens projection, the gaze-linked current, and the fluid displacement as the lids open and close. Painted lens color and reflections are generated during playback. Header byte 11 keeps the armed checkpoint and Pixel Melt history behavior from version 16.
+
 ## Pixel Melt, version 16
 
 Takes that use Pixel Melt (mode 9) use version 16. The checkpoint belongs to arming, or to entering Pixel Melt when the take opens with tiles already on the dish. Opcode 37 records the draw time in unsigned hundredths of a millisecond since the procedural capture began. Opcode 38 packs the left, top, exclusive right and exclusive bottom tile indices in four consecutive six-bit fields, with the left index in the least significant bits. It follows the draw time and can repeat in consecutive range and birth pairs. Opcode 39 carries the birth time in the same units. A range identifies which four-pixel tiles are eligible for sampling. Recreate each tile's texture, coverage and average color from the procedural paint at that draw, then use its age and column to place its fall, trails and landing on the circular rim. The response plane samples material properties through the same geometry. The file carries no tile images.

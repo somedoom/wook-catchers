@@ -64,7 +64,7 @@ class MaterialSpring {
     down_ = false;
   }
 
-  void advance(double now, double elapsed, uint8_t grid,const TouchResponse& response) {
+  void advance(double now, double elapsed, uint8_t grid,const TouchResponse& response,double strength=.58) {
     if (!active_) return;
     const double side = double(displaySide)/grid;
     if (grid_ != grid) {
@@ -95,7 +95,7 @@ class MaterialSpring {
         const double speed=9+8*traits.travel,decay=response.map?std::exp(-speed*dt):uniformDecay;
         if (pressed) {
           const double u = x*step-px, v = y*step-py, r = std::sqrt(u*u+v*v+120);
-          const double near = std::exp(-r*r/3700)*.58;
+          const double near = std::exp(-r*r/3700)*strength;
           const double radial=push/r-pull*.36, swirl=traits.drift*(pull*.32+push*.015);
           tx=near*(traits.travel*(u*radial-v*swirl)+carry*travelX);
           ty=near*(traits.travel*(v*radial+u*swirl)+carry*travelY-traits.lift*(pull*13+push*.6));
@@ -145,7 +145,7 @@ class MaterialSpring {
 // state belongs to the screen, independently of WOOK's recorded gestures.
 class MaterialTouch {
  public:
-  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt };
+  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass };
 
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
@@ -159,6 +159,8 @@ class MaterialTouch {
     waves_ = 0;
     zoom_ = fold_ = scale_ = morph_ = bloom_ = 0;
     lastTap_ = false;
+    wince_=gazeUntil_=-10000;
+    gazeX_=gazeY_=dilation_=blink_=0;
   }
 
   void start(TouchPoint p,double now,bool continuing=false) {
@@ -170,6 +172,10 @@ class MaterialTouch {
     tapped_ = -10000;
     down_ = true;
     dragging_ = rendered_ = false;
+    if (mode_==Mode::Glass) {
+      eyePoint_=p;
+      if (!continuing) wince_=now;
+    }
     if (mode_ == Mode::Kaleidoscope) {
       contact_ = p;
       moved_ = false;
@@ -194,6 +200,7 @@ class MaterialTouch {
     }
     point_=p;
     spring_.move(p);
+    if (mode_==Mode::Glass && distance(p,eyePoint_)>=2) eyePoint_=p;
     if (mode_ != Mode::Kaleidoscope || distance(p,contact_)<2) return;
     const auto old=contact_;
     contact_=p;
@@ -221,7 +228,18 @@ class MaterialTouch {
     }
     rendered_=true;
     grid_=grid>=1&&grid<=6?grid:1;
-    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1,response);
+    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1,response,mode_==Mode::Glass?.32:.58);
+    if (mode_==Mode::Glass) {
+      const double requested=down_?binding((now-start_-180)/850,0,1):0;
+      dilation_+=(requested-dilation_)*(1-std::exp(-dt/(requested>dilation_?85:240)));
+      const bool aiming=down_||now<gazeUntil_;
+      const double follow=1-std::exp(-dt/(aiming?75:165));
+      gazeX_+=((aiming?(eyePoint_.x-120)*.28:0)-gazeX_)*follow;
+      gazeY_+=((aiming?(eyePoint_.y-120)*.18:0)-gazeY_)*follow;
+      const double age=std::max(0.0,now-wince_),open=std::max(0.0,1-(age-85)/230);
+      blink_=age<85?std::sin(age/85*pi*.5):open*open;
+      return;
+    }
     if (mode_==Mode::Kaleidoscope) {
       advanceKaleidoscope(now,dt);
       return;
@@ -245,8 +263,9 @@ class MaterialTouch {
 
   template <class Read>
   Rgba sample(const Read& read,int x,int y,uint8_t folds=10,uint8_t original=10,
-              bool refold=false,double phase=0) const {
+              bool refold=false,double phase=0,TouchPoint pupil={120,120}) const {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
+    if (mode_==Mode::Glass) return glassSample(displaced,x,y,pupil);
     if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
     if (mode_==Mode::Free || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
       return displaced(x,y);
@@ -320,6 +339,8 @@ class MaterialTouch {
   double start_=0,lastMove_=0,releaseAt_=0,tapped_=-10000;
   double hold_=0,dx_=0,dy_=0,turn_=0,rotation_=0,pulse_=0;
   double time_=0,tapAge_=0;
+  TouchPoint eyePoint_{120,120};
+  double wince_=-10000,gazeUntil_=-10000,gazeX_=0,gazeY_=0,dilation_=0,blink_=0;
   uint8_t grid_=1;
   bool down_=false,dragging_=false,rendered_=false,waiting_=false;
 
@@ -373,6 +394,22 @@ class MaterialTouch {
     return touchSample(read,119.5+radius*std::cos(mirrored),119.5+radius*std::sin(mirrored));
   }
 
+  template<class Read>
+  Rgba glassSample(const Read& read,int x,int y,TouchPoint pupil) const {
+    if (blink_==0 && dilation_<.002 && std::abs(gazeX_)+std::abs(gazeY_)<.035) return read(x,y);
+    const double u=(x-120)/118.0,v=y-120;
+    if (std::abs(u)>=1) return read(x,y);
+    const double lid=85*(1-u*u),outer=std::min(120.0,lid+26),height=std::abs(v);
+    if (v< -outer || v>=outer) return read(x,y);
+    const double opening=lid*(1-.89*blink_);
+    const double mass=height<opening?height*lid/opening:lid+(height-opening)*(outer-lid)/(outer-opening);
+    const double sy=120+std::copysign(mass,v),dx=x-pupil.x,dy=sy-pupil.y;
+    const double gain=std::max(0.0,1-(dx*dx+dy*dy)/(87*87))*std::min(1.0,(outer-mass)/24);
+    const double focus=dilation_*gain*.39;
+    const double fromX=x-gazeX_*gain,fromY=sy-gazeY_*gain;
+    return touchSample(read,fromX+(pupil.x-fromX)*focus,fromY+(pupil.y-fromY)*focus);
+  }
+
   void finish(double now,bool cancel) {
     spring_.end(now,cancel);
     if (mode_==Mode::Kaleidoscope) {
@@ -383,6 +420,9 @@ class MaterialTouch {
       }
       turn_=std::atan2(std::sin(turn_),std::cos(turn_));
       rotation_=scale_=morph_=0;
+    } else if (mode_==Mode::Glass && down_) {
+      gazeUntil_=cancel?now:now+420;
+      if (cancel) wince_=-10000;
     } else if (down_&&!cancel&&!dragging_&&now-start_<280) tapped_=now;
     down_=waiting_=false;
   }

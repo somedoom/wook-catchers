@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Checkpoint.h"
+#include "GlassEye.h"
 #include "MaterialParticles.h"
 #include "Mixer.h"
 #include "MaterialProjection.h"
@@ -55,6 +56,7 @@ class MaterialReplay {
     focusX_ = focusY_ = 120;
     grip_ = {};
     vortex_ = {};
+    eye_=nextEye_={};
     vortexHold_=false;
     palettes_.clear();
     display_ = {};
@@ -117,6 +119,7 @@ class MaterialReplay {
   const Soap& soap() const { return soap_; }
   const MaterialParticles& particles() const { return particles_; }
   uint8_t mode() const { return mode_; }
+  const EyeState& eye() const { return eye_; }
   uint32_t meltTime() const { return meltTime_; }
   uint32_t meltPass() const { return meltPass_; }
   uint32_t meltGeneration() const { return meltGeneration_; }
@@ -143,6 +146,7 @@ class MaterialReplay {
   double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
   FlowGrip grip_;
   Vortex vortex_;
+  EyeState eye_,nextEye_;
   uint32_t meltTime_=0,meltPass_=0,meltBounds_=0,meltGeneration_=0;
   bool vortexHold_=false;
   PaintFootprint footprint_;
@@ -189,7 +193,7 @@ class MaterialReplay {
     palettes_.activate(active);
     return soap_.restore(reader, time, films, bursts) &&
            particles_.restore(reader, time, particleCount, wet, loop_.taggedCheckpoint()) &&
-           (mode_!=3 || vortex_.restore(reader)) && reader.done();
+           (mode_!=3 || vortex_.restore(reader)) && (mode_!=15 || eye_.restore(reader)) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -199,7 +203,7 @@ class MaterialReplay {
 
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
   bool supportedMode(uint8_t mode) const {
-    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || mode == 20;
+    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) || mode == 20;
   }
   bool supportedCue(Cue cue) const {
     switch (cue.op) {
@@ -212,7 +216,8 @@ class MaterialReplay {
       case Op::GripX: case Op::GripY: case Op::GripDx: case Op::GripDy:
       case Op::FocusX: case Op::FocusY:
       case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: case Op::VortexHold:
-      case Op::MeltDraw: case Op::MeltTiles: case Op::MeltBirth: return true;
+      case Op::MeltDraw: case Op::MeltTiles: case Op::MeltBirth:
+      case Op::EyeX: case Op::EyeY: case Op::EyeBlink: case Op::EyeFocus: return true;
       default: return false;
     }
   }
@@ -235,6 +240,15 @@ class MaterialReplay {
                [&](const SoapFilm& film){particles_.recoil(film);},grip_,vortex);
   }
 
+  void stir(double x,double y,double dx,double dy,double size) {
+    particles_.stir(work_,x,y,dx,dy,size);
+    soap_.stir(x,y,dx,dy,size);
+  }
+
+  void stirEye(double x,double y,double dx,double dy,double size) {
+    GlassEye(eye_,artTime()).input(x,y,[&](double px,double py){stir(px,py,dx,dy,size);});
+  }
+
   void apply(Cue cue) {
     const auto recoil=[&](const SoapFilm& film){particles_.recoil(film);};
     switch (cue.op) {
@@ -247,6 +261,18 @@ class MaterialReplay {
       case Op::GripY: grip_.y = cue.wide()/65536.0; return;
       case Op::GripDx: grip_.dx = cue.wide()/65536.0-14; return;
       case Op::GripDy: grip_.dy = cue.wide()/65536.0-14; return;
+      case Op::EyeX: nextEye_.x=cue.wide()/65536.0;return;
+      case Op::EyeY: nextEye_.y=cue.wide()/65536.0;return;
+      case Op::EyeBlink: nextEye_.blink=cue.wide()/1048576.0;return;
+      case Op::EyeFocus: {
+        nextEye_.focus=cue.wide()/1048576.0;
+        const auto old=eye_;
+        eye_=nextEye_;
+        GlassEye(eye_,artTime()).wake(old,eye_,[&](double x,double y,double dx,double dy,double size){
+          stirEye(x,y,dx,dy,size);
+        });
+        return;
+      }
       case Op::FocusX: focusX_ = cue.wide()/65536.0; return;
       case Op::FocusY: focusY_ = cue.wide()/65536.0; return;
       case Op::FootprintX: left_=cue.a; right_=cue.b==240?-1:cue.b; return;
@@ -256,12 +282,14 @@ class MaterialReplay {
         hasFootprint_=true;
         return;
       case Op::Physics:
+        if (mode_==15) { grip_.x=eye_.x;grip_.y=eye_.y; }
         for (uint8_t i = 0; i < cue.a; ++i) step();
         if (cue.b) flowTime_ += batchTime_;
         return;
       case Op::Mode:
         if (mode_!=cue.a && cue.a==3) vortex_={};
         if (mode_!=cue.a && cue.a==9) ++meltGeneration_;
+        if (mode_!=cue.a && cue.a==15) eye_={};
         mode_ = cue.a;
         break;
       case Op::VortexHold: vortexHold_=true; return;
@@ -295,12 +323,16 @@ class MaterialReplay {
         vortexHold_=false;
       }
       const auto tint=palettes_.deposit(d.paletteAlongStroke,clock_,tint_);
+      if (mode_==15) {
+        GlassEye(eye_,artTime()).input(d.x,d.y,[&](double x,double y){d.x=x;d.y=y;});
+        d.scale=std::min(2.5,d.scale*(d.material==4?1.45:1.12));
+      }
       if (d.material==2) soap_.emit(d,tint,recoil);
       else particles_.emit(d,tint);
     }, [&](double x,double y,double dx,double dy,double size) {
       if (mode_==3) vortex_.drag(x,y,dx,dy);
-      particles_.stir(work_,x,y,dx,dy,size);
-      soap_.stir(x,y,dx,dy,size);
+      if (mode_==15) stirEye(x,y,dx,dy,size);
+      else stir(x,y,dx,dy,size);
     });
   }
 };

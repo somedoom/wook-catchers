@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth, EyeX, EyeY, EyeBlink, EyeFocus
 };
 
 struct Cue {
@@ -79,10 +79,10 @@ class Loop {
     s.version = h[4]; s.blend = h[6]; s.mode = h[7]; s.material = h[8];
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
     s.checkpointIsDisplay = s.version<14 || h[11]==1;
-    s.hasPrelude = s.version==16 && h[11]==2;
+    s.hasPrelude = s.version>=16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 16 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 17 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
@@ -148,7 +148,8 @@ class Loop {
         const bool continuation = cue.op == Op::GripY || cue.op == Op::GripDx ||
                                   cue.op == Op::GripDy || cue.op == Op::FocusY ||
                                   cue.op == Op::FootprintY || cue.op == Op::FootprintArea;
-        if (continuation && pendingGesture == Op::Wait) return Error::Command;
+        const bool eyeContinuation=cue.op==Op::EyeY || cue.op==Op::EyeBlink || cue.op==Op::EyeFocus;
+        if ((continuation || eyeContinuation) && pendingGesture == Op::Wait) return Error::Command;
         if (cue.op==Op::MeltBirth && pendingGesture!=Op::MeltBirth) return Error::Command;
         pendingGesture = Op::Wait;
         if (cue.op!=Op::MeltTiles && cue.op!=Op::MeltBirth) meltDraw=false;
@@ -204,6 +205,13 @@ class Loop {
             if (prelude) return Error::Command;
             mode=cue.a;
             break;
+          case Op::EyeX:
+            if (mode!=15 || !clockPending) return Error::Command;
+            pendingGesture=Op::EyeY;
+            break;
+          case Op::EyeY: pendingGesture=Op::EyeBlink; break;
+          case Op::EyeBlink: pendingGesture=Op::EyeFocus; break;
+          case Op::EyeFocus: pendingGesture=Op::Physics; break;
           case Op::MeltDraw:
             if (mode!=9 || clockPending || cue.wide()<meltClock) return Error::Command;
             meltClock=cue.wide();
@@ -344,7 +352,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16,17,17,17,17};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -375,6 +383,9 @@ class Loop {
       case Op::FootprintArea: return cue.wide() <= 240u*240*255;
       case Op::Display: return c<=7 && (c&3);
       case Op::MeltDraw: case Op::MeltBirth: return true;
+      case Op::EyeX: return cue.wide()>=77u*65536 && cue.wide()<=163u*65536;
+      case Op::EyeY: return cue.wide()>=91u*65536 && cue.wide()<=149u*65536;
+      case Op::EyeBlink: case Op::EyeFocus: return cue.wide()<=1048576;
       case Op::MeltTiles: {
         const auto bounds=cue.wide();
         const auto left=bounds&63,top=(bounds>>6)&63,right=(bounds>>12)&63,bottom=bounds>>18;

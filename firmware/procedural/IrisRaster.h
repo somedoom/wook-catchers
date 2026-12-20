@@ -13,21 +13,19 @@ class IrisRaster {
  public:
   Rgba* responsePlane() { return spokes_.data(); }
 
-  void draw(MaterialDisplay& optics,const EyeGeometry& eye,Rgba* output,Rgba* scratch,
-            bool properties=false,bool sampled=false) {
+  void draw(MaterialDisplay& optics,const EyeGeometry& eye,Rgba* output,Rgba* scratch,bool sampled=false) {
     for (int y=0;y<displaySide;++y) {
       auto* row=scratch+y*displaySide;
-      if (properties) optics.responseRow(y,row);
-      else optics.materialRow(y,row);
+      optics.materialRow(y,row);
       for (int x=0;x<displaySide;++x) row[x]=throughCanvas(row[x]);
     }
-    drawPigment(scratch,eye,output,properties,sampled);
+    drawPigment(scratch,eye,output,false,sampled);
   }
 
   // The lens receives the unprojected pigment after the same Canvas
   // round trip for both the colour and material-response passes.
   void drawPigment(const Rgba* pigment,const EyeGeometry& eye,Rgba* output,bool properties=false,bool sampled=false) {
-    surround(pigment,!eye.slit&&!eye.grains);
+    surround(pigment,!eye.slit&&!eye.grains,properties);
     const bool lit=!properties&&gather();
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
@@ -43,9 +41,9 @@ class IrisRaster {
       const double t=lidParameter(x0,eye.width);
       columns_[x]={lidHeight(eye,t),eye.height*3.96*(1-2*t)/lidSlope(t,eye.width)};
     }
-    const bool sampledLens=lit&&sampled;
+    const bool sampledLens=sampled;
     if (sampledLens) lens_.prepare(eye);
-    const bool sampledGrains=sampledLens&&eye.grains;
+    const bool sampledGrains=lit&&sampledLens&&eye.grains;
     const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
     const double scale=120.0/eye.radius;
     const double sourceEdge=std::nextafter(displaySide-1.0,0.0);
@@ -70,9 +68,11 @@ class IrisRaster {
             // The transformed image clamps its source texels and applies
             // coverage from the destination rectangle over the lens mask.
             const double area=unit(eye.radius+.5-std::abs(vx))*unit(eye.radius+.5-std::abs(vy));
-            over(dest,samplePigment(read,std::max(0.0,std::min(sourceEdge,sx)),
-                                   std::max(0.0,std::min(sourceEdge,sy))),coverage*area);
-          } else over(dest,samplePigment(read,sx,sy),coverage);
+            const double tx=std::max(0.0,std::min(sourceEdge,sx)),ty=std::max(0.0,std::min(sourceEdge,sy));
+            if (properties) dest=sampleResponse(read,tx,ty,coverage*area);
+            else over(dest,samplePigment(read,tx,ty),coverage*area);
+          } else if (properties) dest=sampleResponse(read,sx,sy,coverage);
+          else over(dest,samplePigment(read,sx,sy),coverage);
         }
       }
     }
@@ -94,6 +94,27 @@ class IrisRaster {
 
   static double unit(double v) { return std::min(1.0,std::max(0.0,v)); }
 
+  template<class Read>
+  static Rgba sampleResponse(const Read& read,double sx,double sy,double coverage) {
+    const int x=std::floor(sx),y=std::floor(sy);
+    if (x<0||y<0||x>=displaySide-1||y>=displaySide-1) return {};
+    const double u=sx-x,v=sy-y;
+    const double weights[]={(1-u)*(1-v),u*(1-v),(1-u)*v,u*v};
+    const Rgba pixels[]={read(x,y),read(x+1,y),read(x,y+1),read(x+1,y+1)};
+    double value[4]={};
+    for (int i=0;i<4;++i) {
+      const auto p=pixels[i];
+      value[0]+=weights[i]*clampByte(p.r*p.a/255.0);
+      value[1]+=weights[i]*clampByte(p.g*p.a/255.0);
+      value[2]+=weights[i]*clampByte(p.b*p.a/255.0);
+      value[3]+=weights[i]*p.a;
+    }
+    const auto alpha=clampByte(value[3]*coverage);
+    if (!alpha) return {};
+    const auto channel=[&](double c){return clampByte(clampByte(c*coverage)*255.0/alpha);};
+    return {channel(value[0]),channel(value[1]),channel(value[2]),alpha};
+  }
+
   static void over(Rgba& to,Rgba from,double opacity=1) {
     const double a=from.a*opacity/255,b=to.a*(1-a)/255;
     const double sum=a+b;
@@ -102,7 +123,7 @@ class IrisRaster {
         clampByte((from.b*a+to.b*b)/sum),clampByte(sum*255)};
   }
 
-  void surround(const Rgba* pigment,bool rotate) {
+  void surround(const Rgba* pigment,bool rotate,bool properties) {
     std::copy_n(pigment,pixels,spokes_.data());
     if (!rotate) return;
     const auto read=[&](int x,int y){return pigment[y*displaySide+x];};
@@ -111,8 +132,14 @@ class IrisRaster {
       const double u=x+.5-120,v=y+.5-120;
       if (u*u+v*v>121*121) continue;
       auto& out=spokes_[y*displaySide+x];
-      for (const double sin : {sine,-sine})
-        over(out,samplePigment(read,119.5-u*.5+v*sin,119.5-v*.5-u*sin));
+      for (const double sin : {sine,-sine}) {
+        const double sx=119.5-u*.5+v*sin,sy=119.5-v*.5-u*sin;
+        if (properties) {
+          const auto p=sampleResponse(read,sx,sy,1);
+          out=overPremultiplied(out,{clampByte(p.r*p.a/255.0),clampByte(p.g*p.a/255.0),
+                                    clampByte(p.b*p.a/255.0),p.a});
+        } else over(out,samplePigment(read,sx,sy));
+      }
     }
   }
 

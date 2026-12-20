@@ -1,4 +1,4 @@
-async ({mode,grid,frames,events,profile,phase,particleFrame,rings}) => {
+async ({mode,grid,frames,events,profile,profiles,phase,particleFrame,rings}) => {
   const {createPlaybackTouch}=await import('./playback-touch.js');
   const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240})
     .getContext('2d',{willReadFrequently:true});
@@ -28,12 +28,13 @@ async ({mode,grid,frames,events,profile,phase,particleFrame,rings}) => {
     }
   }
   function draw(response,now,dt,v){
+    const material=profiles?.[v.mode]??profile;
     response.draw(source,now,dt,v.mode==='kaleidoscope'?v.grid:10,false,null,particleFrame??null,
-                  Array.isArray(profile)?profile:profile?Uint8Array.from(atob(profile),c=>c.charCodeAt(0)):[1.12,.95,.18],{grid:v.grid,fold:v.grid,phase:v.phase,rings});
+                  Array.isArray(material)?material:material?Uint8Array.from(atob(material),c=>c.charCodeAt(0)):[1.12,.95,.18],{grid:v.grid,fold:v.grid,phase:v.phase,rings});
   }
   for(const [op,t,x,y] of events){
     if(op==='i')source.putImageData(input[t],0,0);
-    if(op==='v')follow({mode:['free','tiles','kaleidoscope'][x],grid:y},t);
+    if(op==='v')follow({mode:['free','tiles','kaleidoscope','glass'][x],grid:y},t);
     if(op==='s'){
       const point={x,y};
       contact={origin:point,point,since:t};

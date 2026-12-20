@@ -1055,9 +1055,11 @@ def simulator_touch_samples(page,data,events):
       new Uint8Array(api.memory.buffer,api.wook_input(),bytes.length).set(bytes);
       if(api.wook_open(bytes.length)!==0)throw Error('Open failed');
       const outputs=[];
+      let frame=0;
       for(const [op,now,x,y] of events){
-       if(op==='p'||op==='f'){
-        if(!api.wook_render(0,now,x))throw Error('Render failed');
+       if(op==='i')frame=now;
+       else if(op==='p'||op==='f'){
+        if(!api.wook_render(frame,now,x))throw Error('Render failed');
         if(op==='p'){
          let binary='';
          const buffer=new Uint8Array(api.memory.buffer,api.wook_pixels(),240*240*4);
@@ -1068,6 +1070,91 @@ def simulator_touch_samples(page,data,events):
       }
       return outputs;
     }""",files)
+
+
+def check_eye_touch_response(page):
+    fixture = """async ({mode,mixed})=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makeLoopRecording}=await import('./loops.js');
+      const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
+      const {makePigment}=await import('./pigment.js');
+      const {makeResponseRecorder}=await import('./material-touch.js');
+      const {makeIrisView,irisGeometry,samplesIrisClip}=await import('./iris.js');
+      const sampledIris=samplesIrisClip();
+      const initial={mode,material:4,materialSize:100,fold:10,seed:12,phase:.65,flowTime:0,sampledIris};
+      const physics=makeMaterialPhysics();
+      physics.emit(4,100,135,.7,11,{dx:0,dy:0,scale:1});
+      if(mixed)physics.emit(6,155,94,.7,12,{dx:0,dy:0,scale:1});
+      const eye={x:120,y:120,blink:0,pressure:0};
+      const take=makeLoopRecording(initial,{timed:true});
+      take.armedCheckpoint=take.irisCheckpoint=captureCheckpoint(physics.checkpoint(),{
+        ...initial,size:100,grid:2,brushDistance:0,colour:{hue:0,saturation:100,brightness:100},
+        eye,iris:sampledIris||mode===16?{sites:[],surface:null}:undefined
+      });
+      take.draw(1,false);take.capture(true);
+      const pigment=makePigment();
+      pigment.shade(new ImageData(240,240),initial.phase,physics,10,mode);
+      const iris=makeIrisView(),geometry=irisGeometry(mode,eye,initial.phase,false);
+      const response=makeResponseRecorder()(pigment,(target,layer)=>iris(target,layer,mode,geometry,true));
+      return {file:Array.from(encodeCheckpointLoop(take,0)),profile:Array.isArray(response)
+              ?response:btoa(String.fromCharCode(...response))};
+    }"""
+    events=[["p",0,0],["s",25,62,91],["p",130,40],["p",510,40],
+            ["m",625,98,111],["p",668,38],["m",672,161,103],["p",702,30],
+            ["e",740],["p",810,40],["p",995,40],["p",1370,40]]
+    code=Path(__file__).with_name("touch-fixture.js").read_text()
+    for mode,name in ((15,"glass"),(16,"feline")):
+        for mixed in (False,True):
+            sample=page.evaluate(fixture,{"mode":mode,"mixed":mixed})
+            profile=sample["profile"]
+            assert isinstance(profile,str) if mixed else profile==[1.34,.13,.82]
+            actual=simulator_touch_samples(page,bytes(sample["file"]),events)
+            expected=page.evaluate(code,{"mode":name,"grid":1,"frames":[actual[0]]*2,
+                                         "events":events,"profile":profile})
+            assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
+            peak=max(abs(a-b) for actual_frame,studio_frame in zip(actual,expected)
+                     for a,b in zip(base64.b64decode(actual_frame),base64.b64decode(studio_frame)))
+            assert peak<=({"glass":20,"feline":8}[name] if mixed else 2),(name,mixed,peak)
+    print("PASS single-material and mixed-material touch response through both Studio solid-lid eyes.")
+
+
+def check_eye_touch_handoff(page):
+    fixture = """async ()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makeLoopRecording}=await import('./loops.js');
+      const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
+      const initial={mode:15,material:4,materialSize:100,fold:10,seed:11,phase:.65,flowTime:0};
+      const physics=makeMaterialPhysics();
+      physics.emit(4,104,132,.7,11,{dx:0,dy:0,scale:1});
+      const take=makeLoopRecording(initial,{timed:true});
+      take.armedCheckpoint=captureCheckpoint(physics.checkpoint(),{
+        ...initial,size:100,grid:2,brushDistance:0,colour:{hue:0,saturation:100,brightness:100},
+        eye:{x:120,y:120,blink:0,pressure:0}
+      });
+      for(let tick=0;tick<12;tick++){
+        if(tick===6){
+          take.add('reset');take.add('mode',20);take.add('material',6);
+          take.brush({x:124,y:124},.75,null,false);
+        }
+        take.draw(1,false);take.capture(tick%6===0);
+      }
+      return Array.from(encodeCheckpointLoop(take,0));
+    }"""
+    data=bytes(page.evaluate(fixture))
+    frames=simulator_touch_samples(page,data,[["i",2],["p",0,0],["i",3],["p",100,40]])
+    start=[["p",0,0],["s",25,113,96],["p",125,40],["m",190,146,111],["p",226,36]]
+    finish=[["p",330,40],["p",360,30],["m",380,155,127],["p",406,26],
+            ["p",550,40],["e",600],["p",688,40]]
+    actual=simulator_touch_samples(page,data,[["i",2],*start,["i",3],*finish])
+    expected=page.evaluate(Path(__file__).with_name("touch-fixture.js").read_text(),{
+        "mode":"glass","grid":1,"frames":frames,"events":[*start,["i",1],["v",330,0,1],*finish],
+        "profiles":{"glass":[1.34,.13,.82],"free":[.63,.57,.21]}
+    })
+    assert len(actual)==len(expected)
+    peak=max(abs(a-b) for left,right in zip(actual,expected)
+             for a,b in zip(base64.b64decode(left),base64.b64decode(right)))
+    assert peak<=2,peak
+    print("PASS a held touch follows Glass Eye into Free Play during the clip overlap.")
 
 
 def check_iris_touch(page,executable,data,visible):
@@ -1085,7 +1172,7 @@ def check_iris_touch(page,executable,data,visible):
     actual=simulator_touch_samples(page,data,events)
     code=Path(__file__).with_name("touch-fixture.js").read_text()
     expected=page.evaluate(code,{"mode":"iris","grid":1,"frames":[actual[0]]*2,"events":events,
-        "profile":base64.b64encode(profile).decode(),"particleFrame":{"eye":{"x":x,"y":y,"r":radius},"shapes":shapes}})
+        "profile":[1.34,.13,.82],"particleFrame":{"eye":{"x":x,"y":y,"r":radius},"shapes":shapes}})
     assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
     peak=0
     for i,(sample,reference) in enumerate(zip(actual,expected)):
@@ -2264,6 +2351,8 @@ def main():
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")
                     check_feline_pop(page,executable)
+                    check_eye_touch_response(page)
+                    check_eye_touch_handoff(page)
                     browser.close()
             finally:
                 server.shutdown()

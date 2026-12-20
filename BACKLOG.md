@@ -16,6 +16,8 @@ Plasma's thin channels and forks use the same directional ink coverage as Studio
 
 Moss Gel rebuilds thin curved stems and leaf veins with the shared hairline coverage, using ordinary paint blending at their joins. The broader stems, leaf silhouettes and dew continue to come from the saved growth state.
 
+Eye playback touch uses a shared response for a single material and a projected response for mixed paint. During a recorded mode fade, touch follows the dominant clip and carries the outgoing material response through the handoff.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

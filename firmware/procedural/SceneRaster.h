@@ -60,9 +60,14 @@ class SceneRaster {
 
   TouchResponse response(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* scratch,
                          MaterialResponseMap& map,bool allowUniform=false) {
+    TouchResponse traits;
     if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
+      if (readResponseSource(optics,scratch,traits,allowUniform)) return traits;
       auto* plane=iris_.responsePlane();
-      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,scratch,true);
+      // Studio only projects the property image when it contains multiple materials.
+      for (int i=0;i<displaySide*displaySide;++i) scratch[i]=throughCanvas(scratch[i]);
+      iris_.drawPigment(scratch,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,true,
+                        scene.settings().version>=28);
       map.record([&](int x,int y){return plane[y*displaySide+x];});
     } else if (scene.mode()==4) {
       bloom_.draw(*scene.bloom(),scratch,true);
@@ -72,7 +77,6 @@ class SceneRaster {
       response_.draw(scratch,scene.meltTime(),false);
       map.record([&](int x,int y){return PixelMeltRaster::unpremultiply(scratch[y*displaySide+x]);});
     } else return rasterResponse(optics,scratch,map,allowUniform);
-    TouchResponse traits;
     traits.map=&map;
     return traits;
   }
@@ -80,7 +84,7 @@ class SceneRaster {
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
     if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
-      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch,false,scene.settings().version>=28);
+      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch,scene.settings().version>=28);
     } else if (scene.mode()==4) {
       bloom_.draw(*scene.bloom(),output,false);
     } else if (scene.mode()==9) {

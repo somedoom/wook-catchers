@@ -19,8 +19,8 @@ std::array<IrisBed,2> beds;
 using BloomBeds=std::array<BloomBed,2>;
 alignas(BloomBeds) uint8_t bloomStorage[sizeof(BloomBeds)];
 BloomBeds* blooms=nullptr;
-MaterialResponseMap profile;
-TouchResponse response;
+MaterialResponseMap profile,previousProfile;
+TouchResponse response,previousResponse;
 IrisFrame irisFrame;
 using IrisTouches=std::array<IrisTouch,2>;
 alignas(IrisTouches) uint8_t irisTouchStorage[sizeof(IrisTouches)];
@@ -40,6 +40,20 @@ bool readInput(const void*,uint32_t offset,uint8_t* bytes,size_t count) {
   return true;
 }
 
+void selectTouchView(const MaterialReplay& scene,MaterialDisplay& optics,size_t cursor) {
+  const auto next=TouchView::recorded(scene.mode(),scene.grid(),scene.folds(),optics.projectionPhase());
+  if (current!=MixFrame::noFrame && next.mode!=view.mode) {
+    previousResponse=response;
+    if (response.map) {
+      previousProfile=*response.map;
+      previousResponse.map=&previousProfile;
+    }
+  }
+  response=surfaces[cursor].response(scene,optics,scratch.data(),profile,true);
+  view=next;
+  view.pupil={scene.eye().x,scene.eye().y};
+}
+
 bool renderFrame(uint16_t frame) {
   MixFrame mix{};
   if (!take->frame(frame,mix,[](size_t cursor,const MaterialReplay* scene) {
@@ -52,33 +66,27 @@ bool renderFrame(uint16_t frame) {
   MaterialDisplay optics(primary);
   if (!optics.ready()) return false;
   surfaces[0].draw(primary,optics,first.data(),scratch.data());
-  response=surfaces[0].response(primary,optics,scratch.data(),profile,true);
-  view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
-  view.pupil={primary.eye().x,primary.eye().y};
   const auto* viewed=&primary;
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
     MaterialDisplay incoming(take->incoming());
     if (!incoming.ready()) return false;
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
-    if (mix.mix>.5 && (primary.mode()==4||primary.mode()==5||
-                       take->incoming().mode()==4||take->incoming().mode()==5)) {
+    if (mix.mix>.5) {
       viewed=&take->incoming();
-      response=surfaces[1].response(*viewed,incoming,scratch.data(),profile,true);
-      view=TouchView::recorded(viewed->mode(),viewed->grid(),viewed->folds(),incoming.projectionPhase());
-      view.pupil={viewed->eye().x,viewed->eye().y};
-    }
+      selectTouchView(*viewed,incoming,1);
+    } else selectTouchView(primary,optics,0);
     const auto a=[](int x,int y){return first[y*side+x];};
     const auto b=[](int x,int y){return second[y*side+x];};
     if ((primary.mode()==15||primary.mode()==16) && take->incoming().mode()==primary.mode()) {
       const auto& eye=take->incoming().eye();
-      view.pupil.x+=(eye.x-view.pupil.x)*mix.mix;
-      view.pupil.y+=(eye.y-view.pupil.y)*mix.mix;
+      view.pupil.x=primary.eye().x+(eye.x-primary.eye().x)*mix.mix;
+      view.pupil.y=primary.eye().y+(eye.y-primary.eye().y)*mix.mix;
     }
     const uint8_t blend=primary.settings().blend;
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
       combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
-  }
+  } else selectTouchView(primary,optics,0);
   if (viewed->mode()==4) view.bloom=viewed->bloom()->pose();
   if (viewed->mode()==5) {
     irisFrame.capture(*viewed);
@@ -103,6 +111,7 @@ void wook_reset_touch() {
     for (auto& touch : *irisTouches) touch.reset();
     gesture=MaterialTouchSession{&(*irisTouches)[0],&(*irisTouches)[1]};
   } else gesture=MaterialTouchSession{};
+  previousResponse={};
   gestureUntil=-1;
 }
 
@@ -149,9 +158,9 @@ int wook_render(uint32_t position,double now,double dt) {
     return 1;
   }
   gesture.follow(view,now);
-  gesture.advance(now,std::min(100.0,dt),response,response);
+  gesture.advance(now,std::min(100.0,dt),response,previousResponse);
   if (gesture.needsIrisRaster()) {
-    gesture.draw(base.data(),output.data(),scratch.data(),irisTouchScratch,response,response);
+    gesture.draw(base.data(),output.data(),scratch.data(),irisTouchScratch,response,previousResponse);
     for (auto& pixel : output) pixel=finish.apply(pixel);
     return 1;
   }

@@ -21,8 +21,9 @@ inline void drawRaster(MaterialDisplay& optics,Rgba* output,Rgba* pigment) {
   }
 }
 
-inline TouchResponse rasterResponse(MaterialDisplay& optics,Rgba* scratch,MaterialResponseMap& map,
-                                    bool allowUniform=false) {
+// Fill the unprojected property plane and report whether a single response
+// can replace the material map across the display.
+inline bool readResponseSource(MaterialDisplay& optics,Rgba* scratch,TouchResponse& response,bool allowUniform) {
   int first=-1;
   bool mixed=false;
   for (int y=0; y<displaySide; ++y) {
@@ -37,11 +38,15 @@ inline TouchResponse rasterResponse(MaterialDisplay& optics,Rgba* scratch,Materi
       }
     }
   }
+  if (!allowUniform||mixed) return false;
+  response.uniform=responseTraits(first);
+  return true;
+}
+
+inline TouchResponse rasterResponse(MaterialDisplay& optics,Rgba* scratch,MaterialResponseMap& map,
+                                    bool allowUniform=false) {
   TouchResponse response;
-  if (allowUniform&&!mixed) {
-    response.uniform=responseTraits(first);
-    return response;
-  }
+  if (readResponseSource(optics,scratch,response,allowUniform)) return response;
   const auto read=[&](int x,int y){return throughCanvas(scratch[y*displaySide+x]);};
   optics.responseProfile(read);
   map.record([&](int x,int y){return optics.responseAt(x,y,read);});

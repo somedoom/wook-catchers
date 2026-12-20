@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Grade.h"
+#include "Kaleidoscope.h"
 #include "MirrorTiles.h"
 #include "SoapReplay.h"
 #include "SoapSpray.h"
@@ -24,8 +25,9 @@ inline Rgba throughCanvas(Rgba pixel) {
 class SoapDisplay {
  public:
   explicit SoapDisplay(const SoapReplay& player)
-      : films_(player.soap()), spray_(player.soap()), grade_(player.colour()),
-        mode_(player.mode()), tiles_(player.grid()) {}
+      : films_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }),
+        spray_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
+        mode_(player.mode()), tiles_(player.grid()), kaleido_(player.folds(), player.artTime()) {}
 
   void freeRow(int y, Rgba* out) const {
     materialRow(y, out);
@@ -48,6 +50,21 @@ class SoapDisplay {
   }
 
   bool usesMirror() const { return mode_ == 7; }
+  bool usesKaleidoscope() const { return mode_ == 0; }
+
+  template <class PixelReader>
+  void profile(const PixelReader& read) { kaleido_.profile(read); }
+
+  template <class PixelReader>
+  void kaleidoscopeRow(int y, Rgba* out, const PixelReader& read) const {
+    for (int x = 0; x < displaySide; ++x)
+      out[x] = grade_.apply(onBlack(kaleido_.sample(read, x, y)));
+  }
+
+  void materialRow(int y, Rgba* output) const {
+    films_.row(y, output, studioSoftbox);
+    spray_.row(y, output);
+  }
 
  private:
   SoapOptics films_;
@@ -55,11 +72,7 @@ class SoapDisplay {
   ColourGrade grade_;
   uint8_t mode_;
   MirrorTiles tiles_;
-
-  void materialRow(int y, Rgba* output) const {
-    films_.row(y, output, studioSoftbox);
-    spray_.row(y, output);
-  }
+  Kaleidoscope kaleido_;
 };
 
 }  // namespace wook

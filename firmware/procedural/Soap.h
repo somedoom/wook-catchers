@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Brush.h"
+#include "Palette.h"
 #include <algorithm>
 #include <array>
 
@@ -24,12 +25,12 @@ class MaterialRandom {
 
 struct SoapFilm {
   double x, y, r, vx, vy, age, phase, rate, life, rimTime, rimLife, squash, axis;
-  uint32_t tint;
+  PaintTint tint;
 };
 
 struct SoapBurst {
   double x, y, r, phase, age, vx, vy, duration;
-  uint32_t tint;
+  PaintTint tint;
 };
 
 // The standalone soap population uses the seeded particle and contact rules
@@ -44,7 +45,7 @@ class Soap {
 
   void clear() { filmCount_ = burstCount_ = 0; time_ = 0; }
 
-  void emit(const Deposit& d, uint32_t tint = 0) {
+  void emit(const Deposit& d, PaintTint tint = {}) {
     MaterialRandom random(d.seed);
     const int count = d.held && random.next() < .55 ? 2 : 1;
     for (int i = 0; i < count; ++i) {
@@ -96,13 +97,23 @@ class Soap {
     return true;
   }
 
-  void step(bool mirror = false, double flowTime = 0) {
+  void step(uint8_t mode = 20, double flowTime = 0, uint8_t folds = 10) {
     time_ += soapStep;
-    if (mirror) {
-      const double vx = 51 * std::cos(flowTime * 1.6), vy = 39 * std::sin(flowTime * 1.6);
+    if (mode == 7 || mode == 0) {
       const double gain = 1 - std::exp(-soapStep * 8 * .66);
       for (size_t i = 0; i < filmCount_; ++i) {
         auto& b = films_[i];
+        double vx, vy;
+        if (mode == 7) {
+          vx = 51 * std::cos(flowTime * 1.6);
+          vy = 39 * std::sin(flowTime * 1.6);
+        } else {
+          const double u = b.x - 120, v = b.y - 120;
+          const double swirl = .92 * std::cos(std::hypot(u, v)*.065 - flowTime*.8);
+          const double swell = .32 * std::sin(std::atan2(v,u)*folds + flowTime*1.4);
+          vx = u*swell - v*swirl;
+          vy = v*swell + u*swirl;
+        }
         b.vx += (vx - b.vx * .62) * gain;
         b.vy += (vy - b.vy * .62) * gain;
       }

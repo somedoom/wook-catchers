@@ -6,7 +6,7 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## Native procedural loop playback
 
-The [portable loop prototype](firmware/procedural/README.md) now generates Soap Bubbles from WOOK in Free play and Mirror Tiles and combines procedural frames at clip seams and wrap. Chrome comparisons cover a 96-tick solver replay, all three clip blends and all six Mirror Tiles grids. Continue with spray edge parity, palette cycling, the remaining materials and modes, touchback, and the initial state and timing required for complete Studio captures. Physical pendant checks remain separate.
+The [portable loop prototype](firmware/procedural/README.md) generates Soap Bubbles from WOOK in Free play, Mirror Tiles and Kaleidoscope, including animated palette changes, and combines procedural frames at clip seams and wrap. Chrome comparisons cover native touchback and handoff across all three modes, the three clip blends, six mirror grids, and six fold settings. Continue with the remaining materials and modes, mixed-material touch, spray edges, native display timing, and the initial state and event timing required for complete Studio captures. Physical pendant checks remain separate.
 
 ## December 15, 2026
 

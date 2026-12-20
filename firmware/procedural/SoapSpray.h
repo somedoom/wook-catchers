@@ -9,14 +9,18 @@ namespace wook {
 // C++ using the same round caps, so the ESP does not depend on Canvas/Skia.
 class SoapSpray {
  public:
-  explicit SoapSpray(const Soap& soap) : soap_(soap) {}
+  template <class Tint>
+  SoapSpray(const Soap& soap, const Tint& tint) : soap_(soap) {
+    for (size_t i = 0; i < soap_.burstCount(); ++i) colors_[i] = tint(soap_.bursts()[i].tint);
+  }
 
   void row(int y, Rgba* output) const {
-    for (size_t i = 0; i < soap_.burstCount(); ++i) draw(soap_.bursts()[i], y, output);
+    for (size_t i = 0; i < soap_.burstCount(); ++i) draw(soap_.bursts()[i], colors_[i], y, output);
   }
 
  private:
   const Soap& soap_;
+  std::array<uint32_t, 24> colors_;
 
   static void over(Rgba& dst, uint32_t colour, double alpha) {
     const double below = dst.a / 255.0 * (1 - alpha), out = alpha + below;
@@ -81,7 +85,7 @@ class SoapSpray {
            });
   }
 
-  static void draw(const SoapBurst& p, int rowIndex, Rgba* output) {
+  static void draw(const SoapBurst& p, uint32_t tint, int rowIndex, Rgba* output) {
     const double t = std::min(1.0, std::max(0.0, p.age / p.duration)), fade = 1 - t;
     if (!fade) return;
     const double cloudX = p.x + p.vx * p.age, cloudY = p.y + p.vy * p.age;
@@ -97,7 +101,7 @@ class SoapSpray {
       const double a = p.phase + tau * (i + .23 * std::sin(i * 37 + p.phase)) / count;
       const double speed = .68 + .32 * std::sin(i * 17 + p.phase);
       const double r = p.r + travel * (12 + p.r * .96) * speed;
-      const uint32_t colour = p.tint ? p.tint & 0xffffff : colours[i % 4];
+      const uint32_t colour = tint ? tint & 0xffffff : colours[i % 4];
       if (t < .35) {
         const double arcOpacity = 1 - t / .35;
         arc(rowIndex, output, cloudX, cloudY, arcRadius, a, tau / count * arcOpacity,

@@ -1,0 +1,348 @@
+#pragma once
+
+#include "Pixels.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace wook {
+
+struct TouchPoint { double x, y; };
+
+inline double binding(double v, double low, double high) {
+  return std::min(high, std::max(low, v));
+}
+
+inline double mirroredAxis(double position, double side) {
+  return 1 - std::abs(std::fmod(position / side, 2.0) - 1);
+}
+
+template <class Read>
+Rgba touchSample(const Read& read, double x, double y) {
+  const double dx = x-120, dy = y-120, squared = dx*dx+dy*dy;
+  if (squared > 119*119) {
+    const double inset = 119 / std::sqrt(squared);
+    x = 120 + dx*inset;
+    y = 120 + dy*inset;
+  }
+  const int left = std::floor(x), top = std::floor(y);
+  const double u = x-left, v = y-top;
+  const int right = std::min(left+1,displaySide-1), bottom = std::min(top+1,displaySide-1);
+  const Rgba a = read(left,top), b = read(right,top), c = read(left,bottom), d = read(right,bottom);
+  const auto sample = [&](uint8_t Rgba::*channel) {
+    const double p = a.*channel + (b.*channel-a.*channel)*u;
+    const double q = c.*channel + (d.*channel-c.*channel)*u;
+    return clampByte(p+(q-p)*v);
+  };
+  return {sample(&Rgba::r), sample(&Rgba::g), sample(&Rgba::b), sample(&Rgba::a)};
+}
+
+// The uniform SOAP response of material-touch.js. This field works in
+// material coordinates, so Mirror Tiles reads one field through reflections.
+class SoapSpring {
+ public:
+  void reset() {
+    active_ = down_ = kicked_ = deform_ = false;
+    field_.fill(Node{});
+  }
+
+  void start(TouchPoint p, double now) {
+    origin_ = point_ = last_ = p;
+    start_ = now;
+    active_ = down_ = true;
+    kicked_ = false;
+  }
+
+  void move(TouchPoint p) { if (down_) point_ = p; }
+
+  void end(double now, bool cancel) {
+    if (down_ && !cancel && now-start_<280 && std::hypot(point_.x-origin_.x,point_.y-origin_.y)<7) {
+      kicked_ = true;
+      kick_ = point_;
+      kickTime_ = now;
+    }
+    down_ = false;
+  }
+
+  void advance(double now, double elapsed, uint8_t grid) {
+    if (!active_) return;
+    const double side = double(displaySide)/grid;
+    if (grid_ != grid) {
+      grid_ = grid;
+      for (int i = 0; i < displaySide; ++i) {
+        axis_[i] = grid==1 ? i : mirroredAxis(i+.5,side)*displaySide;
+        orientation_[i] = (int(i/side)%2 ? -1 : 1)/double(grid);
+      }
+    }
+    const double dt = binding(elapsed,0,40)/1000;
+    if (kicked_ && now-kickTime_>360) kicked_ = false;
+    const auto p = down_ ? point_ : kick_;
+    const bool pressed = down_ || kicked_;
+    const auto project = [&](double v) { return grid==1 ? v : mirroredAxis(v,side)*displaySide; };
+    const double px = project(p.x), py = project(p.y);
+    const double carry = down_ ? std::min(3.0,40/std::max(12.0,elapsed)) : 0;
+    const double travelX = down_ ? binding(px-project(last_.x),-64,64) : 0;
+    const double travelY = down_ ? binding(py-project(last_.y),-64,64) : 0;
+    constexpr double pi = 3.14159265358979323846;
+    const double push = kicked_ ? std::sin(pi*std::sqrt(std::max(0.0,now-kickTime_)/360))*21 : 0;
+    const double pull = down_ ? std::min(1.0,(now-start_)/320) : 0;
+    constexpr double travel=1.12, buoyancy=.95, drift=.18;
+    constexpr double speed=9+8*travel;
+    const double decay = std::exp(-speed*dt);
+    double peak = 0;
+    for (int y = 0; y < sideNodes; ++y) {
+      for (int x = 0; x < sideNodes; ++x) {
+        double tx = 0, ty = 0;
+        if (pressed) {
+          const double u = x*step-px, v = y*step-py, r = std::sqrt(u*u+v*v+120);
+          const double near = std::exp(-r*r/3700)*.58;
+          const double radial=push/r-pull*.36, swirl=drift*(pull*.32+push*.015);
+          tx=near*(travel*(u*radial-v*swirl)+carry*travelX);
+          ty=near*(travel*(v*radial+u*swirl)+carry*travelY-buoyancy*(pull*13+push*.6));
+        }
+        auto& n = field_[y*sideNodes+x];
+        spring(n.x,n.vx,tx,dt,decay,speed,peak);
+        spring(n.y,n.vy,ty,dt,decay,speed,peak);
+      }
+    }
+    if (down_) last_ = point_;
+    if (!pressed && peak<.02) reset();
+    else deform_ = peak>=.01;
+  }
+
+  template <class Read>
+  Rgba sample(const Read& read, int x, int y) const {
+    if (!deform_) return read(x,y);
+    const double gx = double(axis_[x])/step, gy = double(axis_[y])/step;
+    const int ix=std::floor(gx), iy=std::floor(gy);
+    const auto* row = &field_[iy*sideNodes+ix];
+    const double u=gx-ix, v=gy-iy, l=(1-u)*(1-v), r=u*(1-v), s=(1-u)*v, t=u*v;
+    const auto shift = [&](float Node::*value) {
+      return l*(row[0].*value)+r*(row[1].*value)+s*(row[sideNodes].*value)+t*(row[sideNodes+1].*value);
+    };
+    return touchSample(read,x-shift(&Node::x)*orientation_[x],y-shift(&Node::y)*orientation_[y]);
+  }
+
+ private:
+  struct Node { float x,y,vx,vy; };
+  static constexpr int step=6, sideNodes=displaySide/step+1;
+  std::array<Node, sideNodes*sideNodes> field_{};
+  std::array<float, displaySide> axis_, orientation_;
+  uint8_t grid_=0;
+  TouchPoint origin_{},point_{},last_{},kick_{};
+  double start_=0,kickTime_=0;
+  bool active_=false,down_=false,kicked_=false,deform_=false;
+
+  static void spring(float& position,float& velocity,double target,double dt,double decay,double speed,double& peak) {
+    const double error=position-target, impulse=(velocity+speed*error)*dt;
+    position=target+(error+impulse)*decay;
+    velocity=(velocity-speed*impulse)*decay;
+    peak=std::max(peak,std::max(std::abs(double(position)),std::abs(velocity)*.04));
+  }
+};
+
+// Automatic Soap Bubbles touchback for Free play, Mirror Tiles and Kaleidoscope. This
+// state belongs to the screen, independently of WOOK's recorded gestures.
+class SoapTouch {
+ public:
+  enum class Mode { Free, Mirror, Kaleidoscope };
+
+  explicit SoapTouch(Mode mode = Mode::Free) : mode_(mode) {}
+
+  void reset(Mode mode) {
+    mode_ = mode;
+    spring_.reset();
+    down_ = dragging_ = rendered_ = waiting_ = false;
+    hold_ = dx_ = dy_ = turn_ = pulse_ = rotation_ = 0;
+    aim_ = {120,120};
+    tapped_ = -10000;
+    waves_ = 0;
+    zoom_ = fold_ = scale_ = morph_ = bloom_ = 0;
+    lastTap_ = false;
+  }
+
+  void start(TouchPoint p,double now,bool continuing=false) {
+    if (waiting_) finish(now,true);
+    spring_.start(p,now);
+    origin_ = point_ = aim_ = p;
+    start_ = now;
+    rotation_ = 0;
+    tapped_ = -10000;
+    down_ = true;
+    dragging_ = rendered_ = false;
+    if (mode_ == Mode::Kaleidoscope) {
+      contact_ = p;
+      moved_ = false;
+      doubleTap_ = lastTap_ && now-tapTime_<320 && distance(p,tapPoint_)<25;
+      lastTap_ = false;
+      rim_ = radius(p)>=96;
+      touchAngle_ = angle(p);
+      nextDrip_ = now+350;
+      if (!continuing) pulse(now,doubleTap_?1.7:1);
+    }
+  }
+
+  void move(TouchPoint p,double now) {
+    if (!down_ || waiting_) return;
+    if (std::hypot(p.x-origin_.x,p.y-origin_.y)>5) dragging_ = true;
+    if (dragging_) {
+      lastMove_=now;
+      rendered_=false;
+      const double u=point_.x-120, v=point_.y-120, x=p.x-120, y=p.y-120;
+      if (mode_ != Mode::Kaleidoscope && std::hypot(u,v)>16 && std::hypot(x,y)>16)
+        rotation_+=std::atan2(u*y-v*x,u*x+v*y);
+    }
+    point_=p;
+    spring_.move(p);
+    if (mode_ != Mode::Kaleidoscope || distance(p,contact_)<2) return;
+    const auto old=contact_;
+    contact_=p;
+    if (!moved_ && distance(p,origin_)<5) return;
+    moved_=true;
+    nextDrip_=now+350;
+    if (rim_) {
+      const double delta=angle(p)-angle(old);
+      rotation_+=std::atan2(std::sin(delta),std::cos(delta));
+    } else scale_=binding((radius(p)-radius(origin_))/110,-.42,.52);
+    morph_=.9;
+  }
+
+  void end(double now,bool cancel=false) {
+    if (!cancel && down_ && dragging_ && (!rendered_ || now-lastMove_<80)) {
+      waiting_=true;
+      releaseAt_=lastMove_+80;
+    } else finish(now,cancel);
+  }
+
+  void advance(double now,double dt,uint8_t grid=1) {
+    if (waiting_) {
+      if (!rendered_) releaseAt_=std::max(releaseAt_,now+48);
+      if (now>=releaseAt_) finish(now,false);
+    }
+    rendered_=true;
+    grid_=grid>=1&&grid<=6?grid:1;
+    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1);
+    if (mode_==Mode::Kaleidoscope) {
+      advanceKaleidoscope(now,dt);
+      return;
+    }
+    const double ease=1-std::exp(-std::max(0.0,dt)/(down_?60:185));
+    const bool moving=down_&&dragging_;
+    const double pressure=down_&&!dragging_?binding((now-start_-230)/440,0,1):0;
+    hold_+=(pressure-hold_)*ease;
+    dx_+=((moving?(point_.x-origin_.x)/100:0)-dx_)*ease;
+    dy_+=((moving?(point_.y-origin_.y)/100:0)-dy_)*ease;
+    turn_+=((moving?rotation_:0)-turn_)*ease;
+    if (down_) {
+      aim_.x+=(point_.x-aim_.x)*ease;
+      aim_.y+=(point_.y-aim_.y)*ease;
+    }
+    constexpr double halfPi=1.57079632679489661923;
+    const double age=std::max(0.0,(now-tapped_)/1000);
+    pulse_=age<.92?std::sin(std::min(1.0,age/.09)*halfPi)*std::pow(1-age/.92,1.6):0;
+  }
+
+  template <class Read>
+  Rgba sample(const Read& read,int x,int y,uint8_t folds=10,uint8_t original=10,bool refold=false) const {
+    const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
+    if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
+    if (mode_!=Mode::Mirror || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
+      return displaced(x,y);
+    const int u=x-120,v=y-120;
+    if (u*u+v*v>=120*120) return displaced(x,y);
+    const double side=double(displaySide)/grid_,scale=side/120;
+    const auto direction=[&](double p){return int(p/side)%2?-1:1;};
+    const double mx=(mirroredAxis(x+.5,side)-mirroredAxis(aim_.x,side))*120;
+    const double my=(mirroredAxis(y+.5,side)-mirroredAxis(aim_.y,side))*120;
+    const double lens=std::exp(-(mx*mx+my*my)/1400)*scale, mag=pulse_*.8+hold_*.56;
+    const double slideX=direction(aim_.x)*dx_*std::min(90.0,26/scale);
+    const double slideY=direction(aim_.y)*dy_*std::min(90.0,26/scale);
+    const double sx=x-direction(x)*lens*(mx*mag+slideX);
+    const double sy=y-direction(y)*lens*(my*mag+slideY);
+    if ((sx-120)*(sx-120)+(sy-120)*(sy-120)>120*120) return {0,0,0,displaced(x,y).a};
+    return touchSample(displaced,sx,sy);
+  }
+
+ private:
+  static constexpr double pi=3.14159265358979323846;
+  struct Wave { double time, power; };
+  SoapSpring spring_;
+  Mode mode_;
+  std::array<Wave,14> wave_;
+  size_t waves_=0;
+  TouchPoint tapPoint_{},contact_{};
+  double tapTime_=0,nextDrip_=0,touchAngle_=0;
+  double zoom_=0,fold_=0,scale_=0,morph_=0,bloom_=0;
+  bool lastTap_=false,doubleTap_=false,moved_=false,rim_=false;
+  TouchPoint origin_{},point_{},aim_{120,120};
+  double start_=0,lastMove_=0,releaseAt_=0,tapped_=-10000;
+  double hold_=0,dx_=0,dy_=0,turn_=0,rotation_=0,pulse_=0;
+  uint8_t grid_=1;
+  bool down_=false,dragging_=false,rendered_=false,waiting_=false;
+
+  static double distance(TouchPoint a,TouchPoint b) { return std::hypot(a.x-b.x,a.y-b.y); }
+  static double radius(TouchPoint p) { return std::hypot(p.x-120,p.y-120); }
+  static double angle(TouchPoint p) { return std::atan2(p.y-120,p.x-120); }
+
+  void pulse(double now,double power) {
+    if (waves_==wave_.size()) {
+      for (size_t i=1;i<waves_;++i) wave_[i-1]=wave_[i];
+      --waves_;
+    }
+    wave_[waves_++]={now,power};
+  }
+
+  void advanceKaleidoscope(double now,double dt) {
+    size_t alive=0;
+    bloom_=0;
+    for (size_t i=0;i<waves_;++i) {
+      const double age=now-wave_[i].time;
+      if (age>=820) continue;
+      wave_[alive++]=wave_[i];
+      const double fade=1-std::max(0.0,age)/820;
+      bloom_+=.19*wave_[i].power*fade*fade*std::min(1.0,age/85);
+    }
+    waves_=alive;
+    if (down_&&now>=nextDrip_) {
+      morph_=std::max(morph_,.8);
+      nextDrip_=now+240;
+    }
+    const double ease=1-std::exp(-std::max(0.0,dt)/(down_?42:145));
+    turn_+=(rotation_-turn_)*ease;
+    zoom_+=(scale_-zoom_)*ease;
+    fold_+=(morph_-fold_)*ease;
+  }
+
+  template <class Read>
+  Rgba foldSample(const Read& read,int x,int y,uint8_t folds,uint8_t original,bool refold) const {
+    if (!refold&&!waves_&&std::abs(turn_)+std::abs(zoom_)+fold_<.008) return read(x,y);
+    const double u=x+.5-120,v=y+.5-120,r=static_cast<float>(std::sqrt(u*u+v*v));
+    const double rotated=static_cast<float>(std::atan2(v,u))-turn_;
+    const double sector=2*pi/folds;
+    const double wrapped=std::fmod(std::fmod(rotated,sector)+sector,sector);
+    const int segment=std::floor(touchAngle_*original/pi);
+    const double axis=(segment+(segment&1))*pi/original;
+    const double direction=(segment&1?-1.0:1.0)*folds/original;
+    const double mirrored=axis+std::min(wrapped,sector-wrapped)*direction;
+    const double petal=std::cos(rotated*folds);
+    const double opening=(zoom_+.12*fold_)*(.55+.45*petal)+bloom_*(.65+.35*petal);
+    const double radius=r/(1+opening*std::sin(std::min(1.0,r/130)*pi*.85));
+    return touchSample(read,119.5+radius*std::cos(mirrored),119.5+radius*std::sin(mirrored));
+  }
+
+  void finish(double now,bool cancel) {
+    spring_.end(now,cancel);
+    if (mode_==Mode::Kaleidoscope) {
+      if (down_&&!cancel&&!moved_&&!doubleTap_&&now-start_<300) {
+        lastTap_=true;
+        tapPoint_=origin_;
+        tapTime_=now;
+      }
+      turn_=std::atan2(std::sin(turn_),std::cos(turn_));
+      rotation_=scale_=morph_=0;
+    } else if (down_&&!cancel&&!dragging_&&now-start_<280) tapped_=now;
+    down_=waiting_=false;
+  }
+};
+
+}  // namespace wook

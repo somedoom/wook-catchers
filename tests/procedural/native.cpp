@@ -1,5 +1,6 @@
 #include "../../firmware/procedural/MirrorTiles.h"
 #include "../../firmware/procedural/SoapTake.h"
+#include "../../firmware/procedural/SoapTouchSession.h"
 
 #include <cassert>
 #include <cstdio>
@@ -28,10 +29,42 @@ static int mirror(int grid) {
   return 0;
 }
 
+static void paintSoap(const wook::SoapReplay& player, wook::Rgba* pixels) {
+  wook::SoapDisplay screen(player);
+  if (screen.usesKaleidoscope()) {
+    std::vector<wook::Rgba> pigment(wook::displaySide * wook::displaySide);
+    for (int y = 0; y < wook::displaySide; ++y)
+      screen.materialRow(y, pigment.data() + y*wook::displaySide);
+    const auto read = [&](int x, int y) { return wook::throughCanvas(pigment[y*wook::displaySide+x]); };
+    screen.profile(read);
+    for (int y = 0; y < wook::displaySide; ++y)
+      screen.kaleidoscopeRow(y, pixels + y*wook::displaySide, read);
+    return;
+  }
+  wook::Rgba upper[wook::displaySide], lower[wook::displaySide];
+  for (int y = 0; y < wook::displaySide; ++y) {
+    auto* row = pixels + y * wook::displaySide;
+    if (screen.usesMirror()) screen.mirrorRow(y, row, upper, lower);
+    else screen.freeRow(y, row);
+  }
+}
+
 static int soap(wook::Source source, const char* command, bool display = false) {
   wook::SoapReplay player(source);
   const auto result = player.open();
   if (result != wook::SoapReplay::Result::Ok) return 10 + static_cast<int>(result);
+  if (std::strcmp(command, "soap-tints") == 0) {
+    wook::Tick tick{};
+    while (player.next(tick)) {
+      const auto& dish = player.soap();
+      printf("%u",tick.index);
+      for (size_t i = 0; i < dish.filmCount(); ++i) printf(" %u",player.tintAt(dish.films()[i].tint));
+      printf(" -1");
+      for (size_t i = 0; i < dish.burstCount(); ++i) printf(" %u",player.tintAt(dish.bursts()[i].tint));
+      puts("");
+    }
+    return 0;
+  }
   if (std::strcmp(command, "soap-state") == 0) {
     wook::Tick tick{};
     while (player.next(tick)) {
@@ -55,13 +88,15 @@ static int soap(wook::Source source, const char* command, bool display = false) 
   wook::Tick tick{};
   while (player.next(tick)) {
     if (tick.index != at) continue;
-    const wook::SoapOptics film(player.soap());
-    const wook::SoapDisplay screen(player);
-    wook::Rgba row[wook::displaySide], upper[wook::displaySide], lower[wook::displaySide];
+    if (display) {
+      std::vector<wook::Rgba> pixels(wook::displaySide * wook::displaySide);
+      paintSoap(player, pixels.data());
+      return fwrite(pixels.data(), sizeof(wook::Rgba), pixels.size(), stdout) == pixels.size() ? 0 : 2;
+    }
+    const wook::SoapOptics film(player.soap(), [&](wook::PaintTint tint) { return player.tintAt(tint); });
+    wook::Rgba row[wook::displaySide];
     for (int y = 0; y < wook::displaySide; ++y) {
-      if (!display) film.row(y, row, wook::studioSoftbox);
-      else if (screen.usesMirror()) screen.mirrorRow(y, row, upper, lower);
-      else screen.freeRow(y, row);
+      film.row(y, row, wook::studioSoftbox);
       if (fwrite(row, sizeof(wook::Rgba), wook::displaySide, stdout) != wook::displaySide) return 2;
     }
     return 0;
@@ -69,15 +104,6 @@ static int soap(wook::Source source, const char* command, bool display = false) 
   return 2;
 }
 
-static void paintSoap(const wook::SoapReplay& player, wook::Rgba* pixels) {
-  const wook::SoapDisplay screen(player);
-  wook::Rgba upper[wook::displaySide], lower[wook::displaySide];
-  for (int y = 0; y < wook::displaySide; ++y) {
-    auto* row = pixels + y * wook::displaySide;
-    if (screen.usesMirror()) screen.mirrorRow(y, row, upper, lower);
-    else screen.freeRow(y, row);
-  }
-}
 
 static int soapMix(wook::Source source, int argc, char** argv) {
   wook::SoapTake take(source);
@@ -103,6 +129,21 @@ static int soapMix(wook::Source source, int argc, char** argv) {
       }
     }
   }
+  return 0;
+}
+
+static int kaleidoscope(int folds, double artTime) {
+  constexpr size_t pixels = wook::displaySide*wook::displaySide;
+  std::vector<wook::Rgba> source(pixels);
+  if (fread(source.data(),sizeof(wook::Rgba),pixels,stdin) != pixels) return 2;
+  const auto read = [&](int x,int y) { return source[y*wook::displaySide+x]; };
+  wook::Kaleidoscope effect(folds, artTime);
+  effect.profile(read);
+  for (int y = 0; y < wook::displaySide; ++y)
+    for (int x = 0; x < wook::displaySide; ++x) {
+      const auto pixel = effect.sample(read,x,y);
+      if (fwrite(&pixel,sizeof pixel,1,stdout) != 1) return 2;
+    }
   return 0;
 }
 
@@ -143,7 +184,59 @@ static int mixer(const char* kind, int style, double amount) {
   return 0;
 }
 
+static int touch(int mode,int grid) {
+  constexpr int side = wook::displaySide;
+  std::vector<wook::Rgba> source(2*side*side);
+  if (fread(source.data(),sizeof(wook::Rgba),source.size(),stdin) != source.size()) return 2;
+  int frame=0;
+  const auto pixel = [&](int x,int y) { return source[frame*side*side+y*side+x]; };
+  wook::SoapTouchSession response;
+  const auto view = [](int mode, int value) -> wook::TouchView {
+    if (mode==2) return {wook::SoapTouch::Mode::Kaleidoscope,1,static_cast<uint8_t>(value)};
+    if (mode==1) return {wook::SoapTouch::Mode::Mirror,static_cast<uint8_t>(value),10};
+    return {wook::SoapTouch::Mode::Free,1,10};
+  };
+  response.follow(view(mode,grid),0);
+  char command;
+  double now;
+  while (std::cin >> command >> now) {
+    if (command == 's' || command == 'm') {
+      wook::TouchPoint point{};
+      if (!(std::cin >> point.x >> point.y)) return 2;
+      if (command == 's') response.start(point,now);
+      else response.move(point,now);
+    } else if (command == 'i') {
+      if (now != 0 && now != 1) return 2;
+      frame=int(now);
+    } else if (command == 'v') {
+      int mode, value;
+      if (!(std::cin >> mode >> value)) return 2;
+      response.follow(view(mode,value),now);
+    } else if (command == 'e' || command == 'c') {
+      response.end(now,command == 'c');
+    } else if (command == 'f' || command == 'p') {
+      double dt;
+      if (!(std::cin >> dt)) return 2;
+      response.advance(now,dt);
+      if (command == 'f') continue;
+      for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) {
+          const auto sample = response.sample(pixel,x,y);
+          if (fwrite(&sample,sizeof sample,1,stdout) != 1) return 2;
+        }
+    } else return 2;
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]));
+  if (argc == 4 && std::strcmp(argv[1], "kaleidoscope") == 0) return kaleidoscope(std::atoi(argv[2]), std::atof(argv[3]));
+  if (argc == 2 && std::strcmp(argv[1], "palette") == 0) {
+    unsigned first, second; double amount;
+    while (std::cin >> first >> second >> amount) printf("%u\n", wook::palette::mix(first, second, amount) & 0xffffff);
+    return 0;
+  }
   if (argc == 2 && std::strcmp(argv[1], "timeline") == 0) return mixer(argv[1], 0, 0);
   if (argc == 4 && std::strcmp(argv[1], "mix") == 0) return mixer(argv[1], std::atoi(argv[2]), std::atof(argv[3]));
   const bool soapOnly = (argc >= 2 && std::strncmp(argv[1], "soap", 4) == 0);
@@ -152,7 +245,7 @@ int main(int argc, char** argv) {
   std::vector<uint8_t> file(std::istreambuf_iterator<char>{std::cin}, {});
   const wook::Source source{file.data(), static_cast<uint32_t>(file.size()), fromMemory};
   if (soapOnly && std::strcmp(argv[1], "soap-mix") == 0) return soapMix(source, argc, argv);
-  if (soapOnly) return (std::strcmp(argv[1], "soap-state") == 0 || argc == 3) ?
+  if (soapOnly) return (argc == 2 || argc == 3) ?
                       soap(source, argc == 3 ? argv[2] : argv[1], std::strcmp(argv[1], "soap-screen") == 0) : 2;
   wook::Loop loop(source);
   const auto error = loop.open();

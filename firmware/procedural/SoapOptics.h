@@ -28,14 +28,15 @@ inline Rgba studioSoftbox(int x, int y) {
 // gradient can also be tested independently.
 class SoapOptics {
  public:
-  explicit SoapOptics(const Soap& soap) : count_(soap.filmCount()) {
+  template <class Tint>
+  SoapOptics(const Soap& soap, const Tint& tint) : count_(soap.filmCount()) {
     for (size_t i = 0; i < count_; ++i) {
       const auto& b = soap.films()[i];
       const double stretch = b.squash + .012 * std::sin(b.phase + b.age * 2.7);
       const double rx = b.r * (1 - stretch), ry = b.r / (1 - stretch);
       const double reach = std::max(rx, ry) + 1;
       films_[i] = {&b, rx, ry, std::cos(b.axis), std::sin(b.axis),
-                   b.phase + b.age * (.42 + b.rate * .24),
+                   b.phase + b.age * (.42 + b.rate * .24), tint(b.tint),
                    first(b.x, reach), last(b.x, reach), first(b.y, reach), last(b.y, reach)};
     }
   }
@@ -54,6 +55,7 @@ class SoapOptics {
   struct Surface {
     const SoapFilm* b;
     double rx, ry, c, s, phase;
+    uint32_t tint;
     int left, right, top, bottom;
   };
   std::array<Surface, 56> films_;
@@ -104,7 +106,7 @@ class SoapOptics {
       const double spectrum = .5 - .5 * std::cos(tau * path / wavelength[k]);
       const double brightness = 18 + (47 + 112 * spectrum) * film + (37 + 78 * spectrum) * rim +
                                 reflection[k] * (.07 + .17 * fresnel) + gloss * 186 + dot * 174;
-      const double coating = b.tint ? brightness * .32 + ((b.tint >> (16 - k * 8)) & 255) *
+      const double coating = f.tint ? brightness * .32 + ((f.tint >> (16 - k * 8)) & 255) *
                                       (.30 + .62 * film) + gloss * 105 + dot * 90 : brightness;
       *channels[k] = clampByte((coating * alpha + *channels[k] * dest * (1 - alpha)) / total);
     }

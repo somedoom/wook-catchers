@@ -40,7 +40,7 @@ FIXTURES = """async () => {
   return seen;
 }"""
 
-OPTICS = """async grid => {
+OPTICS = """async ({grid,folds=10,artTime=1.2,mode=7}) => {
   const {createMaterialEffects}=await import('./material-effects.js');
   const {makeMaterialPhysics}=await import('./material-physics.js');
   const {makePigment}=await import('./pigment.js');
@@ -62,7 +62,7 @@ OPTICS = """async grid => {
   let before,after;
   prototype.getImageData=function(...args){before=get.apply(this,args);return before;};
   prototype.putImageData=function(image,...args){after=image;return put.call(this,image,...args);};
-  try{effect(layer,7,1.2,10,{x:120,y:120,dx:0,dy:0,grid});}
+  try{effect(layer,mode,artTime,folds,{x:120,y:120,dx:0,dy:0,grid});}
   finally{prototype.getImageData=get;prototype.putImageData=put;}
   const encode=data=>{
     let binary='';
@@ -164,7 +164,7 @@ def check_bad_files(executable, take):
 
 def check_mirror(page, executable):
     for grid in range(1, 7):
-        pigment, reference = map(base64.b64decode, page.evaluate(OPTICS, grid))
+        pigment, reference = map(base64.b64decode, page.evaluate(OPTICS, {"grid": grid}))
         result = native_output(executable, pigment, [str(grid)])
         assert result.returncode == 0, result.stderr
         pixels = result.stdout
@@ -176,6 +176,17 @@ def check_mirror(page, executable):
     black = bytes(240*240*4)
     assert native_output(executable, black, ["6"]).stdout == black
     print("PASS native Mirror Tiles, six grids, blank frame and Studio colour/coverage pixel for pixel")
+
+
+def check_kaleidoscope(page, executable):
+    for folds in (4,6,8,10,12,16):
+        at = 1.2 + folds*.17
+        paint, reference = map(base64.b64decode, page.evaluate(
+            OPTICS, {"mode": 0, "folds": folds, "artTime": at}))
+        result = native_output(executable, paint, ["kaleidoscope", str(folds), str(at)])
+        assert result.returncode == 0 and len(result.stdout) == len(reference)
+        assert result.stdout == reference, (folds, max(abs(a-b) for a,b in zip(result.stdout,reference)))
+    print("PASS six Kaleidoscope fold counts match Studio pixel for pixel")
 
 
 def check_brush(page, executable):
@@ -245,6 +256,50 @@ def check_soap(page, executable, live_download):
     print(f"PASS native display (tick, painted pixels, mean and worst RGB error): {reports}")
     return fixture
 
+def check_palettes(page, executable):
+    stops = ['ff415f','ff9d32','ffe354','57df80','27cee9','6178ff','b65cff',
+             'ff58ba','000000','ffffff','ff0000','0000ff','00ff00','888888']
+    pairs = [(a,b,k/256) for a in stops for b in stops for k in (1,18,64,127,128,196,212,255)]
+    expected = page.evaluate("""pairs=>{
+      const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+      return pairs.map(([a,b,k])=>{
+        ctx.fillStyle='color-mix(in oklch shorter hue,#'+a+' '+(1-k)*100+'%,#'+b+')';
+        ctx.fillRect(0,0,1,1);
+        const [r,g,b8]=ctx.getImageData(0,0,1,1).data;
+        return r<<16|g<<8|b8;
+      });
+    }""",pairs)
+    inputs = "".join(f"{int(a,16)} {int(b,16)} {t}\n" for a,b,t in pairs).encode()
+    result = native_output(executable, inputs, ["palette"])
+    native = list(map(int, result.stdout.split()))
+    assert result.returncode == 0 and len(native) == len(expected)
+    assert all(abs((a>>s&255)-(b>>s&255))<=1 for a,b in zip(native,expected) for s in (0,8,16))
+
+    fixture = page.evaluate(Path(__file__).with_name("soap-fixture.js").read_text(), {"extended":True})
+    file = base64.b64decode(fixture["file"])
+    tints = native_output(executable,file,["soap-tints"])
+    assert tints.returncode == 0
+    native = [list(map(int,row.split())) for row in tints.stdout.splitlines()]
+    assert len(native) == len(fixture["tints"])
+    for a,b in zip(native,fixture["tints"]):
+        assert a[0] == b[0] and a.index(-1) == b.index(-1) and len(a) == len(b)
+        for x,y in zip(a[1:],b[1:]):
+            assert (x>>24) == (y>>24)
+            assert all(abs((x>>s&255)-(y>>s&255))<=1 for s in (0,8,16)), (a[0],x,y)
+    for sample in fixture["snapshots"]:
+        expected = base64.b64decode(sample["screen"])
+        native = native_output(executable,file,["soap-screen",str(sample["tick"])]).stdout
+        assert len(native) == len(expected)
+        error = [abs(native[i+c]-expected[i+c]) for i in range(0,len(native),4)
+                 if (any(native[i:i+3]) or any(expected[i:i+3]))
+                 and (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2
+                 for c in range(3)]
+        assert max(error,default=0) <= 40 and sum(error)/max(1,len(error)) <= 1.0, (
+            sample["tick"],max(error,default=0),sum(error)/max(1,len(error)))
+    print("PASS animated OKLCH palette replacement, original film and burst colours, and WOOK Kaleidoscope replay")
+    return fixture
+
+
 def check_mixer(page, executable, frames):
     code = Path(__file__).with_name("mixer-fixture.js").read_text()
     fixtures = [
@@ -306,6 +361,54 @@ def check_soap_mixed_take(page, executable, fixture):
     print("PASS native WOOK-to-display soap takes across both authored seams, wrap and rewind")
 
 
+def check_touchback(page, executable, frames):
+    code = Path(__file__).with_name("touch-fixture.js").read_text()
+    events = [
+        ["p",0,0], ["s",10,102,120], ["f",32,32], ["e",56], ["p",128,30],
+        ["s",410,104,121], ["f",450,40], ["f",600,40], ["f",740,40], ["p",799,40],
+        ["m",807,151,118], ["f",816,17], ["m",840,164,133], ["e",841], ["p",876,27],
+        ["f",921,31], ["p",959,38], ["s",1040,17,125], ["m",1047,156,217],
+        ["c",1050], ["p",1074,32], *[["f",i,40] for i in range(1120,4560,40)], ["p",4600,40],
+    ]
+    stride = 240*240*4
+    for i,(mode,grid,frame) in enumerate(zip(("free","tiles","kaleidoscope"),(1,5,8),frames)):
+        samples = [frame,frame]
+        browser = page.evaluate(code, {"mode":mode,"grid":grid,"frames":samples,"events":events})
+        original = base64.b64decode(frame)
+        trace = "\n".join(" ".join(map(str,event)) for event in events).encode()
+        native = native_output(executable, original*2+trace, ["touch",str(i),str(grid)])
+        assert native.returncode == 0 and len(native.stdout) == len(browser)*stride
+        assert native.stdout[:stride] == original and native.stdout[-stride:] == original, mode
+        different = 0
+        for j, data in enumerate(browser):
+            ref, actual = base64.b64decode(data), native.stdout[j*stride:(j+1)*stride]
+            errors = [abs(actual[p+c]-ref[p+c]) for p in range(0,stride,4)
+                      if (2*((p//4)%240)+1-240)**2+(2*((p//4)//240)+1-240)**2 < 240**2
+                      for c in range(3)]
+            assert max(errors) <= 1, (mode,j,max(errors))
+            different += actual != original
+        assert different >= 4
+
+    seam = [
+        ["p",0,0], ["s",10,100,116], ["f",320,36], ["p",520,36],
+        ["i",1], ["v",525,1,5], ["p",555,35], ["m",581,124,135], ["p",630,36],
+        ["v",669,2,8], ["p",678,35], ["f",718,40], ["e",725], ["p",758,40],
+        ["i",0], ["v",776,0,1], ["p",799,40], ["p",870,40], ["c",880],
+    ]
+    pictures = frames[:2]
+    browser = page.evaluate(code, {"mode":"free","grid":1,"frames":pictures,"events":seam})
+    trace = "\n".join(" ".join(map(str,event)) for event in seam).encode()
+    native = native_output(executable, b"".join(map(base64.b64decode,pictures))+trace, ["touch","0","1"])
+    assert native.returncode == 0 and len(native.stdout) == len(browser)*stride
+    for j,data in enumerate(browser):
+        ref, actual = base64.b64decode(data), native.stdout[j*stride:(j+1)*stride]
+        errors = [abs(actual[p+c]-ref[p+c]) for p in range(0,stride,4)
+                  if (2*((p//4)%240)+1-240)**2+(2*((p//4)//240)+1-240)**2 < 240**2
+                  for c in range(3)]
+        assert max(errors)<=2, (j,max(errors))
+    print("PASS native Soap Bubbles tap, hold, drag, deferred release and cancel across all three modes and gesture handoff")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         executable = Path(directory) / "native"
@@ -338,11 +441,15 @@ def main():
                     assert compare_events(executable, live_download) > 0
                     print("PASS native scheduling on WOOK v1–v10 and a Studio download, including rejection and rewind")
                     check_mirror(page, executable)
+                    check_kaleidoscope(page, executable)
                     check_brush(page, executable)
                     fixture = check_soap(page, executable, live_download)
+                    animated = check_palettes(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_soap_mixed_take(page, executable, fixture)
+                    reflected = next(frame["screen"] for frame in animated["snapshots"] if frame["tick"]==8)
+                    check_touchback(page, executable, (scenes[4],scenes[8],reflected))
                     browser.close()
             finally:
                 server.shutdown()

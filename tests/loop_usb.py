@@ -76,6 +76,16 @@ def check_saved_loop(page, url, packets):
     data = download.value.path().read_bytes()
     assert data[:4] == b'WOOK' and download.value.suggested_filename == 'wook_loop.bin'
     q('#export').click()
+    for width in (320,390,1180):
+        page.set_viewport_size({'width':width,'height':810})
+        assert q('#exportLoop').evaluate('e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth')
+    q('#loopName').fill('Opal 🌙.bin')
+    with page.expect_download() as named:
+        page.keyboard.press('Enter')
+    assert named.value.suggested_filename=='Opal 🌙.bin'
+    assert named.value.path().read_bytes()==data
+    q('#export').click()
+    assert q('#loopName').input_value()=='Opal 🌙.bin'
     q('#cacheLoop').click()
     q('#exportSaved').wait_for()
     f('#loopList input').wait_for()
@@ -102,8 +112,8 @@ def check_saved_loop(page, url, packets):
         f('#save').click()
     with ZipFile(download.value.path()) as bundle, ZipFile(original) as base:
         assert bundle.testzip() is None
-        assert set(bundle.namelist()) - set(base.namelist()) == {'Loops/wook_loop_1.bin'}
-        assert bundle.read('Loops/wook_loop_1.bin') == data
+        assert set(bundle.namelist()) - set(base.namelist()) == {'Loops/Opal 🌙.bin'}
+        assert bundle.read('Loops/Opal 🌙.bin') == data
         for name in base.namelist():
             assert bundle.read(name) == base.read(name)
             assert bundle.getinfo(name).external_attr == base.getinfo(name).external_attr

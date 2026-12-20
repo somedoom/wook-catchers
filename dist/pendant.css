@@ -36,7 +36,12 @@
 }
 
 #exportLoop [hidden]{display:none}
-#exportLoop #loopFile{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;padding:9px 10px;box-shadow:var(--sink);background:var(--paper)}
+#exportLoop #loopFile{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 9px;padding:9px 2px 0}
+#exportLoop .name-box{display:flex;align-items:center;gap:3px;box-shadow:var(--sink);background:white;padding:5px 8px;color:#564a65}
+#exportLoop .name-box:focus-within{outline:1px dotted var(--edge);outline-offset:2px}
+#exportLoop #loopName{background:transparent;font:16px Tahoma,Arial,sans-serif;color:#211832;border:0;outline:0;box-shadow:none;padding:3px 0;width:100%;min-width:0}
+#exportLoop #fileInfo{grid-column:2;font-size:12px}
+#exportLoop #exportNote{overflow-wrap:anywhere}
 #exportLoop #fileInfo{font-size:13px}
 #exportChoices{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
 #exportLoop #exportChoices button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 2px;line-height:1.2}

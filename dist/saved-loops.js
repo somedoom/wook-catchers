@@ -1,4 +1,4 @@
-import {getFiles,getFrames,removeLoop,downloadLoop} from './loop-files.js';
+import {getFiles,getFrames,removeLoop,downloadLoop,loopFilename} from './loop-files.js';
 import {prepareLoop} from './loop-usb.js';
 import {FPS} from './loops.js';
 
@@ -13,7 +13,7 @@ function failure(message){
 
 function loopRow(file){
  const row=document.createElement('article');
- const name='Loop '+file.id;
+ const name=file.name||'Loop '+file.id;
  const label=document.createElement('label');
  const box=document.createElement('input');
  box.type='checkbox';
@@ -34,7 +34,7 @@ function loopRow(file){
   b.onclick=handler;
   row.append(b);
  }
- action('Download',()=>downloadLoop(file.bytes,'wook_loop_'+file.id+'.bin'));
+ action('Download',()=>downloadLoop(file.bytes,loopFilename(file)));
  action('Send via USB',async()=>{
   try{
    const playback=await getFrames(file.id);

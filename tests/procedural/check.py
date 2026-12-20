@@ -1657,25 +1657,43 @@ def check_melt_raster(page,executable):
             source[offset:offset+4] = bytes(((x*13+y*3)%256,(y*17+x*2)%256,
                                             (x*7+y*19)%256,(x*11+y*31)%256))
     times = [0,47025,51963,67212,79820,98476,126044,166695,223815,287990]
+    # The first four-pixel fall for column 29, row 20 occurs between
+    # 1021.03 and 1021.04 ms. The fractional origin puts a live draw on
+    # the wrong side of the boundary if draw and birth use different clocks.
+    times[6:6]=[102103,102104]
+    browser_times=[time/100+100.01 for time in times]
+    browser_times[6]=1121.0439
     studio = page.evaluate("""async ({source,times})=>{
       const {makePixelMelt}=await import('./pixel-melt.js');
+      const {makeLoopRecording}=await import('./loops.js');
       const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240});
       const texture=surface(),ctx=surface().getContext('2d',{willReadFrequently:true});
       texture.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(atob(source),c=>c.charCodeAt(0)),240,240),0,0);
+      const born=100.006;
+      const take=makeLoopRecording({meltOrigin:born},{timed:true,traceOnly:true});
       const melt=makePixelMelt();
-      melt.deposit(120,120,120,0);
-      return times.map(time=>{
+      melt.deposit(120,120,120,born);
+      const frames=times.map(time=>{
         ctx.fillStyle='#000';ctx.fillRect(0,0,240,240);
-        melt.draw(ctx,texture,time/100);
+        take.meltTime('meltDraw',time);
+        melt.draw(ctx,texture,time,take.meltSample);
         const view=ctx.getImageData(0,0,240,240).data;
         let binary='';
         for(let i=0;i<view.length;i+=8192)binary+=String.fromCharCode(...view.subarray(i,i+8192));
         return btoa(binary);
       });
-    }""", {"source":base64.b64encode(source).decode(),"times":times})
+      const draws=[],births=[],cues=take.pending();
+      for(let i=0;i<cues.length;i+=4){
+        const [op,a,b,c]=cues.slice(i,i+4),tick=a|b<<8|c<<16;
+        if(op===37)draws.push(tick);
+        if(op===39)births.push(tick);
+      }
+      return {frames,draws,births};
+    }""", {"source":base64.b64encode(source).decode(),"times":browser_times})
+    assert studio["draws"]==times and studio["births"]==[0], studio["draws"]
     native = native_output(executable,source,["melt-pigment",*map(str,times)])
     assert native.returncode == 0
-    expected = b"".join(map(base64.b64decode,studio))
+    expected = b"".join(map(base64.b64decode,studio["frames"]))
     assert len(native.stdout) == len(expected)
     errors = [abs(a-b) for a,b in zip(native.stdout,expected) if a!=b]
     assert max(errors,default=0) <= 1 and len(errors) <= 350, (max(errors,default=0),len(errors))

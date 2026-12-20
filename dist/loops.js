@@ -1,4 +1,5 @@
 import {neutralColour,packColour,naturalColour} from './colour.js';
+import {meltTick} from './pixel-melt.js';
 export const FPS=12;
 export const blends=[
  ['Crossfade','Feather one clip into the next.','crossfade'],
@@ -130,7 +131,9 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
   if(type!=='tempo'&&type!=='gaze'&&type!=='blink'&&type!=='eyePose')traceCue(type,a,b,c);
  }
  function meltTime(type,now) {
-  const units=Math.round((now-initial.meltOrigin)*100);
+  // Subtract quantized absolute ticks so draw and birth agree with the
+  // live tile clock even when the recording straddles a rounding boundary.
+  const units=meltTick(now)-meltTick(initial.meltOrigin);
   if(!Number.isInteger(units)||units<0||units>0xffffff){trace=null;return;}
   traceCue(type,units&255,units>>>8&255,units>>>16);
  }

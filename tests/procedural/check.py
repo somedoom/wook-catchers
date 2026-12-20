@@ -1067,6 +1067,7 @@ def check_iris_raster(page,executable):
     fixture=Path(__file__).with_name("iris-raster-fixture.js").read_text()
     fields=("x","y","blink","pressure","scatter")
     for mode in (5,15,16):
+        bright_lid_errors=0
         for i,case in enumerate(cases):
             test=page.evaluate(fixture,dict(pose=dict(zip(fields,case)),time=case[-1],mode=mode))
             eye,expected=test["eye"],base64.b64decode(test["output"])
@@ -1083,13 +1084,18 @@ def check_iris_raster(page,executable):
                 section=lid_error if outside else inside_error
                 section.extend(abs(actual[offset+ch]-expected[offset+ch]) for ch in range(3)
                                if actual[offset+ch] or expected[offset+ch])
+            bright_lid_errors+=sum(error>20 for error in lid_error)
             if mode==5:
                 assert max(lid_error)<=48 and sum(lid_error)/len(lid_error)<4.6,(i,max(lid_error))
             # Near-closed lids occupy very little area. Keep their mean
             # separate so a sparse blink cannot hide a wider draw regression.
             limit=4.0 if i==2 else 2.25
             assert sum(inside_error)/len(inside_error)<limit,(mode,i,test["sampled"],max(inside_error))
-    print("PASS fixed-source eye projection, bright edges and dotted lids through six poses.")
+        if mode!=5:
+            # Count only the visible stroke outside the lens. The full-frame
+            # mean otherwise hides errors where the two lids meet at a blink.
+            assert bright_lid_errors < (400 if mode==15 else 25), (mode,bright_lid_errors)
+    print("PASS fixed-source eye projection, corneal highlights and eyelids through six poses.")
 
 
 def check_painted_eye(browser,url,executable,mode,name):

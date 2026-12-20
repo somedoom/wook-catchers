@@ -2,6 +2,7 @@
 
 #include "EyeGeometry.h"
 #include "IrisClip.h"
+#include "IrisHighlights.h"
 #include "MaterialRaster.h"
 
 namespace wook {
@@ -31,18 +32,20 @@ class IrisRaster {
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
-    if (lit&&eye.grains) dottedLids(eye,output,average());
+    if (lit) {
+      if (eye.grains) dottedLids(eye,output,average());
+      else highlights_.lids(eye,output,average());
+    }
     const int first=std::max(0,int(std::floor(120-eye.width-3)));
     const int last=std::min(displaySide,int(std::ceil(120+eye.width+3)));
     for (int x=first;x<last;++x) {
       const double u=x+.5-120,x0=std::max(-eye.width,std::min(eye.width,u));
       const double t=lidParameter(x0,eye.width);
-      columns_[x]={lidHeight(eye,t),eye.height*3.96*(1-2*t)/lidSlope(t,eye.width),u-x0};
+      columns_[x]={lidHeight(eye,t),eye.height*3.96*(1-2*t)/lidSlope(t,eye.width)};
     }
     const bool sampledLens=lit&&sampled;
     if (sampledLens) lens_.prepare(eye);
     const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
-    const auto tint=lit?average():Rgba{};
     const double scale=120.0/eye.radius;
     for (int y=0;y<displaySide;++y) {
       const auto mask=sampledLens?lens_.at(y):IrisClip::Row{};
@@ -51,29 +54,25 @@ class IrisRaster {
         const double u=x+.5-120,v=y+.5-120,vx=x+.5-eye.x,vy=y+.5-eye.y;
         const auto& lid=columns_[x];
         auto& dest=output[y*displaySide+x];
-        if (lit&&!eye.grains) {
-          const double d=std::hypot((std::abs(v)-lid.h)/std::hypot(1.0,lid.slope),lid.distance);
-          over(dest,tint,.16*unit(3-d));
-          over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
-        }
         const double r=std::hypot(vx,vy);
         if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>lid.h+std::abs(lid.slope)+1) continue;
-        const double analytic=(!sampledLens||!eye.grains)?clip(eye,u,v,r,lid.h,lid.slope):0;
-        const double coverage=sampledLens?mask.coverage(x):analytic;
+        const double coverage=sampledLens?mask.coverage(x):clip(eye,u,v,r,lid.h,lid.slope);
         if (coverage)
           over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
-        if (lit&&!eye.grains&&analytic)
-          reflections(dest,eye,vx-(120-eye.x)*.45,vy-(120-eye.y)*.45,analytic);
       }
     }
-    if (lit&&eye.grains) grains(eye,output);
+    if (lit) {
+      if (eye.grains) grains(eye,output);
+      else highlights_.cornea(eye,output);
+    }
   }
 
  private:
   static constexpr int pixels=displaySide*displaySide,bins=48;
   std::array<Rgba,pixels> iris_,spokes_;
   IrisClip lens_;
-  struct LidColumn { double h,slope,distance; };
+  IrisHighlights highlights_;
+  struct LidColumn { double h,slope; };
   std::array<LidColumn,displaySide> columns_;
   std::array<std::array<float,4>,bins> sectors_;
   std::array<float,4> mean_;
@@ -354,32 +353,6 @@ class IrisRaster {
     }
   }
 
-  static void reflections(Rgba& out,const EyeGeometry& eye,double x,double y,double clip) {
-    const double r=eye.radius;
-    const double radial=unit((r*.62-std::hypot(x+.34*r,y+.46*r))/(r*.62-1));
-    lighter(out,{238,250,255,255},radial*(eye.slit?58:112)/255*clip);
-    const auto arc=[&](double rad,double start,double end,double width,double alpha) {
-      double angle=std::atan2(y,x);
-      if (angle<0) angle+=tau;
-      const double a=angle>=start&&angle<=end ? std::abs(std::hypot(x,y)-r*rad):
-                     std::min(std::hypot(x-r*rad*std::cos(start),y-r*rad*std::sin(start)),
-                              std::hypot(x-r*rad*std::cos(end),y-r*rad*std::sin(end)));
-      lighter(out,{236,251,255,255},unit(width*.5+.5-a)*alpha*clip);
-    };
-    if (!eye.slit) {
-      arc(.93,3.38,4.99,1.35,.83);
-      arc(.93,5.07,5.27,1,.64);
-      arc(.96,.12,1.51,2.1,.66);
-      arc(.73,3.67,4.18,6,.4);
-    }
-    const double u=x+.33*r,v=y+.43*r;
-    const double a=(u*std::cos(.63)-v*std::sin(.63))/(.115*r);
-    const double b=(u*std::sin(.63)+v*std::cos(.63))/(.053*r);
-    const double ell=unit(.5+(1-std::hypot(a,b))*.053*r);
-    const double dot=unit(.5+.028*r-std::hypot(x+.16*r,y+.52*r));
-    lighter(out,{255,255,255,255},ell*(217.0/255)*clip);
-    lighter(out,{255,255,255,255},dot*(217.0/255)*clip);
-  }
 };
 
 }  // namespace wook

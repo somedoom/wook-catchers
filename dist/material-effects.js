@@ -130,6 +130,7 @@ export function createMaterialEffects(){
    return kaleidoscope(data,t,fold,properties);
   }
   const shape=[4,10,11,13].includes(mode)?footprint(data):null;
+  if(mode===4)apply.bloomFootprint=shape;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
   const pitch=.195+.055*steer;
   const period=TAU/fold;

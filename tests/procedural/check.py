@@ -1009,20 +1009,9 @@ def check_feline_pop(page,executable):
     print("PASS Feline Iris pop targets the recorded site and preserves the burst")
 
 
-def check_iris_touch(page,executable,data,visible):
-    geometry=native_output(executable,data,["material-iris-touch-frame"])
-    assert geometry.returncode==0
-    text,profile=geometry.stdout.split(b"end\n",1)
-    center,*grains=text.decode().splitlines()
-    x,y,radius=map(float,center.split())
-    assert len(grains)>100 and len(profile)==4800
-    shapes=[float(value) for row in grains for value in row.split()]
-    events=[["p",0,0],["s",32,x-22,y-8],["e",104],["p",140,36],["p",174,34],
-            ["f",420,40],["s",542,x+19,y],["p",855,40],["f",921,40],["p",992,40],
-            ["m",1010,x+34,y+20],["p",1043,33],["e",1068],["p",1160,40],
-            ["p",1204,40],["p",1360,40]]
+def simulator_touch_samples(page,data,events):
     files={"file":base64.b64encode(data).decode(),"events":events}
-    actual=page.evaluate("""async ({file,events})=>{
+    return page.evaluate("""async ({file,events})=>{
       const bytes=Uint8Array.from(atob(file),c=>c.charCodeAt(0));
       const {instance}=await WebAssembly.instantiate(await (await fetch('./firmware-sim.wasm')).arrayBuffer(),{});
       const api=instance.exports;api._initialize();
@@ -1042,6 +1031,21 @@ def check_iris_touch(page,executable,data,visible):
       }
       return outputs;
     }""",files)
+
+
+def check_iris_touch(page,executable,data,visible):
+    geometry=native_output(executable,data,["material-iris-touch-frame"])
+    assert geometry.returncode==0
+    text,profile=geometry.stdout.split(b"end\n",1)
+    center,*grains=text.decode().splitlines()
+    x,y,radius=map(float,center.split())
+    assert len(grains)>100 and len(profile)==4800
+    shapes=[float(value) for row in grains for value in row.split()]
+    events=[["p",0,0],["s",32,x-22,y-8],["e",104],["p",140,36],["p",174,34],
+            ["f",420,40],["s",542,x+19,y],["p",855,40],["f",921,40],["p",992,40],
+            ["m",1010,x+34,y+20],["p",1043,33],["e",1068],["p",1160,40],
+            ["p",1204,40],["p",1360,40]]
+    actual=simulator_touch_samples(page,data,events)
     code=Path(__file__).with_name("touch-fixture.js").read_text()
     expected=page.evaluate(code,{"mode":"iris","grid":1,"frames":[actual[0]]*2,"events":events,
         "profile":base64.b64encode(profile).decode(),"particleFrame":{"eye":{"x":x,"y":y,"r":radius},"shapes":shapes}})
@@ -1176,6 +1180,128 @@ def check_painted_eye(browser,url,executable,mode,name):
             assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),native.stdout[i*stride:(i+1)*stride]))<=2
         context.close()
         print(f"PASS Studio {name} at {width}px, {len(refs)} captured frames, "
+              f"maximum/mean RGB errors {peak}/{mean:.3f}")
+
+
+def check_bloom_touch(page,executable,data,visible):
+    geometry=native_output(executable,data,["material-bloom-touch-frame"])
+    assert geometry.returncode==0
+    layout,profile=geometry.stdout.split(b"end\n",1)
+    rings=[dict(zip(("inner","outer","phase"),map(float,line.split())))
+           for line in layout.decode().splitlines()]
+    assert len(rings)>=2 and len(profile)==4800 and any(profile[::3])
+    events=[["p",0,0],["s",40,94,86],["e",105],["p",145,40],["p",183,38],
+            ["s",460,121,51],["f",790,38],["p",1050,40],["m",1070,157,80],
+            ["p",1110,40],["e",1120],["p",1226,40],["p",1410,40]]
+    actual=simulator_touch_samples(page,data,events)
+    code=Path(__file__).with_name("touch-fixture.js").read_text()
+    expected=page.evaluate(code,{"mode":"bloom","grid":1,"frames":[actual[0]]*2,"events":events,
+        "profile":base64.b64encode(profile).decode(),"rings":rings})
+    assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
+    peak=0
+    for i,(sample,reference) in enumerate(zip(actual,expected)):
+        render,ref=base64.b64decode(sample),base64.b64decode(reference)
+        errors=[abs(render[j]-ref[j]) for j in visible]
+        peak=max(peak,max(errors))
+        assert max(errors)<=2,(i,max(errors),sum(errors)/len(errors))
+    print(f"PASS Prism Bloom layered tap, hold, drag and release against Studio touchback, maximum RGB error {peak}")
+
+
+def check_prism_bloom(browser,url,executable):
+    visible=[i+c for i in range(0,240*240*4,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+    for width in (390,1220):
+        warm=width==390
+        context=browser.new_context(viewport={"width":width,"height":850},
+                                    reduced_motion="reduce" if warm else "no-preference")
+        page=context.new_page()
+        page.goto(url)
+        page.get_by_role("button",name="Glitter",exact=True).click()
+        page.locator("#modeBanks").get_by_role("button",name="Studio",exact=True).click()
+        bloom=page.get_by_role("button",name="Prism bloom",exact=True)
+        screen=page.locator("#screen")
+        def dab(x,y):
+            box=screen.bounding_box()
+            screen.click(position={"x":box["width"]*x,"y":box["height"]*y})
+        def stroke(x,y):
+            screen.scroll_into_view_if_needed()
+            box=screen.bounding_box()
+            page.mouse.move(box["x"]+box["width"]*x,box["y"]+box["height"]*y)
+            page.mouse.down()
+            for i in range(1,8):
+                page.mouse.move(box["x"]+box["width"]*(x+i*.035),box["y"]+box["height"]*(y+i*.029))
+                page.wait_for_timeout(23)
+            page.mouse.up()
+        if warm:
+            bloom.click()
+            page.locator("#play").click()
+            stroke(.29,.33)
+            page.wait_for_timeout(1740)
+            stroke(.37,.40)
+            page.wait_for_timeout(360)
+            page.locator("#stop").click()
+        else:
+            dab(.42,.32)
+            dab(.55,.48)
+            page.get_by_role("button",name="Lava",exact=True).click()
+            dab(.52,.32)
+            page.get_by_role("button",name="Glitter",exact=True).click()
+
+        record_capture_pixels(page)
+        page.locator("#play").click()
+        if not warm:
+            bloom.click()
+        stroke(.33,.41)
+        page.wait_for_timeout(1780)
+        stroke(.32,.34)
+        page.wait_for_timeout(520)
+        page.locator("#stop").click()
+        page.locator("#export").click()
+        with page.expect_download() as download:
+            page.locator("#downloadProceduralLoop").click()
+        raw=download.value.path().read_bytes()
+        refs=page.evaluate("window.checkpointFrames")
+        assert raw[4]==20 and raw[11]==(2 if warm else 0)
+        assert compare_events(executable,raw)==len(refs)+int(warm) and len(refs)>=25
+        if warm:
+            _,cues=struct.unpack_from("<II",raw,28)
+            open_ring=next(i for i in range(36,36+cues*4,4) if raw[i]==49)
+            for malformed in (raw[:open_ring+1]+b"\xff\xff\xff"+raw[open_ring+4:],
+                              raw[:11]+bytes([1])+raw[12:]):
+                assert native_output(executable,malformed).returncode!=0
+
+        render=native_output(executable,raw,["material-screens"])
+        stride=240*240*4
+        assert render.returncode==0 and len(render.stdout)==stride*len(refs)
+        peak=mean=0
+        for i,item in enumerate(refs):
+            ref=base64.b64decode(item)
+            frame=render.stdout[i*stride:(i+1)*stride]
+            errors=[abs(ref[j]-frame[j]) for j in visible]
+            peak=max(peak,max(errors))
+            mean=max(mean,sum(errors)/len(errors))
+            assert sum(error>25 for error in errors)/len(errors)<=.003,(width,i,max(errors),mean)
+        assert mean<=.18,(width,peak,mean)
+        if warm:
+            check_bloom_touch(page,executable,raw,visible)
+        viewer=context.new_page()
+        viewer.goto(url+"firmware-sim.html")
+        viewer.locator("#loopFile").set_input_files(
+            {"name":"prism-bloom.bin","mimeType":"application/octet-stream","buffer":raw})
+        viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        slider=viewer.locator("#position")
+        count=int(slider.get_attribute("max"))+1
+        positions=[0,count//2,count-1,0]
+        expected=native_output(executable,raw,["material-mix",*map(str,positions)])
+        assert expected.returncode==0 and len(expected.stdout)==stride*len(positions)
+        for i,pos in enumerate(positions):
+            slider.evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input',{bubbles:true}));}",pos)
+            viewer.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=pos)
+            a,b=canvas_rgba(viewer),expected.stdout[i*stride:(i+1)*stride]
+            assert max(abs(x-y) for x,y in zip(a,b))<=2
+        context.close()
+        print(f"PASS Studio Prism Bloom at {width}px, previous rings={warm}, {len(refs)} captured frames, "
               f"maximum/mean RGB errors {peak}/{mean:.3f}")
 
 
@@ -1533,6 +1659,7 @@ def main():
                     check_fade_checkpoint(page,executable)
                     check_authored_fades(browser,url,executable)
                     check_pixel_melt(browser,url,executable)
+                    check_prism_bloom(browser,url,executable)
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

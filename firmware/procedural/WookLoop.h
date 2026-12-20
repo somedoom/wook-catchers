@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth, EyeX, EyeY, EyeBlink, EyeFocus, IrisStart, IrisStep, IrisPop, IrisKick, IrisGlow
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth, EyeX, EyeY, EyeBlink, EyeFocus, IrisStart, IrisStep, IrisPop, IrisKick, IrisGlow, BloomOpen, BloomStroke, BloomTick, BloomDraw, BloomSeal, BloomPop
 };
 
 struct Cue {
@@ -82,7 +82,7 @@ class Loop {
     s.hasPrelude = s.version>=16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 19 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 20 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
@@ -103,7 +103,7 @@ class Loop {
     }
     const uint16_t tickLimit=maxTicks+unsigned(s.hasPrelude);
     if (!clipCount || clipCount > tickLimit || clipCount > (end - headerSize) / 8 ||
-        (s.hasPrelude && (s.mode!=9 || clipCount<2)))
+        (s.hasPrelude && ((s.mode!=9 && (s.mode!=4 || s.version<20)) || clipCount<2)))
       return Error::Clip;
 
     if (s.version>=18 && !taggedCheckpoint_) return Error::Trailing;
@@ -112,6 +112,7 @@ class Loop {
     bool hasOrigin = false, hasPalette = false, hasFrozen = false;
     uint8_t mode = s.mode;
     uint32_t meltClock=0;
+    bool bloom=false;
     for (uint32_t i = 0; i < clipCount; ++i) {
       uint8_t clip[8];
       if (end - offset < sizeof clip) return Error::Clip;
@@ -124,7 +125,7 @@ class Loop {
       total += length;
 
       uint32_t at = 0, displayCount = 0;
-      bool capturedDisplay = false,meltDraw=false;
+      bool capturedDisplay = false,meltDraw=false,bloomFootprint=false;
       uint8_t swatches = 0;
       Op pendingGesture = Op::Wait;
       uint32_t footprintWidth=0,footprintHeight=0;
@@ -189,6 +190,7 @@ class Loop {
           case Op::FootprintArea:
             if ((footprintWidth==0)!=(footprintHeight==0) ||
                 cue.wide()>footprintWidth*footprintHeight*255u) return Error::Command;
+            bloomFootprint=mode==4;
             break;
           case Op::Display:
             if (prelude || clockPending || ((cue.a!=255||cue.b!=255)&&!hasFrozen) ||
@@ -204,7 +206,23 @@ class Loop {
             break;
           case Op::Mode:
             if (prelude) return Error::Command;
+            if (mode!=cue.a) bloom=false;
             mode=cue.a;
+            break;
+          case Op::BloomOpen:
+            if (mode!=4 || bloom!=(cue.wide()!=0)) return Error::Command;
+            bloom=true;
+            break;
+          case Op::BloomStroke: case Op::BloomSeal: case Op::BloomPop:
+            if (mode!=4 || !bloom) return Error::Command;
+            break;
+          case Op::BloomDraw:
+            if (mode!=4 || !bloom || !bloomFootprint || clockPending) return Error::Command;
+            bloomFootprint=false;
+            break;
+          case Op::BloomTick:
+            if (mode!=4 || !bloom || !clockPending) return Error::Command;
+            pendingGesture=Op::Physics;
             break;
           case Op::EyeX:
             if ((mode!=5&&mode!=15&&mode!=16) || !clockPending) return Error::Command;
@@ -259,6 +277,7 @@ class Loop {
           case Op::Reset:
             if (prelude) return Error::Command;
             mode=20;
+            bloom=false;
             hasPalette=false;
             break;
           case Op::NaturalTint: hasPalette = false; break;
@@ -372,7 +391,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16,17,17,17,17,18,18,18,19,19};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16,17,17,17,17,18,18,18,19,19,20,20,20,20,20,20};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -391,7 +410,7 @@ class Loop {
       case Op::EyePose: return a >= 77 && a <= 163 && b >= 91 && b <= 149 && !c;
       case Op::Blink: return b != 0;
       case Op::Palette: return a >= 2 && a <= 8 && b && !c;
-      case Op::Pop: return a < 240 && b < 240 && c;
+      case Op::Pop: case Op::BloomPop: return a < 240 && b < 240 && c;
       case Op::Tempo: return a >= 40 && a <= 220 && !c;
       case Op::Grid: return a && a <= 6 && !b && !c;
       case Op::Clock: return cue.wide() <= 16000000;
@@ -403,6 +422,10 @@ class Loop {
       case Op::FootprintArea: return cue.wide() <= 240u*240*255;
       case Op::Display: return c<=7 && (c&3);
       case Op::MeltDraw: case Op::MeltBirth: return true;
+      case Op::BloomOpen: return cue.wide()<114u*65536;
+      case Op::BloomTick: return a<=10 && b<=3 && !c && (!(b&2)||!a);
+      case Op::BloomDraw: return a<=1 && !b && !c;
+      case Op::BloomStroke: case Op::BloomSeal: return !a && !b && !c;
       case Op::IrisStep: return a<=10 && !b && !c;
       case Op::IrisPop: return a<51 && !b && !c;
       case Op::IrisKick: case Op::IrisGlow: return cue.wide()<=2097152;

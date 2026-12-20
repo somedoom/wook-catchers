@@ -9,8 +9,9 @@ namespace wook {
 // wrapping resets only the cursor that needs to move backwards.
 class MaterialTake {
  public:
-  explicit MaterialTake(Source source,IrisBed* first=nullptr,IrisBed* second=nullptr)
-      : first_(source,work_,first), second_(source,work_,second) {}
+  explicit MaterialTake(Source source,IrisBed* first=nullptr,IrisBed* second=nullptr,
+                        BloomBed* bloomFirst=nullptr,BloomBed* bloomSecond=nullptr)
+      : first_(source,work_,first,bloomFirst), second_(source,work_,second,bloomSecond) {}
   MaterialTake(const MaterialTake&) = delete;
   MaterialTake& operator=(const MaterialTake&) = delete;
 
@@ -35,17 +36,17 @@ class MaterialTake {
   // on a target which supplies pixels differently from the browser viewer.
   template<class Present>
   bool frame(uint16_t position,MixFrame& mix,const Present& present) {
-    return frame(position,mix,present,[](size_t,const MaterialReplay&,uint32_t,uint32_t){});
+    return frame(position,mix,present,[](size_t,const MaterialReplay&,Op,uint32_t,uint32_t){});
   }
 
   template<class Present,class Sample>
   bool frame(uint16_t position,MixFrame& mix,const Present& present,const Sample& sample) {
     if (!ready_ || !timeline_.get(position,mix) ||
         !first_.seek(mix.first,[&](const MaterialReplay* scene){present(0,scene);},
-                     [&](const MaterialReplay& scene,uint32_t tiles,uint32_t birth){sample(0,scene,tiles,birth);})) return false;
+                     [&](const MaterialReplay& scene,Op op,uint32_t a,uint32_t b){sample(0,scene,op,a,b);})) return false;
     return mix.second==MixFrame::noFrame ||
            second_.seek(mix.second,[&](const MaterialReplay* scene){present(1,scene);},
-                        [&](const MaterialReplay& scene,uint32_t tiles,uint32_t birth){sample(1,scene,tiles,birth);});
+                        [&](const MaterialReplay& scene,Op op,uint32_t a,uint32_t b){sample(1,scene,op,a,b);});
   }
 
   uint16_t frames() const { return ready_ ? timeline_.frames() : 0; }
@@ -54,7 +55,8 @@ class MaterialTake {
 
  private:
   struct Cursor {
-    Cursor(Source source,MaterialParticles::Workspace& work,IrisBed* iris) : player(source,work,iris) {}
+    Cursor(Source source,MaterialParticles::Workspace& work,IrisBed* iris,BloomBed* bloom)
+        : player(source,work,iris,bloom) {}
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 

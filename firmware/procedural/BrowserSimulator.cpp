@@ -16,6 +16,9 @@ std::array<uint8_t,Loop::maxBytes> input;
 Raster first,second,scratch,combined,output;
 std::array<SceneRaster,2> surfaces;
 std::array<IrisBed,2> beds;
+using BloomBeds=std::array<BloomBed,2>;
+alignas(BloomBeds) uint8_t bloomStorage[sizeof(BloomBeds)];
+BloomBeds* blooms=nullptr;
 MaterialResponseMap profile;
 TouchResponse response;
 IrisFrame irisFrame;
@@ -41,9 +44,10 @@ bool renderFrame(uint16_t frame) {
   MixFrame mix{};
   if (!take->frame(frame,mix,[](size_t cursor,const MaterialReplay* scene) {
     surfaces[cursor].remember(scene,combined.data(),scratch.data());
-  },[](size_t cursor,const MaterialReplay& scene,uint32_t bounds,uint32_t birth) {
-    surfaces[cursor].sample(scene,bounds,birth,combined.data(),scratch.data());
+  },[](size_t cursor,const MaterialReplay& scene,Op op,uint32_t a,uint32_t b) {
+    surfaces[cursor].sample(scene,op,a,b,combined.data(),scratch.data());
   })) return false;
+  if (!surfaces[0].ready()||!surfaces[1].ready()) return false;
   const auto& primary=take->outgoing();
   MaterialDisplay optics(primary);
   surfaces[0].draw(primary,optics,first.data(),scratch.data());
@@ -55,7 +59,8 @@ bool renderFrame(uint16_t frame) {
   if (blended) {
     MaterialDisplay incoming(take->incoming());
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
-    if (mix.mix>.5 && (primary.mode()==5||take->incoming().mode()==5)) {
+    if (mix.mix>.5 && (primary.mode()==4||primary.mode()==5||
+                       take->incoming().mode()==4||take->incoming().mode()==5)) {
       viewed=&take->incoming();
       response=surfaces[1].response(*viewed,incoming,scratch.data(),profile,true);
       view=TouchView::recorded(viewed->mode(),viewed->grid(),viewed->folds(),incoming.projectionPhase());
@@ -72,6 +77,7 @@ bool renderFrame(uint16_t frame) {
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
       combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
   }
+  if (viewed->mode()==4) view.bloom=viewed->bloom()->pose();
   if (viewed->mode()==5) {
     irisFrame.capture(*viewed);
     view.irisFrame=&irisFrame;
@@ -106,7 +112,9 @@ int wook_open(uint32_t size) {
   wook_reset_touch();
   for (auto& surface : surfaces) surface.clear();
   if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
-  take=new(takeStorage) MaterialTake({nullptr,size,readInput},&beds[0],&beds[1]);
+  if (!blooms && size>=5 && input[4]>=20) blooms=new(bloomStorage) BloomBeds;
+  take=new(takeStorage) MaterialTake({nullptr,size,readInput},&beds[0],&beds[1],
+                                    blooms?&(*blooms)[0]:nullptr,blooms?&(*blooms)[1]:nullptr);
   return int(take->open());
 }
 

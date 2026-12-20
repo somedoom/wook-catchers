@@ -12,6 +12,7 @@ struct TouchView {
   double phase;
   TouchPoint pupil{120,120};
   const IrisFrame* irisFrame=nullptr;
+  BloomPose bloom{};
 
   TouchView(MaterialTouch::Mode mode,uint8_t grid,uint8_t folds,double phase=0)
       : mode(mode),grid(grid),folds(folds),phase(phase) {}
@@ -21,6 +22,7 @@ struct TouchView {
     switch (id) {
       case 0: return {Mode::Kaleidoscope,grid,folds};
       case 3: return {Mode::Vortex,grid,folds};
+      case 4: return {Mode::Bloom,grid,folds};
       case 5: return {Mode::ParticleIris,grid,folds};
       case 6: return {Mode::Lava,grid,folds};
       case 7: return {Mode::Mirror,grid,folds};
@@ -98,9 +100,9 @@ class MaterialTouchSession {
 
   template <class Read>
   Rgba sample(const Read& read,int x,int y) const {
-    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds,false,view_.phase,view_.pupil);
+    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds,false,view_.phase,view_.pupil,&view_.bloom);
     if (!previous_) return current;
-    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds,false,old_.phase,old_.pupil);
+    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds,false,old_.phase,old_.pupil,&old_.bloom);
     return crossfade(outgoing,current,blend_*blend_*(3-2*blend_));
   }
 
@@ -150,7 +152,7 @@ class MaterialTouchSession {
     }
     const auto read=[&](int x,int y){return source[y*displaySide+x];};
     for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x)
-      output[y*displaySide+x]=touch_[slot].sample(read,x,y,view.folds,view.folds,false,view.phase,view.pupil);
+      output[y*displaySide+x]=touch_[slot].sample(read,x,y,view.folds,view.folds,false,view.phase,view.pupil,&view.bloom);
   }
 
   MaterialTouch touch_[2];

@@ -40,7 +40,8 @@ static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
 static int material(wook::Source source, const char* command, bool display = false) {
   wook::MaterialParticles::Workspace work;
   auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
-  wook::MaterialReplay player(source,work,bed.get());
+  auto bloom=std::unique_ptr<wook::BloomBed>(new wook::BloomBed);
+  wook::MaterialReplay player(source,work,bed.get(),bloom.get());
   const auto result = player.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   if (std::strcmp(command, "material-tints") == 0) {
@@ -85,6 +86,7 @@ static int material(wook::Source source, const char* command, bool display = fal
     }
     return 0;
   }
+  const bool all=std::strcmp(command,"material-screens")==0;
   const unsigned at = std::strtoul(command, nullptr, 10);
   wook::Tick tick{};
   std::unique_ptr<wook::SceneRaster> surface;
@@ -96,17 +98,19 @@ static int material(wook::Source source, const char* command, bool display = fal
   }
   while (player.next(tick,[&](const wook::MaterialReplay& scene) {
     if (surface) surface->remember(&scene,buffer.data(),scratch.data());
-  },[&](const wook::MaterialReplay& scene,uint32_t bounds,uint32_t birth) {
-    if (surface) surface->sample(scene,bounds,birth,buffer.data(),scratch.data());
+  },[&](const wook::MaterialReplay& scene,wook::Op op,uint32_t a,uint32_t b) {
+    if (surface) surface->sample(scene,op,a,b,buffer.data(),scratch.data());
   })) {
-    if (tick.index != at) continue;
+    if (!all && tick.index != at) continue;
     if (display) {
       std::vector<wook::Rgba> pixels(wook::displaySide * wook::displaySide);
       if (surface) {
         wook::MaterialDisplay optics(player);
         surface->draw(player,optics,pixels.data(),scratch.data());
       } else paintSoap(player,pixels.data());
-      return fwrite(pixels.data(), sizeof(wook::Rgba), pixels.size(), stdout) == pixels.size() ? 0 : 2;
+      if (fwrite(pixels.data(),sizeof(wook::Rgba),pixels.size(),stdout)!=pixels.size()) return 2;
+      if (all) continue;
+      return 0;
     }
     const wook::MaterialDisplay flat(player);
     wook::Rgba row[wook::displaySide];
@@ -116,7 +120,7 @@ static int material(wook::Source source, const char* command, bool display = fal
     }
     return 0;
   }
-  return 2;
+  return all?0:2;
 }
 
 
@@ -124,15 +128,16 @@ static int materialProfile(wook::Source source,unsigned at) {
   constexpr int side=wook::displaySide;
   wook::MaterialParticles::Workspace work;
   auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
-  wook::MaterialReplay player(source,work,bed.get());
+  auto bloom=std::unique_ptr<wook::BloomBed>(new wook::BloomBed);
+  wook::MaterialReplay player(source,work,bed.get(),bloom.get());
   const auto result=player.open();
   if (result!=wook::MaterialReplay::Result::Ok) return 10+static_cast<int>(result);
   wook::Tick tick{};
   auto surface=std::unique_ptr<wook::SceneRaster>(new wook::SceneRaster);
   std::vector<wook::Rgba> raw(side*side),scratch(side*side);
   while (player.next(tick,[](const wook::MaterialReplay&){},
-         [&](const wook::MaterialReplay& scene,uint32_t bounds,uint32_t birth){
-    surface->sample(scene,bounds,birth,raw.data(),scratch.data());
+         [&](const wook::MaterialReplay& scene,wook::Op op,uint32_t a,uint32_t b){
+    surface->sample(scene,op,a,b,raw.data(),scratch.data());
   })) {
     if (tick.index!=at) continue;
     wook::MaterialDisplay screen(player);
@@ -150,7 +155,8 @@ static int materialProfile(wook::Source source,unsigned at) {
 
 static int irisTouchFrame(wook::Source source) {
   auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
-  wook::MaterialTake take(source,&beds[0],&beds[1]);
+  auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
   wook::MixFrame mix{};
   if (take.open()!=wook::MaterialReplay::Result::Ok || !take.frame(0,mix)) return 2;
   const auto& current=take.outgoing();
@@ -173,9 +179,40 @@ static int irisTouchFrame(wook::Source source) {
   return fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size()?0:2;
 }
 
+static int bloomTouchFrame(wook::Source source) {
+  auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
+  auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
+  auto surfaces=std::unique_ptr<wook::SceneRaster[]>(new wook::SceneRaster[2]);
+  constexpr size_t pixels=wook::displaySide*wook::displaySide;
+  std::vector<wook::Rgba> scratch(pixels),stage(pixels);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
+  if (take.open()!=wook::MaterialReplay::Result::Ok) return 2;
+  wook::MixFrame mix{};
+  if (!take.frame(0,mix,[&](size_t cursor,const wook::MaterialReplay* scene) {
+    surfaces[cursor].remember(scene,stage.data(),scratch.data());
+  },[&](size_t cursor,const wook::MaterialReplay& scene,wook::Op op,uint32_t a,uint32_t b) {
+    surfaces[cursor].sample(scene,op,a,b,stage.data(),scratch.data());
+  })) return 2;
+  const size_t cursor=mix.second!=wook::MixFrame::noFrame&&mix.mix>.5?1:0;
+  const auto& frame=cursor?take.incoming():take.outgoing();
+  if (frame.mode()!=4 || !surfaces[cursor].ready()) return 2;
+  const auto pose=frame.bloom()->pose();
+  for (size_t i=0;i<pose.count;++i) {
+    const auto& ring=pose.rings[i];
+    printf("%.17g %.17g %.17g\n",ring.inner,ring.outer,ring.phase);
+  }
+  puts("end");
+  wook::MaterialResponseMap profile;
+  wook::MaterialDisplay optics(frame);
+  surfaces[cursor].response(frame,optics,scratch.data(),profile);
+  const auto& bytes=profile.bytes();
+  return fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size()?0:2;
+}
+
 static int materialMix(wook::Source source, int argc, char** argv) {
   auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
-  wook::MaterialTake take(source,&beds[0],&beds[1]);
+  auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
   const auto result = take.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   constexpr size_t pixels = wook::displaySide * wook::displaySide;
@@ -187,8 +224,8 @@ static int materialMix(wook::Source source, int argc, char** argv) {
     wook::MixFrame blend{};
     if (!take.frame(at,blend,[&](size_t cursor,const wook::MaterialReplay* scene) {
       surfaces[cursor].remember(scene,staging.data(),scratch.data());
-    },[&](size_t cursor,const wook::MaterialReplay& scene,uint32_t bounds,uint32_t birth){
-      surfaces[cursor].sample(scene,bounds,birth,staging.data(),scratch.data());
+    },[&](size_t cursor,const wook::MaterialReplay& scene,wook::Op op,uint32_t a,uint32_t b){
+      surfaces[cursor].sample(scene,op,a,b,staging.data(),scratch.data());
     })) return 2;
     wook::MaterialDisplay outgoing(take.outgoing());
     surfaces[0].draw(take.outgoing(),outgoing,a.data(),scratch.data());
@@ -333,9 +370,10 @@ int main(int argc, char** argv) {
   const wook::Source source{file.data(), static_cast<uint32_t>(file.size()), fromMemory};
   if (materialOnly && argc==3 && std::strcmp(argv[1], "material-profile")==0) return materialProfile(source,std::strtoul(argv[2],nullptr,10));
   if (materialOnly && std::strcmp(argv[1], "material-iris-touch-frame") == 0) return irisTouchFrame(source);
+  if (materialOnly && std::strcmp(argv[1], "material-bloom-touch-frame") == 0) return bloomTouchFrame(source);
   if (materialOnly && std::strcmp(argv[1], "material-mix") == 0) return materialMix(source, argc, argv);
   if (materialOnly) return (argc == 2 || argc == 3) ?
-                      material(source, argc == 3 ? argv[2] : argv[1], std::strcmp(argv[1], "material-screen") == 0) : 2;
+                      material(source, argc == 3 ? argv[2] : argv[1], (std::strcmp(argv[1],"material-screen")==0 || std::strcmp(argv[1],"material-screens")==0)) : 2;
   wook::Loop loop(source);
   const auto error = loop.open();
   if (error != wook::Error::Ok) return static_cast<int>(error);

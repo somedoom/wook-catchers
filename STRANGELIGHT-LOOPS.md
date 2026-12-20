@@ -2,6 +2,21 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Prism Bloom, version 20
+
+Takes that use Prism Bloom (mode 4) use the version 19 tagged checkpoint. Header byte 11 can mark a hidden first clip as in Pixel Melt. For a take that starts with existing rings, the opening checkpoint stores the dish from when Prism Bloom began. The hidden clip replays the paint, timing, and hidden draw cues that formed those rings, including a seal when a previous recording stopped. The same ring state is reconstructed when seeking back or wrapping the loop.
+
+| Opcode | Arguments | Action |
+| ---: | --- | --- |
+| 49 | Unsigned little-endian 24-bit inner radius at 65,536 units per pixel | Open the first ring at zero using the main paint dish. A positive inner radius opens a fresh outer paint dish and offsets its phase by half a petal. |
+| 50 | Three zero bytes | Unseal the active ring on a brush stroke. |
+| 51 | Substeps, flags, reserved zero | Advance the active ring using zero through ten independent physics substeps. Bit 0 enables contraction over the current clock interval. Bit 1 marks a sealed ring, which has zero substeps. Write this cue immediately before the main physics cue. |
+| 52 | Plane followed by two zero bytes | Rebuild the active layer on plane 0 for color or plane 1 for touch response. Write the ring's footprint as opcodes 32 through 34 immediately before this cue. |
+| 53 | Three zero bytes | Seal the active ring as capture stops. |
+| 54 | X, Y and radius | Pop a film in the outer paint dish using the same coordinate bounds as the main dish pop. |
+
+The simulator renders each layer from the live pigments and ring geometry. The file carries no rendered layer, frame, or material response image.
+
 ## Particle Iris, version 19
 
 Takes that use Particle Iris (mode 5) use the tagged iris checkpoint and site commands from version 18. An opening Particle Iris pose uses the four eye fields from version 17. Opcode 47 follows the eye-focus cue inside a physics batch. It stores the live scatter strength after applying the selected scatter setting. Opcode 48 carries the same quantity at draw time, so a change to the setting can affect the rendered grains without shifting a prior simulation step. Both fields are unsigned little-endian 24-bit values at 1,048,576 units per whole value and may range from zero to two.
@@ -192,7 +207,7 @@ X and Y range from 0 to 239. Pressure is C / 255. Recorded coordinates already i
 
 Mode IDs 0–20, in order. Kaleidoscope, Oil paint, Ripple pool, Vortex, Prism bloom, Particle iris, Lava lamp, Mirror tiles, Neon weave, Pixel melt, Aurora, Spiral shell, Moire silk, Crystal cave, Solar flare, Glass eye, Feline gaze, Compound eye, Stardust eye, Oracle eye, Free play.
 
-For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. These are rendering rules for existing brush commands. Physical pendant rendering requires the same behaviour in firmware.
+For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. Version 20 records the independent ring timing and captures its paint history for simulator playback. Physical pendant rendering requires the same behaviour in firmware.
 
 
 Material IDs 0–17, in order for version 6. In versions 1–5, ID 8 denotes the earlier Bubblegum material. Slime, Honey, Soap bubbles, Liquid chrome, Glitter, Ink drop, Lava, Ice shards, Ferrofluid, Stardust, Moss gel, Candle wax, Pearls, Plasma, Pollen, Velvet, Confetti, Sea foam.

@@ -40,6 +40,14 @@ void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain,
       vy = v*swell+u*swirl;
       break;
     }
+    case 4: {
+      const double u=b.x-120,v=b.y-120,a=std::atan2(v,u),p=5*a-time*.29;
+      const double lift=(48+24*std::cos(p)-std::hypot(u,v))*.92+20*std::sin(time*2);
+      const double curl=-25*std::sin(p);
+      vx=lift*std::cos(a)-curl*std::sin(a);
+      vy=lift*std::sin(a)+curl*std::cos(a);
+      break;
+    }
     case 5: {
       const double u=b.x-120,v=b.y-120,r=std::hypot(u,v);
       const double pulse=.25*std::sin(3*time+r*.05)+grip.dx*5-1.05*grip.pressure;

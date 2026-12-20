@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MaterialResponse.h"
+#include "BloomBed.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -145,7 +146,7 @@ class MaterialSpring {
 // state belongs to the screen, independently of WOOK's recorded gestures.
 class MaterialTouch {
  public:
-  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass, Feline, ParticleIris };
+  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass, Feline, ParticleIris, Bloom };
 
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
@@ -265,7 +266,7 @@ class MaterialTouch {
 
   template <class Read>
   Rgba sample(const Read& read,int x,int y,uint8_t folds=10,uint8_t original=10,
-              bool refold=false,double phase=0,TouchPoint pupil={120,120}) const {
+              bool refold=false,double phase=0,TouchPoint pupil={120,120},const BloomPose* bloom=nullptr) const {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
     if (usesGaze()) return gazeSample(displaced,x,y,pupil);
     if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
@@ -305,7 +306,22 @@ class MaterialTouch {
       const double a=std::atan2(v,u),aim=angle(aim_),fan=(1+std::cos(a-aim))*.5;
       const double fan3=fan*fan*fan;
       double scale=1,twist;
-      if (mode_==Mode::Crystal) {
+      if (mode_==Mode::Bloom) {
+        const double radius=std::sqrt(squared),q=radius/120;
+        double angle=phase,whorl=binding((radius-38)/9,-1,1);
+        if (bloom&&bloom->count) {
+          size_t layer=bloom->count-1;
+          while (layer && radius<bloom->rings[layer].inner) --layer;
+          const auto& ring=bloom->rings[layer];
+          const double seam=ring.inner?ring.inner:ring.outer*.43;
+          angle=ring.phase;
+          whorl=std::min(1.0,(radius-seam)/6);
+          if (!layer) whorl=std::max(-1.0,whorl);
+        }
+        const double petal=.5+.5*whorl*std::cos(8*(a-angle));
+        scale-=(hold_*(.15+.13*petal)+pulse_*fan3*fan*(.24+.23*petal))*(1-.84*q*q*q*q);
+        twist=turn_*.65+dx_*.36+dy_*(q-.5)*.9+hold_*.07*whorl*std::sin(8*(a-angle));
+      } else if (mode_==Mode::Crystal) {
         const double arc=(a-phase)*folds/(2*pi),sector=std::floor(arc+.5);
         const double facet=1-2*std::abs(arc-sector);
         const double distance=std::acos(binding(std::cos(phase+sector*(2*pi)/folds-aim),-1,1));

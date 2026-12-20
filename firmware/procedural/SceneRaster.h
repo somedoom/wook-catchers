@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BloomRaster.h"
 #include "IrisRaster.h"
 #include "LiveFadeRaster.h"
 #include "MaterialRaster.h"
@@ -13,12 +14,19 @@ class SceneRaster {
  public:
   void clear() {
     fade_.clear();
+    bloom_.clear();
     melt_.clear();
     response_.clear();
     generation_=pass_=0;
   }
 
-  void sample(const MaterialReplay& scene,uint32_t bounds,uint32_t birth,Rgba* raw,Rgba* properties) {
+  bool ready() const { return bloom_.ready(); }
+
+  void sample(const MaterialReplay& scene,Op op,uint32_t a,uint32_t b,Rgba* raw,Rgba* properties) {
+    if (op==Op::BloomDraw) {
+      bloom_.sample(scene,raw,a!=0);
+      return;
+    }
     enter(scene);
     if (pass_!=scene.meltPass()) {
       pass_=scene.meltPass();
@@ -34,8 +42,8 @@ class SceneRaster {
         }
       }
     }
-    melt_.sample(raw,bounds,birth);
-    response_.sample(properties,bounds,birth);
+    melt_.sample(raw,a,b);
+    response_.sample(properties,a,b);
   }
 
   void remember(const MaterialReplay* scene,Rgba* buffer,Rgba* scratch) {
@@ -56,6 +64,9 @@ class SceneRaster {
       auto* plane=iris_.responsePlane();
       iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,scratch,true);
       map.record([&](int x,int y){return plane[y*displaySide+x];});
+    } else if (scene.mode()==4) {
+      bloom_.draw(*scene.bloom(),scratch,true);
+      map.record([&](int x,int y){return scratch[y*displaySide+x];});
     } else if (scene.mode()==9) {
       enter(scene);
       response_.draw(scratch,scene.meltTime(),false);
@@ -70,6 +81,8 @@ class SceneRaster {
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
     if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
       iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch);
+    } else if (scene.mode()==4) {
+      bloom_.draw(*scene.bloom(),output,false);
     } else if (scene.mode()==9) {
       enter(scene);
       melt_.draw(output,scene.meltTime(),true);
@@ -92,6 +105,7 @@ class SceneRaster {
   }
 
   LiveFadeRaster fade_;
+  BloomRaster bloom_;
   IrisRaster iris_;
   PixelMeltRaster melt_,response_;
   uint32_t generation_=0,pass_=0;

@@ -14,6 +14,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 from release import QuietHandler, StudioServer
+sys.path.insert(0, str(ROOT / "firmware" / "procedural"))
+from build_browser import source_digest
 
 FIXTURES = """async () => {
   const {makeLoopRecording,encodeLoop}=await import('./loops.js');
@@ -714,6 +716,100 @@ def check_touchback(page, executable, frames):
     print("PASS native Soap Bubbles tap, hold, drag, deferred release and cancel across all three modes and gesture handoff")
 
 
+def canvas_rgba(page):
+    return base64.b64decode(page.locator("#display").evaluate("""canvas=>{
+      const data=canvas.getContext('2d').getImageData(0,0,240,240).data;
+      let binary='';
+      for(let i=0;i<data.length;i+=8192)binary+=String.fromCharCode(...data.subarray(i,i+8192));
+      return btoa(binary);
+    }"""))
+
+
+def check_browser_simulator(browser, url, executable, seam_file, unsupported):
+    for width in (390,1220):
+        page=browser.new_page(viewport={"width":width,"height":850})
+        page.goto(url+"firmware-sim.html")
+        actual_digest=page.evaluate("""async ()=>{
+          const response=await fetch('./firmware-sim.wasm');
+          const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(), {});
+          const api=instance.exports;
+          api._initialize();
+          return new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.wook_source(),64));
+        }""")
+        assert actual_digest == source_digest(), "Rebuild firmware-sim.wasm from the current renderer sources"
+        build=page.locator("#loopFile")
+        status=page.locator("#status")
+        display=page.locator("#display")
+        slider=page.locator("#position")
+        play=page.locator("#play")
+        for raw,message in ((b"WOOK","invalid"),(unsupported,"does not support")):
+            build.set_input_files({"name":"test.bin","mimeType":"application/octet-stream","buffer":raw})
+            page.wait_for_function("s=>document.querySelector('#status').textContent.includes(s)",arg=message)
+            assert play.is_disabled()
+        build.set_input_files({"name":"seam.bin","mimeType":"application/octet-stream","buffer":seam_file})
+        page.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        assert "seam.bin" in status.inner_text() and play.is_enabled()
+        count=int(slider.get_attribute("max"))+1
+        targets=[0,count//2,count-1,0]
+        stride=240*240*4
+        expected=native_output(executable,seam_file,["material-mix",*map(str,targets)])
+        assert expected.returncode==0 and len(expected.stdout)==stride*len(targets)
+        for i,frame in enumerate(targets):
+            slider.evaluate("(input,n)=>{input.value=n;input.dispatchEvent(new Event('input',{bubbles:true}));}",frame)
+            page.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=frame)
+            rgba=canvas_rgba(page)
+            core=expected.stdout[i*stride:(i+1)*stride]
+            errors=[abs(a-b) for a,b in zip(rgba,core)]
+            assert max(errors)<=2 and sum(errors)/len(errors)<.005, (width,frame,max(errors))
+        box=display.bounding_box()
+        assert box and box["x"]>=0 and box["x"]+box["width"]<=width
+        page.mouse.move(box["x"]+box["width"]*.45,box["y"]+box["height"]*.53)
+        baseline=canvas_rgba(page)
+        page.mouse.down()
+        page.wait_for_timeout(250)
+        page.mouse.move(box["x"]+box["width"]*.57,box["y"]+box["height"]*.60,steps=5)
+        page.wait_for_function("""before=>{
+          const canvas=document.querySelector('#display');
+          const pixels=canvas.getContext('2d').getImageData(0,0,240,240).data;
+          const reference=atob(before);
+          return pixels.some((value,i)=>Math.abs(value-reference.charCodeAt(i))>4);
+        }""",arg=base64.b64encode(baseline).decode())
+        page.mouse.up()
+        slider.press("End")
+        page.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=count-1)
+        play.click()
+        page.wait_for_function("Number(document.querySelector('#display').dataset.frame)<3")
+        assert play.inner_text()=="Pause"
+        play.click()
+        assert play.inner_text()=="Play"
+        page.close()
+
+
+def check_simulator_handoff(browser,url,executable):
+    page=browser.new_page(viewport={"width":1220,"height":850})
+    page.goto(url)
+    page.locator("#play").click()
+    page.locator("#screen").click()
+    page.wait_for_timeout(350)
+    page.locator("#stop").click()
+    page.locator("#export").click()
+    with page.expect_popup() as popup:
+        page.locator("#previewProceduralLoop").click()
+    viewer=popup.value
+    viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+    assert viewer.url.endswith("firmware-sim.html")
+    assert "wook_procedural.bin · WOOK 12" in viewer.locator("#status").inner_text()
+    with page.expect_download() as download:
+        page.locator("#downloadProceduralLoop").click()
+    file=download.value.path().read_bytes()
+    reference=native_output(executable,file,["material-mix","0"])
+    assert reference.returncode==0
+    assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),reference.stdout))<=2
+    viewer.close()
+    page.close()
+    print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         executable = Path(directory) / "native"
@@ -762,6 +858,8 @@ def main():
                     check_mixed_take(page, executable, fixture)
                     reflected = next(frame["screen"] for frame in animated["snapshots"] if frame["tick"]==8)
                     check_touchback(page, executable, (scenes[4],scenes[8],reflected))
+                    check_browser_simulator(browser,url,executable,base64.b64decode(fixture["file"]),fixtures[-1])
+                    check_simulator_handoff(browser,url,executable)
                     browser.close()
             finally:
                 server.shutdown()

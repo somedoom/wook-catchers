@@ -1,0 +1,115 @@
+#include "MaterialRaster.h"
+#include "MaterialTake.h"
+#include "MaterialTouchSession.h"
+
+#include <array>
+#include <new>
+
+namespace {
+
+using namespace wook;
+constexpr int side=displaySide;
+using Raster=std::array<Rgba,side*side>;
+static_assert(sizeof(Rgba)==4,"Canvas requires packed RGBA");
+
+std::array<uint8_t,Loop::maxBytes> input;
+Raster first,second,scratch,combined,output;
+MaterialResponseMap profile;
+MaterialTouchSession gesture;
+TouchView view{MaterialTouch::Mode::Free,1,10};
+alignas(MaterialTake) uint8_t takeStorage[sizeof(MaterialTake)];
+MaterialTake* take=nullptr;
+uint16_t current=MixFrame::noFrame;
+double gestureUntil=-1;
+bool blended=false;
+
+bool readInput(const void*,uint32_t offset,uint8_t* bytes,size_t count) {
+  if (offset>input.size() || count>input.size()-offset) return false;
+  std::memcpy(bytes,input.data()+offset,count);
+  return true;
+}
+
+bool renderFrame(uint16_t frame) {
+  MixFrame mix{};
+  if (!take->frame(frame,mix)) return false;
+  const auto& primary=take->outgoing();
+  MaterialDisplay optics(primary);
+  drawRaster(optics,first.data(),scratch.data());
+  rasterResponse(optics,scratch.data(),profile);
+  view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
+  blended=mix.second!=MixFrame::noFrame;
+  if (blended) {
+    MaterialDisplay incoming(take->incoming());
+    drawRaster(incoming,second.data(),scratch.data());
+    const auto a=[](int x,int y){return first[y*side+x];};
+    const auto b=[](int x,int y){return second[y*side+x];};
+    const uint8_t blend=primary.settings().blend;
+    for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
+      combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
+  }
+  current=frame;
+  return true;
+}
+
+} // namespace
+
+extern "C" {
+
+uint8_t* wook_input() { return input.data(); }
+uint32_t wook_capacity() { return input.size(); }
+const Rgba* wook_pixels() { return output.data(); }
+const char* wook_source() { return WOOK_SOURCE_DIGEST; }
+
+void wook_reset_touch() {
+  gesture=MaterialTouchSession{};
+  gestureUntil=-1;
+}
+
+int wook_open(uint32_t size) {
+  if (take) take->~MaterialTake();
+  take=nullptr;
+  current=MixFrame::noFrame;
+  wook_reset_touch();
+  if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
+  take=new(takeStorage) MaterialTake({nullptr,size,readInput});
+  return int(take->open());
+}
+
+uint32_t wook_frames() { return take?take->frames():0; }
+
+void wook_touch(uint32_t kind,double x,double y,double now) {
+  if (!take || current==MixFrame::noFrame || !std::isfinite(now) || now<0 ||
+      !std::isfinite(x) || !std::isfinite(y) || x<0 || y<0 || x>side || y>side) return;
+  gesture.follow(view,now);
+  switch (kind) {
+    case 0: gesture.start({x,y},now); break;
+    case 1: gesture.move({x,y},now); break;
+    case 2: gesture.end(now); break;
+    case 3: gesture.end(now,true); break;
+    default: return;
+  }
+  gestureUntil=kind<2?HUGE_VAL:now+1900;
+}
+
+int wook_render(uint32_t position,double now,double dt) {
+  if (position>=wook_frames() || !std::isfinite(now) || !std::isfinite(dt) || now<0 || dt<0)
+    return 0;
+  if (position!=current && !renderFrame(position)) return 0;
+  const ColourGrade finish(take->outgoing().settings().finishGrade);
+  const auto& base=blended?combined:first;
+  if (now>gestureUntil) {
+    // The final grade still applies on a frame with no playback contact.
+    for (size_t i=0; i<base.size(); ++i) output[i]=finish.apply(base[i]);
+    return 1;
+  }
+  gesture.follow(view,now);
+  TouchResponse response;
+  response.map=&profile;
+  gesture.advance(now,std::min(100.0,dt),response,response);
+  const auto read=[&](int x,int y){return base[y*side+x];};
+  for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
+    output[y*side+x]=finish.apply(gesture.sample(read,x,y));
+  return 1;
+}
+
+} // extern "C"

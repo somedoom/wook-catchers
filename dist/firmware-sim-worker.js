@@ -1,0 +1,41 @@
+const rasterBytes=240*240*4;
+let engine;
+async function loadEngine(){
+ const response=await fetch(new URL('./firmware-sim.wasm',import.meta.url));
+ if(!response.ok)throw Error('Simulator download failed');
+ const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),{});
+ instance.exports._initialize();
+ return instance.exports;
+}
+
+let loading;
+self.onmessage=async ({data})=>{
+ const {type,token}=data;
+ try{
+  if(type==='open'){
+   loading??=loadEngine();
+   engine=await loading;
+   const file=new Uint8Array(data.bytes);
+   const capacity=engine.wook_capacity();
+   if(!file.length||file.length>capacity){
+    engine.wook_open(0);
+    self.postMessage({type,token,result:1,frames:0});
+    return;
+   }
+   new Uint8Array(engine.memory.buffer,engine.wook_input(),file.length).set(file);
+   const result=engine.wook_open(file.length);
+   self.postMessage({type,token,result,frames:engine.wook_frames(),version:file[4]});
+   return;
+  }
+  if(!engine)return;
+  if(type==='touch')engine.wook_touch(data.kind,data.x,data.y,data.now);
+  if(type==='clear')engine.wook_reset_touch();
+  if(type==='draw'){
+   if(!engine.wook_render(data.frame,data.now,data.elapsed))throw Error('Cannot render frame');
+   const pixels=new Uint8ClampedArray(engine.memory.buffer,engine.wook_pixels(),rasterBytes).slice();
+   self.postMessage({type,token,frame:data.frame,pixels},[pixels.buffer]);
+  }
+ }catch{
+  self.postMessage({type:'error',token});
+ }
+};

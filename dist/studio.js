@@ -1226,6 +1226,13 @@ $('export').onclick=()=>{
  const playback={timeline,blend,colour:{...loopGrade}};
  const procedural=encodeCheckpointLoop(recordedLoop,blend,loopGrade);
  $('downloadProceduralLoop').hidden=!procedural;
+ const preview=$('previewProceduralLoop');
+ preview.hidden=!procedural;
+ preview.onclick=procedural?()=>{
+  const url=URL.createObjectURL(new Blob([procedural],{type:'application/octet-stream'}));
+  preview.href='firmware-sim.html#'+encodeURIComponent(url);
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }:null;
  $('downloadProceduralLoop').onclick=procedural?()=>{
   downloadLoop(procedural,'wook_procedural.bin');
   exportDialog.close();
@@ -1260,7 +1267,7 @@ $('export').onclick=()=>{
 $('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
 exportDialog.onclose=()=>{
  if(exportDialog.open)return;
- $('downloadLoop').onclick=$('downloadProceduralLoop').onclick=$('cacheLoop').onclick=null;
+ $('downloadLoop').onclick=$('downloadProceduralLoop').onclick=$('previewProceduralLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');

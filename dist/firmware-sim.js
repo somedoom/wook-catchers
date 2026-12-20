@@ -1,0 +1,180 @@
+import {FPS} from './loops.js';
+
+const $=id=>document.getElementById(id);
+const display=$('display'),context=display.getContext('2d');
+const status=$('status'),position=$('position'),play=$('play'),time=$('time');
+const worker=new Worker(new URL('./firmware-sim-worker.js',import.meta.url),{type:'module'});
+const size=display.width,limit=256*1024;
+let count=0,frame=0,shown=-1,lastRequest=-Infinity,playing=false;
+let started=0,offset=0,busy=false,token=0,filename='';
+let pointer=null,keyDown=false,touchUntil=-Infinity;
+
+function paintBlack(){
+ context.fillStyle='#000';
+ context.fillRect(0,0,size,size);
+}
+paintBlack();
+
+function controls(){
+ play.disabled=count<2;
+ position.disabled=count<2;
+ play.textContent=playing?'Pause':'Play';
+}
+function showPosition(index){
+ position.value=index;
+ time.textContent=(index/FPS).toFixed(1)+' s';
+ position.setAttribute('aria-valuetext',time.textContent);
+}
+function clear(){
+ count=frame=0;shown=-1;playing=false;busy=false;lastRequest=-Infinity;
+ pointer=null;keyDown=false;touchUntil=-Infinity;
+ delete display.dataset.frame;
+ position.max=0;showPosition(0);controls();paintBlack();
+}
+
+function fail(message){
+ clear();
+ status.textContent=message;
+}
+
+function open(file,name){
+ const load=++token;
+ clear();
+ if(file.size>limit){
+  fail('Choose a WOOK loop 256 KiB or smaller.');
+  return;
+ }
+ filename=name;
+ status.textContent='Opening '+name+'…';
+ file.arrayBuffer().then(bytes=>{
+  if(load!==token)return;
+  worker.postMessage({type:'open',token:load,bytes},[bytes]);
+ }).catch(()=>{if(load===token)fail('Could not read this file.');});
+}
+
+$('loopFile').addEventListener('change',event=>{
+ const file=event.target.files[0];
+ if(file)open(file,file.name);
+ // Selecting the same file again should reload an updated export.
+ event.target.value='';
+});
+
+worker.onmessage=({data})=>{
+ if(data.token!==token)return;
+ if(data.type==='error'){
+  fail('Could not run the firmware simulator.');
+  return;
+ }
+ if(data.type==='open'){
+  if(data.result===2){
+   fail('This loop uses a material or effect the firmware simulator does not support yet.');
+   return;
+  }
+  if(data.result||!data.frames){
+   fail('Could not open this WOOK loop. The file may be invalid or too long.');
+   return;
+  }
+  count=data.frames;frame=0;position.max=count-1;
+  status.textContent=filename+' · WOOK '+data.version+' · '+(count/FPS).toFixed(1)+' s';
+  controls();showPosition(0);
+  return;
+ }
+ if(data.type==='draw'){
+  context.putImageData(new ImageData(data.pixels,size,size),0,0);
+  shown=data.frame;display.dataset.frame=shown;busy=false;
+  if(playing)showPosition(shown);
+ }
+};
+
+worker.onerror=()=>fail('Could not load the firmware simulator.');
+
+play.addEventListener('click',()=>{
+ playing=!playing;
+ if(playing){
+  started=performance.now();
+  offset=frame;
+ }else if(shown>=0){
+  frame=shown;showPosition(frame);
+ }
+ controls();
+});
+
+position.addEventListener('input',()=>{
+ playing=false;frame=position.valueAsNumber;
+ touchUntil=-Infinity;
+ worker.postMessage({type:'clear',token});
+ shown=-1;controls();showPosition(frame);
+});
+
+function animate(now){
+ requestAnimationFrame(animate);
+ if(!count||busy||now-lastRequest<1000/30-1)return;
+ if(playing)frame=(offset+Math.floor(Math.max(0,now-started)*FPS/1000))%count;
+ if(frame===shown&&now>touchUntil)return;
+ const elapsed=Number.isFinite(lastRequest)?Math.min(100,now-lastRequest):0;
+ lastRequest=now;busy=true;
+ worker.postMessage({type:'draw',token,frame,now,elapsed});
+}
+requestAnimationFrame(animate);
+
+function point(event){
+ const bounds=display.getBoundingClientRect();
+ const x=size*(event.clientX-bounds.left)/bounds.width,y=size*(event.clientY-bounds.top)/bounds.height;
+ const radius=Math.hypot(x-size/2,y-size/2);
+ if(radius>size/2)return {x:size/2+(x-size/2)*size/(2*radius),y:size/2+(y-size/2)*size/(2*radius)};
+ return {x,y};
+}
+
+function touch(kind,{x=size/2,y=size/2}={}){
+ const now=performance.now();
+ touchUntil=kind<2?Infinity:now+1900;
+ worker.postMessage({type:'touch',token,kind,x,y,now});
+}
+
+display.addEventListener('pointerdown',event=>{
+ if(shown<0||event.button!==0||pointer!==null||keyDown)return;
+ event.preventDefault();
+ pointer=event.pointerId;
+ display.focus({preventScroll:true});display.setPointerCapture(pointer);
+ touch(0,point(event));
+});
+display.addEventListener('pointermove',event=>{
+ if(event.pointerId===pointer)touch(1,point(event));
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])display.addEventListener(event,e=>{
+ if(e.pointerId!==pointer)return;
+ if(event==='pointerup')touch(1,point(e));
+ touch(event==='pointerup'?2:3);
+ pointer=null;
+});
+
+display.addEventListener('keydown',event=>{
+ if(shown<0||event.code!=='Space')return;
+ event.preventDefault();
+ if(!keyDown&&pointer===null){keyDown=true;touch(0);}
+});
+display.addEventListener('keyup',event=>{
+ if(event.code!=='Space'||!keyDown)return;
+ event.preventDefault();keyDown=false;touch(2);
+});
+display.addEventListener('blur',()=>{
+ if(keyDown){keyDown=false;touch(3);}
+});
+
+// Studio opens a short-lived blob URL on the same origin. Remove it from the
+// address before fetching and revoke it after taking a local copy.
+const handedOff=location.hash.slice(1);
+if(handedOff){
+ history.replaceState(null,'',location.pathname+location.search);
+ let url='';
+ try{url=decodeURIComponent(handedOff);}catch{}
+ if(url.startsWith('blob:'+location.origin+'/')){
+  const incoming=token;
+  fetch(url).then(response=>{
+   if(!response.ok)throw Error('Loop unavailable');
+   return response.blob();
+  }).then(file=>{if(incoming===token)open(file,'wook_procedural.bin');})
+    .catch(()=>{if(incoming===token)fail('The Studio handoff expired. Choose a .bin file to open it.');})
+    .finally(()=>URL.revokeObjectURL(url));
+ }
+}

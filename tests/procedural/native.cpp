@@ -1,5 +1,6 @@
 #include "../../firmware/procedural/MirrorTiles.h"
 #include "../../firmware/procedural/MaterialTake.h"
+#include "../../firmware/procedural/MaterialRaster.h"
 #include "../../firmware/procedural/MaterialTouchSession.h"
 
 #include <cassert>
@@ -30,23 +31,9 @@ static int mirror(int grid) {
 }
 
 static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
-  wook::MaterialDisplay screen(player);
-  if (screen.usesProjection()) {
-    std::vector<wook::Rgba> pigment(wook::displaySide * wook::displaySide);
-    for (int y = 0; y < wook::displaySide; ++y)
-      screen.materialRow(y, pigment.data() + y*wook::displaySide);
-    const auto read = [&](int x, int y) { return wook::throughCanvas(pigment[y*wook::displaySide+x]); };
-    screen.profile(read);
-    for (int y = 0; y < wook::displaySide; ++y)
-      screen.projectedRow(y, pixels + y*wook::displaySide, read);
-    return;
-  }
-  wook::Rgba upper[wook::displaySide], lower[wook::displaySide];
-  for (int y = 0; y < wook::displaySide; ++y) {
-    auto* row = pixels + y * wook::displaySide;
-    if (screen.usesMirror()) screen.mirrorRow(y, row, upper, lower);
-    else screen.freeRow(y, row);
-  }
+  wook::MaterialDisplay optics(player);
+  std::vector<wook::Rgba> scratch(wook::displaySide*wook::displaySide);
+  wook::drawRaster(optics,pixels,scratch.data());
 }
 
 static int material(wook::Source source, const char* command, bool display = false) {
@@ -122,17 +109,13 @@ static int materialProfile(wook::Source source,unsigned at) {
   while (player.next(tick)) {
     if (tick.index!=at) continue;
     wook::MaterialDisplay screen(player);
-    std::vector<wook::Rgba> plane(side*side), response(side*side);
-    for (int y=0;y<side;++y) {
-      if (screen.usesProjection()) screen.materialRow(y,plane.data()+y*side);
-      screen.responseRow(y,response.data()+y*side);
+    std::vector<wook::Rgba> scratch(side*side);
+    if (screen.usesProjection()) {
+      for (int y=0; y<side; ++y) screen.materialRow(y,scratch.data()+y*side);
+      screen.profile([&](int x,int y){return wook::throughCanvas(scratch[y*side+x]);});
     }
-    if (screen.usesProjection())
-      screen.profile([&](int x,int y){return wook::throughCanvas(plane[y*side+x]);});
-    const auto read=[&](int x,int y){return wook::throughCanvas(response[y*side+x]);};
-    screen.responseProfile(read);
     wook::MaterialResponseMap map;
-    map.record([&](int x,int y){return screen.responseAt(x,y,read);});
+    wook::rasterResponse(screen,scratch.data(),map);
     const auto& bytes=map.bytes();
     return fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size()?0:2;
   }

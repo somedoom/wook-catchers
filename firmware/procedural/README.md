@@ -4,6 +4,18 @@ The .bin files exported from Studio and included in preset ZIPs contain WOOK bru
 
 The host simulator and the ESP32-S3 compile probe use the same portable C++. Chrome runs the existing Studio renderer as the reference. The two sides compare using the same input at each stage. Compare the final 240 × 240 display through tap, hold, drag, mode transitions and loop wrap once the stages are connected. Test display colour, cadence and touch latency separately on a pendant.
 
+## Browser firmware simulator
+
+From an eligible Studio take, open **Export → Open in firmware simulator**. The [simulator page](../../dist/firmware-sim.html) also opens supported WOOK files directly. It uses the same portable C++ loop interpreter, physics, compositor, and touchback in a WebAssembly worker. The worker reads the file locally, renders frames as needed, and sends them to the round canvas for display. The browser viewer's raster scratch is separate from the ESP scanline memory budget.
+
+Rebuild the module after editing portable C++ or the browser adapter. Use the matching [WASI SDK 25.0 release](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25) for the build host.
+
+```sh
+python3.12 -B firmware/procedural/build_browser.py /path/to/wasi-sdk/bin/clang++
+```
+
+Commit the resulting `dist/firmware-sim.wasm` with the source changes. The browser checks verify that the bundled module matches the current source fingerprint and compare its rendered pixels with the native test executable. The Studio workflow also builds the simulator with the pinned Linux SDK. [Runtime notices](../../dist/firmware-sim-notices.txt)
+
 ## Portable components
 
 - WookLoop.h validates and schedules the command stream in WOOK v1–v12. It reads from an immutable caller-supplied source and allocates no heap memory. The prototype limits files to 256 KiB and up to 60 seconds of recorded ticks.
@@ -41,3 +53,5 @@ The WOOK v11 checkpoint comparison used Studio’s actual Export control after p
 The WOOK v12 comparison replayed every frame of real mixed-paint Chrome takes with a drag, hold and release at 390 px and 1,220 px. Over seven captured frames at each width, the largest RGB error measured 33 on the phone-width take and one on the desktop take. Every frame stayed below 0.15 mean RGB error over the round display. A separate ten-frame controlled take matched material motion with a one-level maximum raw pigment difference. The Studio release suite and Chumbii lock passed. The ESP32-S3 compile used 344,557 bytes of app space and 229,924 bytes of static RAM. No hardware was flashed.
 
 Lava Lamp, Crystal Cave and Solar Flare were exercised through Studio export and native playback at 390 px and 1,220 px. Each of the six seven-frame captures had a maximum RGB error of two. Across separate ten-frame mixed-paint takes with bubble spray, the peak display errors for these modes were 25, 22 and 41 respectively. Tap, hold, drag and release with the same source frame and material response matched Chrome within one RGB level. The shared Studio suite and Chumbii guard passed, and the ESP32-S3 compile probe used 356,221 bytes of app space and 230,364 bytes of static RAM. Physical playback remains unverified.
+
+The viewer was checked in Chrome at 390 px and 1,220 px. The tests open a WOOK file, seek both directions including a clip overlap, wrap, tap and drag, and reject a malformed file and unsupported scene. At the sampled positions the WebAssembly output agreed with the native executable within two RGB levels. The Studio handoff was compared against the downloaded file. The additional standalone preview was verified with Chrome offline. The Studio release suite, Chumbii guard and ESP32-S3 compile probe passed locally.

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Grade.h"
-#include "GlitterOptics.h"
+#include "PigmentOptics.h"
 #include "Kaleidoscope.h"
 #include "LavaOptics.h"
 #include "MaterialResponse.h"
@@ -17,9 +17,9 @@ namespace wook {
 class ParticleSurface {
  public:
   explicit ParticleSurface(const MaterialReplay& player)
-      : glitter_(player.visibleParticles(),colours_.data()),
+      : pigment_(player.visibleParticles(),colours_.data(),player.artTime(),player.folds()),
         lava_(player.visibleParticles(),player.artTime(),player.mode()==6,colours_.data()),
-        hasGlitter_(player.visibleParticles().size()>player.visibleParticles().lavaCount()) {
+        hasPigment_(player.visibleParticles().size()>player.visibleParticles().lavaCount()) {
     for (size_t i=0; i<player.visibleParticles().size(); ++i)
       colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
     if (auto* ink=player.visibleParticles().ink())
@@ -27,11 +27,13 @@ class ParticleSurface {
   }
 
   void row(int y,Rgba* pixels,uint8_t* ids=nullptr) const {
-    if (ids) std::fill_n(ids,displaySide,hasGlitter_&&!ink_?4:0);
-    if (hasGlitter_||ink_) glitter_.row(y,pixels,ids,ink_);
+    if (ids) std::fill_n(ids,displaySide,0);
+    if (hasPigment_||ink_) pigment_.row(y,pixels,ids,ink_);
     else std::fill_n(pixels,displaySide,Rgba{});
     lava_.row(y,pixels,ids);
   }
+
+  bool ready() const { return pigment_.ready(); }
 
   Rgba sample(int x,int y) const { return cachedRow(y).pixels[x]; }
 
@@ -47,9 +49,9 @@ class ParticleSurface {
     int y=-1;
   };
   std::array<uint32_t,MaterialParticles::capacity> colours_;
-  GlitterOptics glitter_;
+  PigmentOptics pigment_;
   LavaOptics lava_;
-  bool hasGlitter_;
+  bool hasPigment_;
   const InkPlume::Paint* ink_=nullptr;
   mutable std::array<Row,4> rows_;
   mutable size_t next_=0;
@@ -99,6 +101,7 @@ class MaterialDisplay {
       out[x] = grade_.apply(onBlack(tiles_.sample(pixel, x, y)));
   }
 
+  bool ready() const { return under_.ready(); }
   bool usesMirror() const { return mode_ == 7; }
   bool usesProjection() const { return mode_==0||projection_.active(); }
   double projectionPhase() const { return projection_.phase(); }

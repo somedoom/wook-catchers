@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FoamMotion.h"
 #include "InkPlume.h"
 #include "MaterialWake.h"
 #include "LavaMotion.h"
@@ -10,11 +11,11 @@ namespace wook {
 struct Particle {
   struct FoilState { double angle,spin,age; };
   double x,y,r,vx,vy,phase;
-  union { FoilState foil; LavaState lava; };
-  // Pack the material ID beside the tint index so both particle types fit
+  union { FoilState foil; LavaState lava; FoamState foam; };
+  // Pack the material ID beside the tint index so the particle types fit
   // the original foil slot. A mixed take still has one 440-particle budget.
   uint32_t tintSolid;
-  uint16_t tintTrack;
+  uint16_t tintTrack:9,root:3;
   uint8_t material,site;
   double tintOffset;
 
@@ -28,6 +29,7 @@ struct Particle {
     return value;
   }
 };
+static_assert(PaletteBank::capacity<512,"Palette indices fit the particle slot");
 static_assert(sizeof(Particle)<=88,"Keep the original particle slot size");
 
 class MaterialParticles {
@@ -39,27 +41,30 @@ class MaterialParticles {
     MaterialWake::Workspace wake;
     std::array<int16_t,gridSide*gridSide> head,tail;
     std::array<int16_t,capacity> next;
+    std::array<bool,capacity> drained;
   };
 
   const Particle* bodies() const { return bodies_.data(); }
   size_t size() const { return count_; }
   double time() const { return time_; }
   size_t lavaCount() const { return lavaCount_; }
+  size_t foamCount() const { return foamCount_; }
   InkPlume* ink() const { return ink_ && ink_->wet()?ink_.get():nullptr; }
   const InkPlume* inkState() const { return ink_.get(); }
   bool ready() const { return !inkFailed_ && (!ink_ || ink_->ready()); }
 
   template<class Reader>
-  bool restore(Reader& reader, double time, size_t count, bool wet, bool tagged,double foilRadiusLimit=12) {
+  bool restore(Reader& reader, double time, size_t count, bool wet, bool tagged,double foilRadiusLimit=12,bool allowFoam=false) {
     if (count > capacity) return false;
     time_ = time;
     count_ = count;
     wet_ = wet;
-    lavaCount_ = 0;
+    lavaCount_ = foamCount_ = 0;
     for (size_t i = 0; i < count; ++i) {
       auto& b = bodies_[i];
       b.material = tagged?reader.byte():4;
       b.site=255;
+      b.root=0;
       reader.numbers(b.x,b.y,b.r,b.vx,b.vy);
       if (b.material==4) {
         b.foil={};
@@ -70,6 +75,13 @@ class MaterialParticles {
         b.lava={};
         reader.numbers(b.phase,b.lava.warmth,b.lava.travelX,b.lava.travelY);
         if (b.r<.45||b.r>26||b.lava.warmth<0||b.lava.warmth>1) return false;
+      } else if (b.material==17 && allowFoam) {
+        ++foamCount_;
+        b.foam={};
+        reader.numbers(b.phase,b.foam.age,b.foam.warmth,b.foam.angle,b.foam.aspect);
+        // Heat exchanged later in a tick can put a live cell below its next drainage threshold.
+        if (b.r<.75||b.r>28||b.foam.age<0||b.foam.warmth< -32||b.foam.warmth>1||
+            b.foam.angle<0||b.foam.angle>tau+1e-6||b.foam.aspect<.8299||b.foam.aspect>1.2101) return false;
       } else return false;
       b.colour(reader.tint());
       if (!reader.good()) return false;
@@ -78,7 +90,7 @@ class MaterialParticles {
   }
 
   void clear() {
-    count_=lavaCount_=0; time_=0; wake_.clear(); wet_=false;
+    count_=lavaCount_=foamCount_=0; time_=0; wake_.clear(); wet_=false;
     if (ink_) ink_->clear();
     inkFailed_=false;
   }
@@ -91,24 +103,28 @@ class MaterialParticles {
       return;
     }
     MaterialRandom random(d.seed);
-    const bool lava=d.material==6;
-    const int count=lava?2:6;
+    const bool lava=d.material==6,foam=d.material==17;
+    const int count=depositCount(d.material);
+    const double spread=lava?5:foam?8:10, radius=lava?6.7:foam?6.4:2.5;
     for (int i=0; i<count; ++i) {
-      const double phi=random.next()*tau, distance=d.scale*(lava?5:10)*std::sqrt(random.next());
-      const double r=std::max(.75,(lava?6.7:2.5)*d.scale*(.62+.70*random.next())*(.84+.32*d.pressure));
+      const double phi=random.next()*tau, distance=d.scale*spread*std::sqrt(random.next());
+      const double r=std::max(.75,radius*d.scale*(.62+.70*random.next())*(.84+.32*d.pressure));
       const double c=std::cos(phi),s=std::sin(phi);
       const double spin=(random.next()-.5)*4,phase=random.next()*tau;
       const double warmth=.79+random.next()*.21;
-      random.next(); // Aspect is a draw shared with other Studio species.
+      const double aspect=.83+.38*random.next();
       if (count_==capacity) retire();
       auto& b=bodies_[count_++];
-      const double launch=lava?(i?28:5):43;
+      const double launch=lava?(i?28:5):foam?5:43;
       b.x=d.x+c*distance;b.y=d.y+s*distance;b.r=lava&&i?r*.63:r;
       b.vx=d.dx*1.1+c*launch;b.vy=d.dy*1.1+s*launch;
-      b.phase=phase;b.material=d.material;b.site=site;b.colour(tint);
+      b.phase=phase;b.material=d.material;b.site=site;b.root=i;b.colour(tint);
       if (lava) {
         b.lava={warmth,0,0};
         ++lavaCount_;
+      } else if (foam) {
+        b.foam={0,warmth,float(phi),float(aspect)};
+        ++foamCount_;
       } else b.foil={phi,spin,0};
     }
   }
@@ -122,7 +138,7 @@ class MaterialParticles {
     size_t output=0;
     for (size_t i=0;i<count_;++i) {
       if (bodies_[i].site!=site) bodies_[output++]=bodies_[i];
-      else if (bodies_[i].material==6) --lavaCount_;
+      else removed(bodies_[i]);
     }
     count_=output;
   }
@@ -137,7 +153,7 @@ class MaterialParticles {
       b.vx=std::max(-120.0,std::min(120.0,b.vx+dx*w*2.7));
       b.vy=std::max(-120.0,std::min(120.0,b.vy+dy*w*2.7));
       if (b.material==6) b.lava.warmth=std::min(1.0,b.lava.warmth+w*std::hypot(dx,dy)*.022);
-      else b.foil.spin=std::max(-7.0,std::min(7.0,b.foil.spin+w*(dx-dy)*.13));
+      else if (b.material==4) b.foil.spin=std::max(-7.0,std::min(7.0,b.foil.spin+w*(dx-dy)*.13));
     }
   }
 
@@ -155,7 +171,8 @@ class MaterialParticles {
   void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
     const bool inky=ink()!=nullptr;
-    const bool mixed=(count_&&(filmCount||(lavaCount_&&lavaCount_!=count_))) || (inky&&(count_||filmCount));
+    const bool different=lavaCount_!=count_ && foamCount_!=count_ && (lavaCount_||foamCount_);
+    const bool mixed=(count_&&(filmCount||different)) || (inky&&(count_||filmCount));
     if (mixed) {
       if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
         MaterialWake::feed(work.wake,x,y,vx,vy,r,weight);
@@ -163,7 +180,7 @@ class MaterialParticles {
       for (size_t i=0; i<count_; ++i) wake_.collect(work.wake,bodies_[i],1);
       for (size_t i=0; i<filmCount; ++i) wake_.collect(work.wake,films[i],.36);
       wake_.advance(work.wake);
-      for (size_t i=0; i<count_; ++i) wake_.move(bodies_[i]);
+      for (size_t i=0; i<count_; ++i) wake_.move(bodies_[i],bodies_[i].material==17);
       for (size_t i=0; i<filmCount; ++i) wake_.move(films[i]);
       wet_=true;
     } else {
@@ -177,13 +194,21 @@ class MaterialParticles {
     work.head.fill(none);
     const double foilGain=1-std::exp(-materialStep*7.6*.66);
     const double lavaGain=1-std::exp(-materialStep*4.5*.66);
+    const double foamGain=1-std::exp(-materialStep*5.6*.66);
+    const auto firstFoam=foamCount_;
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
-      const bool lava=b.material==6;
-      if (vortex) vortex->push(b,lava?4.5:7.6);
-      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foilGain,grip);
+      const bool lava=b.material==6,foam=b.material==17;
+      if (vortex) vortex->push(b,lava?4.5:foam?5.6:7.6);
+      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:foilGain,grip);
+      work.drained[i]=false;
       if (lava) moveLava(b,time_,mode==6);
-      else moveFoil(b);
+      else if (!foam) moveFoil(b);
+      else if (!moveFoam(b,time_,[&](const Particle& cell){releaseFoam(cell);})) {
+        work.drained[i]=true;
+        --foamCount_;
+        continue;
+      }
       if (inky) ink_->couple(b,b.material,lava?&b.lava.warmth:nullptr);
       const int gx=cell(b.x),gy=cell(b.y);
       neighbors(work,gx,gy,[&](Particle& a){contact(a,b,mode==6);});
@@ -194,6 +219,11 @@ class MaterialParticles {
       if (inky) ink_->couple(b,2);
       neighbors(work,cell(b.x),cell(b.y),[&](Particle& a){if (!b.popped) contactFilm(a,b);});
     }
+    if (foamCount_!=firstFoam) {
+      size_t kept=0;
+      for (size_t i=0;i<count_;++i) if (!work.drained[i]) bodies_[kept++]=bodies_[i];
+      count_=kept;
+    }
     for (size_t i=0; i<count_; ++i) wall(bodies_[i]);
   }
 
@@ -202,7 +232,7 @@ class MaterialParticles {
   std::array<Particle,capacity> bodies_;
   MaterialWake wake_;
   std::unique_ptr<InkPlume> ink_;
-  size_t count_=0,lavaCount_=0;
+  size_t count_=0,lavaCount_=0,foamCount_=0;
   double time_=0;
   bool wet_=false,inkFailed_=false;
 
@@ -227,7 +257,7 @@ class MaterialParticles {
   static void wall(Particle& b) {
     const double dx=b.x-120,dy=b.y-120,d=std::hypot(dx,dy),overlap=d+b.r-119;
     if (overlap<=0) return;
-    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:1.12);
+    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:b.material==17?1.1:1.12);
     b.x-=overlap*nx;
     b.y-=overlap*ny;
     b.vx-=normal*nx;
@@ -256,35 +286,51 @@ class MaterialParticles {
     const double dx=b.x-a.x,dy=b.y-a.y,reach=std::max(48.0,1.48*(a.r+b.r));
     if (std::abs(dx)>=reach||std::abs(dy)>=reach) return;
     const double d=std::hypot(dx,dy);
-    if (a.material==b.material) joinLava(a,b,dx,dy,d,lamp);
-    else mixedContact(a,b,dx,dy,d,a.material==4?.2:1,b.material==4?.2:1,.07,
-                      a.material==4?&a.foil.spin:nullptr,b.material==4?&b.foil.spin:nullptr);
+    const bool foamA=a.material==17,foamB=b.material==17;
+    if (foamA&&foamB) contactFoam(a,b,dx,dy,d);
+    else if (a.material==6&&b.material==6) joinLava(a,b,dx,dy,d,lamp);
+    else {
+      if (foamA&&b.material==6) warmFoam(a,b,d);
+      if (foamB&&a.material==6) warmFoam(b,a,d);
+      mixedContact(a,b,dx,dy,d,density(a.material),density(b.material),foamA||foamB?.24:.07,
+                   spin(a),spin(b));
+    }
   }
 
   static void contactFilm(Particle& a,SoapFilm& b) {
     const double dx=b.x-a.x,dy=b.y-a.y,reach=a.r+b.r;
-    if (std::abs(dx)>=reach||std::abs(dy)>=reach) return;
+    const double limit=a.material==17?reach*1.28:reach;
+    if (std::abs(dx)>=limit||std::abs(dy)>=limit) return;
     const double d=std::hypot(dx,dy),contact=1-d/reach;
-    if (contact<=0) return;
+    if (contact<=0 && (a.material!=17 || contact<-.28)) return;
     if (a.material==6&&a.lava.warmth>.44) {
       b.popped=true;
       return;
     }
-    b.axis=std::atan2(dy,dx);
-    b.squash=std::max(b.squash,std::min(.26,contact*.46));
-    mixedContact(a,b,dx,dy,d,a.material==4?.2:1,.08,.24,
-                 a.material==4?&a.foil.spin:nullptr,nullptr);
+    if (contact>0) {
+      b.axis=std::atan2(dy,dx);
+      b.squash=std::max(b.squash,std::min(.26,contact*.46));
+    }
+    mixedContact(a,b,dx,dy,d,density(a.material),.08,.24,spin(a),nullptr,a.material==17);
   }
 
   template<class Body>
   static void mixedContact(Particle& a,Body& b,double dx,double dy,double d,
-                           double densityA,double densityB,double bounce,double* spinA,double* spinB) {
-    const double overlap=(a.r+b.r)*.98-d;
-    if (overlap<=0) return;
+                           double densityA,double densityB,double bounce,double* spinA,double* spinB,
+                           bool raft=false) {
+    const double reach=a.r+b.r,contact=1-d/reach;
+    const double overlap=reach*(raft?.91:.98)-d;
+    if (overlap<=0 && (!raft || contact<-.28)) return;
     const double nx=d?dx/d:1,ny=d?dy/d:0;
     const double aMass=a.r*a.r*densityA,bMass=b.r*b.r*densityB,share=bMass/(aMass+bMass);
     const double vx=b.vx-a.vx,vy=b.vy-a.vy,normal=std::min(0.0,vx*nx+vy*ny);
-    const double impulse=normal*(1+bounce),drag=.085,push=overlap*.58;
+    const double push=std::max(0.0,overlap)*.58;
+    double impulse=overlap>0?normal*(1+bounce):0,drag=overlap>0?.085:0;
+    if (raft) {
+      const double grip=std::max(0.0,1-std::hypot(vx,vy)/155)*std::min(1.0,(contact+.28)*4);
+      impulse+=std::max(0.0,-overlap)*grip*materialStep*52;
+      drag=std::max(drag,grip*.16);
+    }
     const double ix=nx*impulse+drag*(vx-nx*normal),iy=ny*impulse+drag*(vy-ny*normal);
     a.x-=nx*push*share;a.y-=ny*push*share;
     b.x+=nx*push*(1-share);b.y+=ny*push*(1-share);
@@ -305,13 +351,48 @@ class MaterialParticles {
     b.x+=b.vx*materialStep;b.y+=b.vy*materialStep;
   }
 
+  static int depositCount(uint8_t material) {
+    return material==6?2:material==17?3:6;
+  }
+
+  static double density(uint8_t material) {
+    return material==4?.2:material==17?.08:1;
+  }
+
+  static double* spin(Particle& b) { return b.material==4?&b.foil.spin:nullptr; }
+
+  static void warmFoam(Particle& foam,const Particle& lava,double distance) {
+    const double contact=std::max(0.0,1-distance/(foam.r+lava.r));
+    foam.foam.warmth-=materialStep*contact*lava.lava.warmth*4;
+  }
+
+  void releaseFoam(const Particle& cell) {
+    for (size_t i=0;i<count_;++i) {
+      auto& other=bodies_[i];
+      if (other.material!=17) continue;
+      const double dx=other.x-cell.x,dy=other.y-cell.y;
+      const double weight=std::max(0.0,1-std::hypot(dx,dy)/24);
+      other.vx+=dx*weight*6;
+      other.vy+=dy*weight*6;
+    }
+  }
+
+  void removed(const Particle& b) {
+    if (b.material==6) --lavaCount_;
+    else if (b.material==17) --foamCount_;
+  }
+
+  double deposits(uint8_t material) const {
+    const size_t count=material==6?lavaCount_:material==17?foamCount_:count_-lavaCount_-foamCount_;
+    return double(count)/depositCount(material);
+  }
+
   void retire() {
-    const double lavaDeposits=lavaCount_/2.0,foilDeposits=(count_-lavaCount_)/6.0;
-    const double threshold=.87*std::max(lavaDeposits,foilDeposits);
+    const double threshold=.87*std::max({deposits(4),deposits(6),deposits(17)});
     size_t i=0;
-    while ((bodies_[i].material==6?lavaDeposits:foilDeposits)<threshold) ++i;
-    if (bodies_[i].material==6) --lavaCount_;
-    for (++i; i<count_; ++i) bodies_[i-1]=bodies_[i];
+    while (deposits(bodies_[i].material)<threshold) ++i;
+    removed(bodies_[i]);
+    for (++i;i<count_;++i) bodies_[i-1]=bodies_[i];
     --count_;
   }
 };

@@ -70,9 +70,9 @@ class MaterialWake {
   }
 
   template <class Body>
-  void move(Body& b) const {
+  void move(Body& b,bool light=false) const {
     const auto velocity=sampleAt(b.x,b.y);
-    const double gain=materialStep*(b.r<4?8:3.6);
+    const double gain=materialStep*(b.r<4||light?8:3.6);
     b.vx+=gain*(velocity.x-b.vx);
     b.vy+=gain*(velocity.y-b.vy);
   }

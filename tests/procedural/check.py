@@ -1207,7 +1207,10 @@ def check_bloom_touch(page,executable,data,visible):
     print(f"PASS Prism Bloom layered tap, hold, drag and release against Studio touchback, maximum RGB error {peak}")
 
 
-def check_ink_download(browser,url,executable):
+def check_material_download(browser,url,executable,foam=False):
+    name="Sea foam" if foam else "Ink drop"
+    version=22 if foam else 21
+    traits=[.91,.77,.28] if foam else [1.16,-.16,.64]
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1217,12 +1220,16 @@ def check_ink_download(browser,url,executable):
         page=context.new_page()
         page.goto(url)
         screen=page.locator("#screen")
-        choose_ink=page.get_by_role("button",name="Ink drop",exact=True)
-        choose_ink.click()
+        if foam:
+            page.locator("#matNext").click()
+        page.get_by_role("button",name=name,exact=True).click()
 
         def stroke(x,y):
             screen.scroll_into_view_if_needed()
             box=screen.bounding_box()
+            if foam:
+                screen.click(position={"x":x*box["width"],"y":y*box["height"]})
+                box=screen.bounding_box()
             page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
             page.mouse.down()
             for i in range(1,8):
@@ -1245,7 +1252,9 @@ def check_ink_download(browser,url,executable):
         if not warm:
             page.locator("#freeMode").click()
             page.wait_for_timeout(420)
-        page.get_by_role("button",name="Glitter",exact=True).click()
+        if foam:
+            page.locator("#matPrev").click()
+        page.get_by_role("button",name="Lava" if foam else "Glitter",exact=True).click()
         stroke(.37,.46)
         page.wait_for_timeout(320)
         page.locator("#stop").click()
@@ -1254,9 +1263,10 @@ def check_ink_download(browser,url,executable):
             page.locator("#downloadProceduralLoop").click()
         raw=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        assert raw[4]==21 and raw[11]==(2 if warm else 0) and len(raw)<8192
-        assert compare_events(executable,raw)==len(refs)+int(warm) and len(refs)>=9
-        assert native_output(executable,raw[:4]+bytes([20])+raw[5:],["material-mix","0"]).returncode!=0
+        prelude=warm and not foam
+        assert raw[4]==version and raw[11]==2*prelude and len(raw)<8192
+        assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
+        assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
         if warm:
             assert native_output(executable,raw[:11]+bytes([1])+raw[12:]).returncode!=0
 
@@ -1275,14 +1285,14 @@ def check_ink_download(browser,url,executable):
         assert mean<=.18,(width,peak,mean)
         if warm:
             profile=native_output(executable,raw,["material-profile","0"])
-            assert profile.returncode==0 and len(profile.stdout)==4800 and 174 in profile.stdout[::3]
+            assert profile.returncode==0 and len(profile.stdout)==4800 and round(traits[0]*150) in profile.stdout[::3]
             events=[["p",0,0],["s",40,102,103],["e",105],["p",145,40],["p",183,38],
                     ["s",460,108,112],["f",790,38],["p",1050,40],["m",1070,146,126],
                     ["p",1110,40],["e",1120],["p",1226,40],["p",1410,40]]
             actual=simulator_touch_samples(page,raw,events)
             code=Path(__file__).with_name("touch-fixture.js").read_text()
             expected=page.evaluate(code,{"mode":"free","grid":1,"frames":[actual[0]]*2,"events":events,
-                "profile":[1.16,-.16,.64]})
+                "profile":traits})
             assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
             for index,(render,reference) in enumerate(zip(actual,expected)):
                 a,b=base64.b64decode(render),base64.b64decode(reference)
@@ -1292,7 +1302,7 @@ def check_ink_download(browser,url,executable):
         viewer=context.new_page()
         viewer.goto(url+"firmware-sim.html")
         viewer.locator("#loopFile").set_input_files(
-            {"name":"ink-drop.bin","mimeType":"application/octet-stream","buffer":raw})
+            {"name":name.lower().replace(" ","-")+".bin","mimeType":"application/octet-stream","buffer":raw})
         viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
         slider=viewer.locator("#position")
         count=int(slider.get_attribute("max"))+1
@@ -1304,7 +1314,7 @@ def check_ink_download(browser,url,executable):
             viewer.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=pos)
             assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),expected.stdout[i*stride:(i+1)*stride]))<=2
         context.close()
-        print(f"PASS Studio Ink Drop at {width}px, existing ink={warm}, {len(refs)} captured frames, "
+        print(f"PASS Studio {name} at {width}px, existing paint={warm}, {len(refs)} captured frames, "
               f"{len(raw)} bytes, maximum/mean RGB errors {peak}/{mean:.3f}")
 
 
@@ -1705,6 +1715,58 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_foam_drainage(page,executable):
+    fixture=Path(__file__).with_name("foam-fixture.js").read_text()
+    reference=page.evaluate(fixture)
+    raw=base64.b64decode(reference["file"])
+    assert raw[4]==22 and raw[8]==4 and raw[11]==0 and raw[-4:]==b"SNP2"
+    assert native_output(executable,raw[:4]+bytes([21])+raw[5:],["material-state"]).returncode!=0
+    counts=list(map(len,reference["populations"]))
+    assert counts[-1]==0 and 0 < counts[11] < counts[0] and counts==sorted(counts,reverse=True)
+    def compare_motion(file,expected,mode):
+        motion=native_output(executable,file,["material-visible-state"])
+        assert motion.returncode==0
+        current=[]
+        for line in motion.stdout.decode().splitlines():
+            if line.startswith("s "):
+                current[-1].append([float(value) for value in line.split()[1:]])
+            else:
+                frame,playing,grid,films,bursts=map(int,line.split())
+                assert frame==len(current) and playing==mode and not films and not bursts
+                current.append([])
+        assert list(map(len,current))==list(map(len,expected))
+        for actual,studio in zip(current,expected):
+            for replay,body in zip(actual,studio):
+                assert max(abs(a-b) for a,b in zip(replay,body))<.00002,(replay,body)
+
+    compare_motion(raw,reference["populations"],20)
+    iris=page.evaluate(fixture,True)
+    assert all(len(group)==152 for group in iris["populations"])
+    compare_motion(base64.b64decode(iris["file"]),iris["populations"],16)
+
+    stride=240*240*4
+    display=native_output(executable,raw,["material-screens"])
+    assert display.returncode==0 and len(display.stdout)==stride*len(counts)
+    largest=0
+    for sample in reference["samples"]:
+        frame=sample["frame"]
+        expected=base64.b64decode(sample["rgba"])
+        actual=display.stdout[frame*stride:(frame+1)*stride]
+        rgb=[abs(actual[i+c]-expected[i+c]) for i in range(0,stride,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+        largest=max(largest,max(rgb))
+        assert max(rgb)<=3,(frame,max(rgb))
+    data_size,=struct.unpack_from("<I",raw,len(raw)-8)
+    start=len(raw)-8-data_size
+    first_particle=start+55
+    assert raw[first_particle]==17
+    bad=raw[:first_particle+1+7*8]+struct.pack("<d",float("nan"))+raw[first_particle+1+8*8:]
+    assert native_output(executable,bad,["material-state"]).returncode!=0
+    print(f"PASS Sea Foam drainage, raft motion and fading optics. Film count {counts[0]} to {counts[-1]}, "
+          f"maximum RGB error {largest}.")
+
+
 def check_ink_fields(page, executable):
     natural = ["e", 108, 97, .78, 1.25, 749, 0, 0, 0]
     violet = ["e", 129, 107, .54, 1.9, 752, 0, 0x1764be9, 0]
@@ -1789,6 +1851,7 @@ def main():
                     animated = check_palettes(page, executable)
                     check_glitter(page, executable)
                     check_ink_fields(page, executable)
+                    check_foam_drainage(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -1800,7 +1863,8 @@ def main():
                     check_authored_fades(browser,url,executable)
                     check_pixel_melt(browser,url,executable)
                     check_prism_bloom(browser,url,executable)
-                    check_ink_download(browser,url,executable)
+                    check_material_download(browser,url,executable)
+                    check_material_download(browser,url,executable,foam=True)
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

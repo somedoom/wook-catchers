@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Sea Foam, version 22
+
+Sea Foam uses material ID 17 in brush cues, iris site recipes and tagged `SNP2` particle records. Each existing foam film stores its X and Y position, radius, X and Y velocity, phase, age, warmth, angle and aspect as ten little-endian binary64 values, followed by the tagged tint. The fields describe the live raft at arming. The simulator advances its drainage, soft contacts and flow using the recorded physics cues. The height field and lighting are rendered during playback.
+
+A take with Sea Foam in the opening checkpoint uses version 22 even if a different brush is selected at arming. Capture with an existing Prism Bloom or Pixel Melt history can use the hidden first clip from version 21.
+
 ## Ink Drop, version 21
 
 Ink Drop uses material ID 5 and the tagged `SNP2` checkpoint. When recording begins with no prior ink, the checkpoint captures the scene at arming. Replay generates the water velocity, pressure, dye, palette phases and wisps from the brush commands and recorded physics steps. Existing ink uses a checkpoint taken before the paint began and a hidden first clip that rebuilds the opening scene from its brush history. This includes material and mode changes and the existing drawing cues for retained Prism Bloom rings and Pixel Melt tiles.

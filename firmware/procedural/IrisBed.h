@@ -82,7 +82,7 @@ class IrisBed {
       refresh_-=.12;
       cursor_=(cursor_+19)%siteCount;
       const auto& site=sites_[cursor_];
-      if (clock_-site.last>1 && (site.recipe.material==2||site.recipe.material==5)) spawn(cursor_);
+      if (clock_-site.last>1 && (site.recipe.material==2||site.recipe.material==5||site.recipe.material==17)) spawn(cursor_);
     }
   }
 
@@ -96,7 +96,7 @@ class IrisBed {
     for (size_t i=0;i<particles_.size();++i) use(particles_.bodies()[i].tint());
   }
 
-  bool restore(CheckpointReader& reader) {
+  bool restore(CheckpointReader& reader,bool foam) {
     clear();
     const auto state=reader.byte();
     if (!state) return reader.good();
@@ -113,7 +113,7 @@ class IrisBed {
       site.recipe.scale=reader.number(2.5);
       site.recipe.tint=reader.tint();
       site.last=reader.number();
-      if (!validMaterial(site.recipe.material)||site.recipe.scale<.25||site.last< -1||site.last>clock_) return false;
+      if (!validMaterial(site.recipe.material,foam)||site.recipe.scale<.25||site.last< -1||site.last>clock_) return false;
     }
     if (state==1) return reader.good();
     time_=reader.number();
@@ -121,21 +121,23 @@ class IrisBed {
     const auto count=reader.word();
     const auto wet=reader.byte();
     if (time_<0 || wet>1 || !soap_.restore(reader,time_,films,bursts) ||
-        !particles_.restore(reader,time_,count,wet,true,16)) return false;
+        !particles_.restore(reader,time_,count,wet,true,16,foam)) return false;
     std::array<uint8_t,siteCount> seen{};
     bool valid=true;
-    const auto restoreAnchor=[&](uint8_t& site,uint8_t material) {
+    const auto restoreAnchor=[&](uint8_t& site,uint8_t material) -> unsigned {
       site=reader.byte();
       const double x=reader.number(300),y=reader.number(300);
       if (site>=siteCount || sites_[site].recipe.material!=material ||
-          seen[site]>=(material==4?6:material==6?2:1)) {
+          seen[site]>=(material==4?6:material==6?2:material==17?3:1)) {
         valid=false;
-        return;
+        return 0;
       }
-      roots_[site][seen[site]++]={x,y};
+      const auto root=seen[site]++;
+      roots_[site][root]={x,y};
+      return root;
     };
     soap_.eachFilm([&](SoapFilm& b){restoreAnchor(b.site,2);});
-    particles_.eachBody([&](Particle& b){restoreAnchor(b.site,b.material);});
+    particles_.eachBody([&](Particle& b){b.root=restoreAnchor(b.site,b.material);});
     ready_=valid&&reader.good();
     return ready_;
   }
@@ -153,7 +155,7 @@ class IrisBed {
   unsigned cursor_=0;
   bool populated_=false,ready_=false;
 
-  static bool validMaterial(uint8_t id) { return id==2||id==4||id==6; }
+  static bool validMaterial(uint8_t id,bool foam) { return id==2||id==4||id==6||(foam&&id==17); }
 
   static Point position(unsigned i) {
     const double angle=i*2.3999632297,r=110*std::sqrt((i+.5)/siteCount);
@@ -185,22 +187,21 @@ class IrisBed {
       particles_.emit(d,recipe.tint,i,recipe.stops);
       for (size_t j=first;j<particles_.size();++j) {
         const auto& body=particles_.bodies()[j];
-        roots_[i][j-first]={body.x,body.y};
+        roots_[i][body.root]={body.x,body.y};
       }
     }
   }
 
   void anchor() {
-    std::array<uint8_t,siteCount> seen{};
-    const auto turn=[&](uint8_t site,double& x,double& y,double& vx,double& vy) {
-      const auto& root=roots_[site][seen[site]++];
+    const auto turn=[&](uint8_t site,uint8_t index,double& x,double& y,double& vx,double& vy) {
+      const auto& root=roots_[site][index];
       const double angle=.035*std::sin(.8*time_+root.y*.03);
       const double u=root.x-120,v=root.y-120,c=std::cos(angle),s=std::sin(angle);
       vx+=(120+u*c-v*s-x)*materialStep*16;
       vy+=(120+u*s+v*c-y)*materialStep*16;
     };
-    particles_.eachBody([&](Particle& b){turn(b.site,b.x,b.y,b.vx,b.vy);});
-    soap_.eachFilm([&](SoapFilm& b){turn(b.site,b.x,b.y,b.vx,b.vy);});
+    particles_.eachBody([&](Particle& b){turn(b.site,b.root,b.x,b.y,b.vx,b.vy);});
+    soap_.eachFilm([&](SoapFilm& b){turn(b.site,0,b.x,b.y,b.vx,b.vy);});
   }
 };
 

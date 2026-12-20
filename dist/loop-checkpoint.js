@@ -3,19 +3,22 @@ import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
 const supportedMode=value=>[0,3,4,5,6,7,9,13,14,15,16,20].includes(value);
-const supportedMaterial=value=>value===2||value===4||value===5||value===6;
+const supportedMaterial=value=>value===2||value===4||value===5||value===6||value===17;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
 const burstFields=['x','y','r','phase','age','vx','vy','duration'];
 const flakeFields=['x','y','r','vx','vy','angle','spin','phase','age'];
 const lavaFields=['x','y','r','vx','vy','phase','warmth','travelX','travelY'];
+const foamFields=['x','y','r','vx','vy','phase','age','warmth','angle','aspect'];
 
 export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,origin,seed,
                                          phase,flowTime,brushDistance,palette,vortex,eye,iris}) {
  if(!state||iris===false||!supportedMode(mode)||!supportedMaterial(material)||
     (mode===3&&!vortex)||((mode===5||mode===15||mode===16)&&!eye))return null;
  const {bubbles,bursts,particles,wake,time}=state;
- const tagged=Boolean(iris)||particles.some(body=>body.mat===6);
+ const foam=particles.some(body=>body.mat===17)||iris?.sites.some(({deposit})=>deposit.mat===17)||
+  iris?.surface?.particles.some(body=>body.mat===17);
+ const tagged=Boolean(iris)||Boolean(foam)||particles.some(body=>body.mat===6);
  const tracks=new Map();
  function collect(body){
   const track=body.tint?.palette;
@@ -72,7 +75,7 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
   for(const body of bursts)bodyState(body,burstFields);
   for(const body of particles){
    if(tagged)byte(body.mat);
-   bodyState(body,body.mat===6?lavaFields:flakeFields);
+   bodyState(body,body.mat===17?foamFields:body.mat===6?lavaFields:flakeFields);
   }
   if(wake)for(const value of wake){view.setFloat32(offset,value,true);offset+=4;}
  }
@@ -100,7 +103,7 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
    }
   }
  }
- return {bytes:data.slice(0,offset),tagged};
+ return {bytes:data.slice(0,offset),tagged,foam};
 }
 
 export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,irisCheckpoint,timedClips,prelude},style,finish) {
@@ -109,17 +112,20 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
   bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===mode));
  const vortex=usedMode(3),melt=usedMode(9),glass=usedMode(15),particleIris=usedMode(5);
  const iris=particleIris||usedMode(16),bloom=usedMode(4);
- const ink=prelude?.ink||initial.material===5||[...(prelude?[prelude]:[]),...(timedClips??[])].some(({bytes})=>
-  bytes.some((op,i)=>i%4===0&&op===4&&bytes[i+1]===5));
+ const usedMaterial=material=>material===initial.material||material===prelude?.initial.material||
+  [...(prelude?[prelude]:[]),...(timedClips??[])].some(({bytes})=>
+   bytes.some((op,i)=>i%4===0&&op===4&&bytes[i+1]===material));
+ const ink=prelude?.ink||usedMaterial(5);
+ const foam=usedMaterial(17)||[checkpoint,armedCheckpoint,irisCheckpoint,prelude?.iris].some(state=>state?.foam);
  let fades=false;
  if(timedClips){
   fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
   clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
    const at=i-i%4;
-   return clip.bytes[at]!==35||((fades||vortex||melt||glass||iris||bloom||ink)&&(clip.bytes[at+3]&3));
+   return clip.bytes[at]!==35||((fades||vortex||melt||glass||iris||bloom||ink||foam)&&(clip.bytes[at+3]&3));
   })}));
  }
- if(iris||bloom||ink){
+ if(iris||bloom||ink||foam){
   checkpoint=prelude?prelude.iris:irisCheckpoint;
   if(!checkpoint)return null;
  }else if((melt||glass)&&!armedCheckpoint)return null;
@@ -144,10 +150,10 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
     return null;
   }
  }
- if((lava||vortex||melt||glass||iris||bloom||ink)&&!timedClips)return null;
+ if((lava||vortex||melt||glass||iris||bloom||ink||foam)&&!timedClips)return null;
  if(prelude){
   initial=prelude.initial;
-  if(!iris&&!bloom&&!ink)checkpoint=prelude.checkpoint;
+  if(!iris&&!bloom&&!ink&&!foam)checkpoint=prelude.checkpoint;
   clips=[{ticks:1,bytes:prelude.bytes},...clips];
  }
  const legacy=encodeLoop({initial,clips},style,finish);
@@ -158,9 +164,9 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ data[4]=foam?22:ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
  if(prelude)data[11]=2;
- else if(!melt&&!glass&&!iris&&!bloom&&!ink&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
+ else if(!melt&&!glass&&!iris&&!bloom&&!ink&&!foam&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

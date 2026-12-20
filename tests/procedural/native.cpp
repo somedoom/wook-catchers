@@ -81,6 +81,9 @@ static int material(wook::Source source, const char* command, bool display = fal
         if (b.material==6)
           printf("l %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.lava.warmth,b.lava.travelX,b.lava.travelY);
+        else if (b.material==17)
+          printf("s %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.foam.age,b.foam.warmth,b.foam.angle,b.foam.aspect);
         else
           printf("g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.foil.age,b.foil.angle,b.foil.spin);

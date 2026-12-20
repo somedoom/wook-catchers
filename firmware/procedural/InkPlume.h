@@ -110,7 +110,7 @@ class InkPlume {
     const double x=b.x/cell-.5,y=b.y/cell-.5,density=sample(dye_,x,y);
     if (density<.002 && std::hypot(b.vx,b.vy)<3) return;
     const double dx=b.vx-sample(u_,x,y)*cell,dy=b.vy-sample(v_,x,y)*cell;
-    const bool light=b.r<4;
+    const bool light=b.r<4||material==17;
     const double wetness=std::min(1.0,density*3);
     const double gain=wetness*materialStep*(light?8:3.5);
     b.vx-=dx*gain;

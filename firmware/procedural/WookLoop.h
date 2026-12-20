@@ -82,7 +82,7 @@ class Loop {
     s.hasPrelude = s.version>=16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 21 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 22 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||

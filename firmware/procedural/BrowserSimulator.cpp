@@ -50,6 +50,7 @@ bool renderFrame(uint16_t frame) {
   if (!surfaces[0].ready()||!surfaces[1].ready()) return false;
   const auto& primary=take->outgoing();
   MaterialDisplay optics(primary);
+  if (!optics.ready()) return false;
   surfaces[0].draw(primary,optics,first.data(),scratch.data());
   response=surfaces[0].response(primary,optics,scratch.data(),profile,true);
   view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
@@ -58,6 +59,7 @@ bool renderFrame(uint16_t frame) {
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
     MaterialDisplay incoming(take->incoming());
+    if (!incoming.ready()) return false;
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
     if (mix.mix>.5 && (primary.mode()==4||primary.mode()==5||
                        take->incoming().mode()==4||take->incoming().mode()==5)) {

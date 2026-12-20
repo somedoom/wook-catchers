@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MaterialRaster.h"
+#include "MaterialReplay.h"
 
 namespace wook {
 
@@ -10,11 +10,8 @@ class LiveFadeRaster {
  public:
   void clear() { ready_=false; }
 
-  void remember(const MaterialReplay* scene,Rgba* buffer,Rgba* scratch) {
-    if (!scene) { clear();return; }
-    MaterialDisplay optics(*scene);
-    drawRaster(optics,buffer,scratch);
-    composite(scene->displayFade(),buffer);
+  void remember(const DisplayFade& fade,Rgba* buffer) {
+    composite(fade,buffer);
     std::copy_n(buffer,frozen_.size(),frozen_.data());
     ready_=true;
   }

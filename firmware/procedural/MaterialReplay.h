@@ -28,7 +28,9 @@ class MaterialReplay {
     bool supported = true;
     uint16_t seen = 0;
     while (loop_.next(tick, [&](Cue cue) { supported = supported && supportedCue(cue); })) {
-      if (timeline && tick.inClip == 0 && !timeline->append(tick.clipLength)) return Result::InvalidLoop;
+      const bool prelude=settings.hasPrelude&&tick.clip==0;
+      if (timeline && !prelude && tick.inClip==0 && !timeline->append(tick.clipLength))
+        return Result::InvalidLoop;
       ++seen;
     }
     if (seen != loop_.ticks()) return Result::InvalidLoop;
@@ -56,8 +58,10 @@ class MaterialReplay {
     vortexHold_=false;
     palettes_.clear();
     display_ = {};
+    meltTime_=meltBounds_=meltPass_=meltGeneration_=0;
     const bool hasCheckpoint = loop_.checkpointSize() != 0;
     first_ = hasCheckpoint && loop_.settings().checkpointIsDisplay;
+    prelude_=loop_.settings().hasPrelude;
     if (available_ && hasCheckpoint && !restoreCheckpoint()) available_ = false;
   }
 
@@ -67,18 +71,34 @@ class MaterialReplay {
 
   template<class Remember>
   bool next(Tick& tick,const Remember& remember) {
+    return next(tick,remember,[](const MaterialReplay&,uint32_t,uint32_t){});
+  }
+
+  template<class Remember,class Sample>
+  bool next(Tick& tick,const Remember& remember,const Sample& sample) {
     // Both clip cursors share scratch, while each owns its velocity history.
     work_.wake.clearFeed();
     hasFootprint_=false;
-    if (!available_ || !loop_.next(tick, [&](Cue cue) {
+    const auto replay=[&](Cue cue) {
       if (cue.op==Op::Display) {
         display_.progress=(uint16_t(cue.a)|(uint16_t(cue.b)<<8))/65535.0;
         display_.expand=(cue.c&4)!=0;
         display_.frozenHere=(cue.c&1)!=0;
         if (display_.frozenHere) remember(*this);
+      } else if (cue.op==Op::MeltBirth) {
+        sample(*this,meltBounds_,cue.wide());
       } else if (!first_ || isFrameGeometry(cue.op)) apply(cue);
-    }))
-      return false;
+    };
+    if (!available_) return false;
+    if (prelude_) {
+      if (!loop_.next(tick,replay)) return false;
+      prelude_=false;
+    }
+    if (!loop_.next(tick,replay)) return false;
+    if (loop_.settings().hasPrelude) {
+      --tick.index;
+      --tick.clip;
+    }
     if (first_) {
       first_ = false;
       return true;
@@ -97,6 +117,9 @@ class MaterialReplay {
   const Soap& soap() const { return soap_; }
   const MaterialParticles& particles() const { return particles_; }
   uint8_t mode() const { return mode_; }
+  uint32_t meltTime() const { return meltTime_; }
+  uint32_t meltPass() const { return meltPass_; }
+  uint32_t meltGeneration() const { return meltGeneration_; }
   uint8_t grid() const { return grid_; }
   uint8_t folds() const { return folds_; }
   double artTime() const { return flowTime_ + brush_.phase(); }
@@ -120,13 +143,14 @@ class MaterialReplay {
   double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
   FlowGrip grip_;
   Vortex vortex_;
+  uint32_t meltTime_=0,meltPass_=0,meltBounds_=0,meltGeneration_=0;
   bool vortexHold_=false;
   PaintFootprint footprint_;
   DisplayFade display_;
   int left_=240,right_=-1,top_=240,bottom_=-1;
   bool hasFootprint_=false;
   uint8_t mode_ = 20, grid_ = 2, folds_ = 10;
-  bool available_ = false, first_ = false;
+  bool available_ = false, first_ = false, prelude_=false;
 
   bool restoreCheckpoint() {
     CheckpointReader reader(loop_);
@@ -175,7 +199,7 @@ class MaterialReplay {
 
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
   bool supportedMode(uint8_t mode) const {
-    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || mode == 13 || mode == 14 || mode == 20;
+    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || mode == 20;
   }
   bool supportedCue(Cue cue) const {
     switch (cue.op) {
@@ -187,7 +211,8 @@ class MaterialReplay {
       case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine:
       case Op::GripX: case Op::GripY: case Op::GripDx: case Op::GripDy:
       case Op::FocusX: case Op::FocusY:
-      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: case Op::VortexHold: return true;
+      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: case Op::VortexHold:
+      case Op::MeltDraw: case Op::MeltTiles: case Op::MeltBirth: return true;
       default: return false;
     }
   }
@@ -236,9 +261,12 @@ class MaterialReplay {
         return;
       case Op::Mode:
         if (mode_!=cue.a && cue.a==3) vortex_={};
+        if (mode_!=cue.a && cue.a==9) ++meltGeneration_;
         mode_ = cue.a;
         break;
       case Op::VortexHold: vortexHold_=true; return;
+      case Op::MeltDraw: meltTime_=cue.wide();++meltPass_;return;
+      case Op::MeltTiles: meltBounds_=cue.wide();return;
       case Op::Grid: grid_ = cue.a; break;
       case Op::Fold: folds_ = cue.a; break;
       case Op::Tint: tint_ = 0x1000000u | rgb(cue); palettes_.natural(); break;

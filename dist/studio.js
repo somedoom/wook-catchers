@@ -120,7 +120,11 @@ let playbackFolds=null;
 const warpMaterials=createMaterialEffects();
 const bloom=makePrismBloom();
 const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
-let meltDirty=false;
+let meltDirty=false,meltHistory=null;
+function eachTrace(apply){
+ if(state==='recording')apply(recording);
+ if(meltHistory)apply(meltHistory);
+}
 function meltDeposit(...args){
  pixelMelt.deposit(...args);propertyMelt.deposit(...args);meltDirty=true;
 }
@@ -519,7 +523,8 @@ function changeColour(g){
  if(state==='playback')loopGrade=g;
  else{
   canvasGrade=g;
-  if(state==='recording'){activity();recording.add('colour',...packColour(g));}
+  if(state==='recording')activity();
+  eachTrace(take=>take.add('colour',...packColour(g)));
  }
  syncColour();
 }
@@ -577,7 +582,7 @@ function activity(newClip=false){
 // Shelf positions are separate from the stable physics and loop file IDs.
 const pageSize=6,materialPages=Math.ceil(shelfIds.length/pageSize);
 function chooseMaterial(i){
- if(state==='recording'&&mat!==i)recording.add('material',i);
+ if(mat!==i)eachTrace(take=>take.add('material',i));
  if(i!==mat){physics.release();bloom.brush?.release();}
  mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
 }
@@ -643,6 +648,8 @@ function chooseMode(i){
   bloom.reset();
   mode=i;water.enter(mode);
   pixelMelt.reset();propertyMelt.reset();
+  meltHistory=mode===9?newRecording(performance.now(),true):null;
+  if(meltHistory)meltHistory.armedCheckpoint=exportCheckpoint(meltHistory);
   if(mode===9&&hasPaint){
    const now=performance.now();
    meltDeposit(120,120,120,now);
@@ -720,7 +727,6 @@ function position(e){
 const inside=p=>Math.hypot(p.x-120,p.y-120)<=120;
 let lastBrushTime=-Infinity,brushDistance=0;
 const colours=setupMaterialColour();
-let recordedPalette=null;
 let materialSize=100,settleUntil=-Infinity;
 function addMaterial(x,y,pressure,motion){
  seed=(seed+1)>>>0;
@@ -787,22 +793,22 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  if(mode===2||mode===3)water.touch(p,previous,pressure,scale,fresh);
  const distance=Math.hypot(dx,dy),gap=brushSpacing[mat]*scale;
  const tint=colours.begin(distance);
- if(state==='recording'){
+ eachTrace(take=>{
   const palette=tint?.palette??null;
-  if(palette!==recordedPalette){
+  if(palette!==take.palette){
    if(palette){
-    recording.add('palette',palette.colours.length,Math.round(secondsPerStop*100));
-    for(const rgb of palette.colours)recording.add('swatch',rgb>>16&255,rgb>>8&255,rgb&255);
-   }else recording.add('naturalTint');
-   recordedPalette=palette;
+    take.add('palette',palette.colours.length,Math.round(secondsPerStop*100));
+    for(const rgb of palette.colours)take.add('swatch',rgb>>16&255,rgb>>8&255,rgb&255);
+   }else take.add('naturalTint');
+   take.palette=palette;
   }
   if(tint){
    const n=palette.colours.length;
    const phase=Math.round(((tint.offset+palette.elapsed)%n+n)%n*65536);
-   recording.add('phase',phase&255,phase>>8&255,phase>>16&255);
+   take.add('phase',phase&255,phase>>8&255,phase>>16&255);
   }
-  recording.brush(p,pressure,previous,rim,materialSize,mode===3&&!previous&&!fresh);
- }
+  take.brush(p,pressure,previous,rim,materialSize,mode===3&&!previous&&!fresh);
+ });
  const motion={dx,dy,scale,tint,speed:distance*1000/Math.max(6,now-lastBrushTime),held:!previous||distance<.15};
  if(mode===4){
   bloom.stroke(fresh);
@@ -971,7 +977,8 @@ function drawMaterial(){
  }
  else if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
  else if(mode===9){
-  pixelMelt.draw(ctx,raw,gesture.now);
+  eachTrace(take=>take.meltTime('meltDraw',gesture.now));
+  pixelMelt.draw(ctx,raw,gesture.now,(...sample)=>eachTrace(take=>take.meltSample(...sample)));
   if(meltDirty)meltResponse();
  }
  else if(isEye(mode))irisView(ctx,raw,mode,geometry(),false,gesture);
@@ -1013,12 +1020,27 @@ function startPlayback(){
  followFrame(timeline[0].a,playStart);
  status('Looping · '+blends[blend][0]);controls();
 }
+function newRecording(meltOrigin=performance.now(),traceOnly=false){
+ const take=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,
+  colour:{...canvasGrade},meltOrigin},{timed:true,traceOnly});
+ take.palette=null;
+ return take;
+}
 $('play').onclick=()=>{
  closeAudioPreview();
  clearContact();playbackTouch.reset();
- epoch++;state='recording';recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
- recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}},{timed:true});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
- recording.armedCheckpoint=exportCheckpoint();
+ epoch++;state='recording';clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
+ const history=mode===9&&hasPaint?meltHistory:null;
+ recording=newRecording(history?.initial.meltOrigin);
+ frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
+ if(history){
+  const bytes=history.pending();
+  if(bytes?.length&&history.armedCheckpoint){
+   recording.prelude={initial:history.initial,checkpoint:history.armedCheckpoint,bytes};
+   recording.palette=history.palette;
+   recording.armedCheckpoint=history.armedCheckpoint;
+  }
+ }else if(mode!==9||!hasPaint)recording.armedCheckpoint=exportCheckpoint();
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
  if(hasPaint&&isEye(mode))eye.snapshot();
  $('mixHint').textContent='Recording take';clearRail();
@@ -1051,10 +1073,10 @@ $('clearLoop').onclick=()=>{
  else controls();
  status('Loop cleared');
 };
-function exportCheckpoint(){
+function exportCheckpoint(take=recording){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
-  origin:recording.origin,seed,phase,flowTime,brushDistance,palette:recordedPalette,
+  origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,
   vortex:mode===3?water.vortexState():null
  });
 }
@@ -1170,7 +1192,7 @@ function tick(now){
  if(state==='processing')return;
  if(audioMode){drawAudioPreview(now,dt);return;}
  if(!$('jellyTempo').hidden)$('jellyLamp').style.opacity=.17+.83*(.5+.5*Math.cos(2*Math.PI*beatAt(now)))**1.75;
- if(state==='recording')recording.clock(dt);
+ eachTrace(take=>take.clock(dt));
  colours.advance(dt);
  if(pendingPop&&now-pendingPop.start>280)resumeBrush();
  if(point&&targetPoint)traceTip(strokeFilter.sample(targetPoint,now,Number($('stability').value)));
@@ -1187,17 +1209,17 @@ function tick(now){
  if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);
  const advanceFlow=!reduced||now-lastActivity<350;
  if(advanceFlow)flowTime+=dt;
- if(state==='recording'){
-  if(mode===6&&gesture.held)recording.grip(gesture);
-  recording.physics(steps,advanceFlow);
- }
+ eachTrace(take=>{
+  if(mode===6&&gesture.held)take.grip(gesture);
+  take.physics(steps,advanceFlow);
+ });
  drawLive();
  if(state==='recording'){
   if((mode===4&&hasPaint)||physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();meltHistory=null;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});

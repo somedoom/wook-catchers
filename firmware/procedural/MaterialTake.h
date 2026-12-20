@@ -34,10 +34,17 @@ class MaterialTake {
   // on a target which supplies pixels differently from the browser viewer.
   template<class Present>
   bool frame(uint16_t position,MixFrame& mix,const Present& present) {
+    return frame(position,mix,present,[](size_t,const MaterialReplay&,uint32_t,uint32_t){});
+  }
+
+  template<class Present,class Sample>
+  bool frame(uint16_t position,MixFrame& mix,const Present& present,const Sample& sample) {
     if (!ready_ || !timeline_.get(position,mix) ||
-        !first_.seek(mix.first,[&](const MaterialReplay* scene){present(0,scene);})) return false;
+        !first_.seek(mix.first,[&](const MaterialReplay* scene){present(0,scene);},
+                     [&](const MaterialReplay& scene,uint32_t tiles,uint32_t birth){sample(0,scene,tiles,birth);})) return false;
     return mix.second==MixFrame::noFrame ||
-           second_.seek(mix.second,[&](const MaterialReplay* scene){present(1,scene);});
+           second_.seek(mix.second,[&](const MaterialReplay* scene){present(1,scene);},
+                        [&](const MaterialReplay& scene,uint32_t tiles,uint32_t birth){sample(1,scene,tiles,birth);});
   }
 
   uint16_t frames() const { return ready_ ? timeline_.frames() : 0; }
@@ -50,8 +57,8 @@ class MaterialTake {
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 
-    template<class Present>
-    bool seek(uint16_t target,const Present& present) {
+    template<class Present,class Sample>
+    bool seek(uint16_t target,const Present& present,const Sample& sample) {
       if (current != MixFrame::noFrame && target < current) {
         player.rewind();
         current = MixFrame::noFrame;
@@ -59,7 +66,7 @@ class MaterialTake {
       }
       Tick tick{};
       while (current != target) {
-        if (!player.next(tick,[&](const MaterialReplay& scene){present(&scene);})) return false;
+        if (!player.next(tick,[&](const MaterialReplay& scene){present(&scene);},sample)) return false;
         current = tick.index;
       }
       return true;

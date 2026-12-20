@@ -1,4 +1,4 @@
-#include "LiveFadeRaster.h"
+#include "SceneRaster.h"
 #include "MaterialTake.h"
 #include "MaterialTouchSession.h"
 
@@ -14,7 +14,7 @@ static_assert(sizeof(Rgba)==4,"Canvas requires packed RGBA");
 
 std::array<uint8_t,Loop::maxBytes> input;
 Raster first,second,scratch,combined,output;
-std::array<LiveFadeRaster,2> fades;
+std::array<SceneRaster,2> surfaces;
 MaterialResponseMap profile;
 TouchResponse response;
 MaterialTouchSession gesture;
@@ -34,19 +34,19 @@ bool readInput(const void*,uint32_t offset,uint8_t* bytes,size_t count) {
 bool renderFrame(uint16_t frame) {
   MixFrame mix{};
   if (!take->frame(frame,mix,[](size_t cursor,const MaterialReplay* scene) {
-    fades[cursor].remember(scene,combined.data(),scratch.data());
+    surfaces[cursor].remember(scene,combined.data(),scratch.data());
+  },[](size_t cursor,const MaterialReplay& scene,uint32_t bounds,uint32_t birth) {
+    surfaces[cursor].sample(scene,bounds,birth,combined.data(),scratch.data());
   })) return false;
   const auto& primary=take->outgoing();
   MaterialDisplay optics(primary);
-  drawRaster(optics,first.data(),scratch.data());
-  fades[0].blend(primary.displayFade(),first.data());
-  response=rasterResponse(optics,scratch.data(),profile,true);
+  surfaces[0].draw(primary,optics,first.data(),scratch.data());
+  response=surfaces[0].response(primary,optics,scratch.data(),profile,true);
   view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
     MaterialDisplay incoming(take->incoming());
-    drawRaster(incoming,second.data(),scratch.data());
-    fades[1].blend(take->incoming().displayFade(),second.data());
+    surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
     const auto a=[](int x,int y){return first[y*side+x];};
     const auto b=[](int x,int y){return second[y*side+x];};
     const uint8_t blend=primary.settings().blend;
@@ -76,7 +76,7 @@ int wook_open(uint32_t size) {
   take=nullptr;
   current=MixFrame::noFrame;
   wook_reset_touch();
-  for (auto& fade : fades) fade.clear();
+  for (auto& surface : surfaces) surface.clear();
   if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
   take=new(takeStorage) MaterialTake({nullptr,size,readInput});
   return int(take->open());

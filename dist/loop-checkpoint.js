@@ -2,7 +2,7 @@ import {packColour} from './colour.js';
 import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
-const supportedMode=value=>[0,3,6,7,13,14,20].includes(value);
+const supportedMode=value=>[0,3,6,7,9,13,14,20].includes(value);
 const supportedMaterial=value=>value===2||value===4||value===6;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
@@ -68,19 +68,21 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
  return {bytes:data.slice(0,offset),tagged};
 }
 
-export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,timedClips},style,finish) {
+export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,timedClips,prelude},style,finish) {
  if(timedClips===null)return null;
- const vortex=initial.mode===3||timedClips?.some(({bytes})=>
-  bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===3));
+ const usedMode=mode=>initial.mode===mode||timedClips?.some(({bytes})=>
+  bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===mode));
+ const vortex=usedMode(3),melt=usedMode(9);
  let fades=false;
  if(timedClips){
   fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
   clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
    const at=i-i%4;
-   return clip.bytes[at]!==35||((fades||vortex)&&(clip.bytes[at+3]&3));
+   return clip.bytes[at]!==35||((fades||vortex||melt)&&(clip.bytes[at+3]&3));
   })}));
  }
- if(fades&&armedCheckpoint)checkpoint=armedCheckpoint;
+ if(melt&&!armedCheckpoint)return null;
+ if((fades||melt)&&armedCheckpoint)checkpoint=armedCheckpoint;
  else if(fades){
   // A pending stir can prevent the arming checkpoint. The first captured
   // state still works if its visible frame has no earlier fade to replay.
@@ -91,7 +93,8 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  }
  if(!checkpoint||!supportedMode(initial.mode)||!supportedMaterial(initial.material))return null;
  let ticks=0,lava=checkpoint.tagged||initial.material===6;
- for(const clip of clips){
+ const stream=prelude?[{ticks:0,bytes:prelude.bytes},...clips]:clips;
+ for(const clip of stream){
   ticks+=clip.ticks;
   for(let i=0;i<clip.bytes.length;i+=4){
    const op=clip.bytes[i],value=clip.bytes[i+1];
@@ -100,7 +103,12 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
     return null;
   }
  }
- if((lava||vortex)&&!timedClips)return null;
+ if((lava||vortex||melt)&&!timedClips)return null;
+ if(prelude){
+  initial=prelude.initial;
+  checkpoint=prelude.checkpoint;
+  clips=[{ticks:1,bytes:prelude.bytes},...clips];
+ }
  const legacy=encodeLoop({initial,clips},style,finish);
  const gradeBytes=legacy[4]===1?6:0;
  const size=legacy.length+gradeBytes+checkpoint.bytes.length+8;
@@ -109,8 +117,9 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=vortex?15:fades?14:lava?13:timedClips?12:11;
- if((vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
+ data[4]=melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ if(prelude)data[11]=2;
+ else if(!melt&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

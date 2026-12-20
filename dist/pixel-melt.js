@@ -16,13 +16,14 @@ export function makePixelMelt(){
  function deposit(x,y,radius,now){
   pending.push({x,y,radius,now});
  }
- function sample(layer){
+ function sample(layer,onSample){
   const pixels=layer.getContext('2d').getImageData(0,0,size,size).data;
   for(const {x,y,radius,now} of pending){
    const left=Math.max(0,Math.floor((x-radius)/tile));
    const top=Math.max(0,Math.floor((y-radius)/tile));
    const right=Math.min(columns,Math.ceil((x+radius)/tile));
    const bottom=Math.min(columns,Math.ceil((y+radius)/tile));
+   onSample?.(left,top,right,bottom,now);
    for(let col=left;col<right;col++)for(let row=top;row<bottom;row++){
     const key=row*columns+col, px=col*tile, py=row*tile;
     if(cells.get(key)?.born===now)continue;
@@ -43,8 +44,8 @@ export function makePixelMelt(){
   }
   pending.length=0;
  }
- function draw(ctx,layer,now){
-  if(pending.length)sample(layer);
+ function draw(ctx,layer,now,onSample){
+  if(pending.length)sample(layer,onSample);
   ctx.save();
   for(let col=0;col<columns;col++){
    const x=col*tile,dx=x+tile/2-size/2;

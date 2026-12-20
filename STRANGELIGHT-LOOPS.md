@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Pixel Melt, version 16
+
+Takes that use Pixel Melt (mode 9) use version 16. The checkpoint belongs to arming, or to entering Pixel Melt when the take opens with tiles already on the dish. Opcode 37 records the draw time in unsigned hundredths of a millisecond since the procedural capture began. Opcode 38 packs the left, top, exclusive right and exclusive bottom tile indices in four consecutive six-bit fields, with the left index in the least significant bits. It follows the draw time and can repeat in consecutive range and birth pairs. Opcode 39 carries the birth time in the same units. A range identifies which four-pixel tiles are eligible for sampling. Recreate each tile's texture, coverage and average color from the procedural paint at that draw, then use its age and column to place its fall, trails and landing on the circular rim. The response plane samples material properties through the same geometry. The file carries no tile images.
+
+Header byte 11 is zero for an armed checkpoint with an empty melt surface. A value of two marks a hidden first clip with length one. Its commands reconstruct the paint and tiles before capture started. This clip has no display cue, uses the same clock as the visible clips, and does not count toward the playback timeline. The visible clips still carry one captured display cue per recorded tick. Rebuild the hidden clip after seeking backwards or wrapping. The prelude and visible commands share the 256 KiB file limit.
+
 ## Vortex, version 15
 
 Takes that use Vortex (mode 3) use version 15. Every captured tick includes a display cue as in version 14, including takes with no live fade. The checkpoint uses the same footer and particle layouts. If its saved mode is Vortex, append five little-endian binary64 values after the shared current data, in order: center X, center Y, spin, target spin and inward pull. Append one byte indicating whether the current stroke moves the center. Check that the center is within 78 pixels of the display center, both spin values are within ±2.7, the pull is between 0 and 1, and the last byte is 0 or 1.

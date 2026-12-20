@@ -20,6 +20,7 @@ struct TouchView {
       case 3: return {Mode::Vortex,grid,folds};
       case 6: return {Mode::Lava,grid,folds};
       case 7: return {Mode::Mirror,grid,folds};
+      case 9: return {Mode::Melt,grid,folds};
       case 13: return {Mode::Crystal,grid,folds,phase};
       case 14: return {Mode::Solar,grid,folds};
       default: return {Mode::Free,grid,folds};

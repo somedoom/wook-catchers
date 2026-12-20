@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display, VortexHold, MeltDraw, MeltTiles, MeltBirth
 };
 
 struct Cue {
@@ -39,7 +39,7 @@ struct Settings {
   uint32_t seed;
   float phase, flowTime;
   Grade initialGrade, finishGrade;
-  bool checkpointIsDisplay;
+  bool checkpointIsDisplay,hasPrelude;
 };
 
 struct Tick {
@@ -79,11 +79,12 @@ class Loop {
     s.version = h[4]; s.blend = h[6]; s.mode = h[7]; s.material = h[8];
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
     s.checkpointIsDisplay = s.version<14 || h[11]==1;
+    s.hasPrelude = s.version==16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 15 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 16 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
-        !fold(s.folds) || s.size < 25 || s.size > 250 || h[11]>(s.version>=14?1:0) ||
+        !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
         !std::isfinite(s.flowTime) || s.flowTime < 0) return Error::Header;
     uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
@@ -100,25 +101,29 @@ class Loop {
       end -= footerSize + checkpointSize_;
       checkpointOffset_ = end + 6;
     }
-    if (!clipCount || clipCount > maxTicks || clipCount > (end - headerSize) / 8)
+    const uint16_t tickLimit=maxTicks+unsigned(s.hasPrelude);
+    if (!clipCount || clipCount > tickLimit || clipCount > (end - headerSize) / 8 ||
+        (s.hasPrelude && (s.mode!=9 || clipCount<2)))
       return Error::Clip;
 
     uint32_t offset = headerSize;
     uint16_t total = 0;
     bool hasOrigin = false, hasPalette = false, hasFrozen = false;
     uint8_t mode = s.mode;
+    uint32_t meltClock=0;
     for (uint32_t i = 0; i < clipCount; ++i) {
       uint8_t clip[8];
       if (end - offset < sizeof clip) return Error::Clip;
       if (!read(offset, clip)) return Error::Read;
       offset += sizeof clip;
       const uint32_t length = le32(clip), count = le32(clip + 4);
-      if (!length || length > maxTicks || total + length > maxTicks ||
+      const bool prelude=s.hasPrelude&&i==0;
+      if (!length || total + length > tickLimit || (prelude && (length!=1 || !count)) ||
           count > (end - offset) / 4) return Error::Clip;
       total += length;
 
       uint32_t at = 0, displayCount = 0;
-      bool capturedDisplay = false;
+      bool capturedDisplay = false,meltDraw=false;
       uint8_t swatches = 0;
       Op pendingGesture = Op::Wait;
       uint32_t footprintWidth=0,footprintHeight=0;
@@ -144,7 +149,9 @@ class Loop {
                                   cue.op == Op::GripDy || cue.op == Op::FocusY ||
                                   cue.op == Op::FootprintY || cue.op == Op::FootprintArea;
         if (continuation && pendingGesture == Op::Wait) return Error::Command;
+        if (cue.op==Op::MeltBirth && pendingGesture!=Op::MeltBirth) return Error::Command;
         pendingGesture = Op::Wait;
+        if (cue.op!=Op::MeltTiles && cue.op!=Op::MeltBirth) meltDraw=false;
         switch (cue.op) {
           case Op::Wait:
             capturedDisplay = false;
@@ -182,7 +189,7 @@ class Loop {
                 cue.wide()>footprintWidth*footprintHeight*255u) return Error::Command;
             break;
           case Op::Display:
-            if (clockPending || ((cue.a!=255||cue.b!=255)&&!hasFrozen) ||
+            if (prelude || clockPending || ((cue.a!=255||cue.b!=255)&&!hasFrozen) ||
                 (i==0 && at==0 && s.checkpointIsDisplay && !(cue.c&2))) return Error::Command;
             if (cue.c&1) hasFrozen = true;
             if (cue.c&2) {
@@ -193,7 +200,22 @@ class Loop {
           case Op::Line:
             if (!hasOrigin) return Error::Command;
             break;
-          case Op::Mode: mode = cue.a; break;
+          case Op::Mode:
+            if (prelude) return Error::Command;
+            mode=cue.a;
+            break;
+          case Op::MeltDraw:
+            if (mode!=9 || clockPending || cue.wide()<meltClock) return Error::Command;
+            meltClock=cue.wide();
+            meltDraw=true;
+            break;
+          case Op::MeltTiles:
+            if (mode!=9 || !meltDraw) return Error::Command;
+            pendingGesture=Op::MeltBirth;
+            break;
+          case Op::MeltBirth:
+            if (cue.wide()>meltClock) return Error::Command;
+            break;
           case Op::VortexHold:
             if (mode != 3) return Error::Command;
             vortexHold = true;
@@ -206,7 +228,11 @@ class Loop {
             if (!swatches) return Error::Command;
             --swatches;
             break;
-          case Op::Reset: mode = 20; hasPalette = false; break;
+          case Op::Reset:
+            if (prelude) return Error::Command;
+            mode=20;
+            hasPalette=false;
+            break;
           case Op::NaturalTint: hasPalette = false; break;
           case Op::Phase:
             if (!hasPalette) return Error::Command;
@@ -215,7 +241,7 @@ class Loop {
         }
       }
       if (rim || swatches || clockPending || brushDetail || vortexHold || pendingGesture != Op::Wait ||
-          (s.version>=14 && displayCount!=length)) return Error::Command;
+          (s.version>=14 && !prelude && displayCount!=length)) return Error::Command;
     }
     if (offset != end) return Error::Trailing;
     if (s.version >= 2) {
@@ -318,7 +344,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14,15,16,16,16};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -348,6 +374,12 @@ class Loop {
       case Op::FootprintX: case Op::FootprintY: return !c && (b<240 ? a<=b : a==240&&b==240);
       case Op::FootprintArea: return cue.wide() <= 240u*240*255;
       case Op::Display: return c<=7 && (c&3);
+      case Op::MeltDraw: case Op::MeltBirth: return true;
+      case Op::MeltTiles: {
+        const auto bounds=cue.wide();
+        const auto left=bounds&63,top=(bounds>>6)&63,right=(bounds>>12)&63,bottom=bounds>>18;
+        return left<right && top<bottom && right<=60 && bottom<=60;
+      }
     }
     return false;
   }

@@ -84,7 +84,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39 };
 
 function makeClipCapture() {
  const clips=[];
@@ -92,6 +92,7 @@ function makeClipCapture() {
  return {clips,
   add(type,a,b,c){pending.push(command[type],a,b,c);},
   mark(){return {bytes:pending,offset:pending.length};},
+  pending(){return pending.slice();},
   capture(newClip,draw){
    if(newClip||!clips.length)clips.push({ticks:0,nextTick:0,bytes:[]});
    const clip=clips.at(-1);
@@ -112,8 +113,8 @@ function makeClipCapture() {
  };
 }
 
-export function makeLoopRecording(initial,{timed=false}={}) {
- const legacy=makeClipCapture();
+export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
+ const legacy=traceOnly?null:makeClipCapture();
  let trace=timed?makeClipCapture():null, traceCues=0, captured=0, previous=null, tracePrevious=null;
  let brushSize=initial.materialSize??100,lastDraw=null;
  function traceCue(type,a=0,b=0,c=0) {
@@ -122,8 +123,19 @@ export function makeLoopRecording(initial,{timed=false}={}) {
   trace.add(type,a,b,c);
  }
  function add(type,a=0,b=0,c=0) {
-  legacy.add(type,a,b,c);
+  legacy?.add(type,a,b,c);
   if(type!=='tempo')traceCue(type,a,b,c);
+ }
+ function meltTime(type,now) {
+  const units=Math.round((now-initial.meltOrigin)*100);
+  if(!Number.isInteger(units)||units<0||units>0xffffff){trace=null;return;}
+  traceCue(type,units&255,units>>>8&255,units>>>16);
+ }
+ function meltSample(left,top,right,bottom,now) {
+  if(left>=right||top>=bottom)return;
+  const bounds=left|top<<6|right<<12|bottom<<18;
+  traceCue('meltTiles',bounds&255,bounds>>>8&255,bounds>>>16);
+  meltTime('meltBirth',now);
  }
  function clock(dt) {
   const units=Math.round(dt*1e8);
@@ -165,13 +177,13 @@ export function makeLoopRecording(initial,{timed=false}={}) {
   const [x,y]=position(point);
   if(from){
    const [fromX,fromY]=position(from);
-   if(previous?.[0]!==fromX||previous?.[1]!==fromY)legacy.add('origin',fromX,fromY,0);
+   if(previous?.[0]!==fromX||previous?.[1]!==fromY)legacy?.add('origin',fromX,fromY,0);
    if(trace&&(tracePrevious?.x!==from.x||tracePrevious?.y!==from.y))
     tracePosition('origin',from);
   }
   if(rim)add('rim');
   const type=from?'line':'stamp';
-  legacy.add(type,x,y,Math.round(255*pressure));
+  legacy?.add(type,x,y,Math.round(255*pressure));
   if(trace){
    if(vortexHold)traceCue('vortexHold');
    tracePosition(type,point,pressure);
@@ -190,7 +202,7 @@ export function makeLoopRecording(initial,{timed=false}={}) {
   if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=1;
  }
  function capture(newClip) {
-  legacy.capture(newClip);
+  legacy?.capture(newClip);
   if(trace){
    if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=2;
    trace.capture(newClip,lastDraw);
@@ -198,7 +210,8 @@ export function makeLoopRecording(initial,{timed=false}={}) {
    if(captured>720)trace=null;
   }
  }
- return {initial,clips:legacy.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,
+ return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,
+  pending(){return trace?.pending()??null;},
   get origin(){return previous;},
   get timedClips(){return timed?(trace?.clips??null):undefined;}
  };

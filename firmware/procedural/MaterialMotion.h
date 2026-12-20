@@ -55,6 +55,13 @@ void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain,
       vx = 51*std::cos(time*1.6);
       vy = 39*std::sin(time*1.6);
       break;
+    case 9: {
+      const double column=std::floor(b.x/10+.5);
+      const double fall=std::max(0.0,std::sin(column*2.18+time*3));
+      vx=(10*column-b.x)*8;
+      vy=9+88*fall*fall*fall;
+      break;
+    }
     case 13: {
       const int row = std::floor(b.y/17+.5);
       const int shift = (row%2)*9;

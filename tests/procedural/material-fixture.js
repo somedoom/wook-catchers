@@ -1,5 +1,5 @@
 async (options) => {
-  const {extended=false,glitter=false,mixed=false,checkpoint=false,timed=false}=options??{};
+  const {extended=false,glitter=false,mixed=false,checkpoint=false,timed=false,effect=20}=options??{};
   const {makeLoopRecording,encodeLoop}=await import('./loops.js');
   const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
   const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -25,12 +25,13 @@ async (options) => {
   const background=light.getImageData(0,0,240,240);
   const physics=makeMaterialPhysics(), pigment=makePigment(), optics=makeLiquidOptics();
   const flow=makeModeFlow(), warp=createMaterialEffects(), response=makeResponseRecorder();
-  const initial={mode:20,material:glitter?4:2,materialSize:100,fold:10,
+  const initial={mode:effect,material:glitter?4:2,materialSize:100,fold:10,
                  seed:100,phase:Math.fround(.65),flowTime:Math.fround(.29)};
   let record=makeLoopRecording(initial);
   const snapshots=[],telemetry=[],tints=[];
   let {mode,seed,flowTime,material}=initial;
   let remainder=0,size=100,grid=2,tint=0,point=null;
+  const gesture={x:120,y:120,dx:0,dy:0,held:false,focusX:120,focusY:120};
   let palette=null, stopsPhase=0, clock=0, phase=initial.phase, folds=10;
   function startPalette(swatches,centiseconds){
     record.add('palette',swatches.length,centiseconds);
@@ -84,11 +85,14 @@ async (options) => {
     try{rendered=optics(pigment.shade(background,flowTime,physics,10,mode),physics,background,0,pigment);}
     finally{prototype.putImageData=old;}
     output.fillStyle='#000';output.fillRect(0,0,240,240);
-    output.drawImage(mode===20?rendered:warp(rendered,mode,flowTime+phase,folds,{grid,x:120,y:120,dx:0,dy:0}),0,0);
+    const input={...gesture,grid};
+    output.drawImage(mode===20?rendered:warp(rendered,mode,flowTime+phase,folds,input),0,0);
+    const pose=warp.pose;
+    if(timed&&mode===13&&pose)record.footprint(pose.footprint);
     const profile=mixed?response(pigment,(target,layer)=>{
-      target.drawImage(mode===20?layer:warp(layer,mode,flowTime+phase,folds,{grid,x:120,y:120,dx:0,dy:0},true),0,0);
+      target.drawImage(mode===20?layer:warp(layer,mode,flowTime+phase,folds,input,true),0,0);
     }):null;
-    snapshots.push({tick,profile:profile?.length>3?encode(profile):null,hasBurst:physics.bursts.length>0,raw:encode(raw?.data??new Uint8ClampedArray(240*240*4)),
+    snapshots.push({tick,pose,profile:profile?.length>3?encode(profile):null,hasBurst:physics.bursts.length>0,raw:encode(raw?.data??new Uint8ClampedArray(240*240*4)),
                     screen:encode(output.getImageData(0,0,240,240).data)});
   }
   for(let tick=0;tick<(checkpoint?28:96);tick++){
@@ -106,7 +110,7 @@ async (options) => {
       usePhase(3.875);place(136,112,175);
     }
     if(tick===8){
-      mode=extended?0:7;grid=extended?2:5;record.add('mode',mode);
+      mode=effect!==20?effect:extended?0:7;grid=extended?2:5;record.add('mode',mode);
       if(extended){folds=8;record.add('fold',folds);}
       else record.add('grid',grid);
     }
@@ -125,10 +129,13 @@ async (options) => {
         record.clock(dt);
         clock+=dt;
         action?.();
-        const steps=physics.advance(dt,mode!==20?flow.set(mode,flowTime,folds,{}):null);
+        const steps=physics.advance(dt,mode!==20?flow.set(mode,flowTime,folds,gesture):null);
         if(advanceFlow)flowTime+=dt;
+        if(mode===6&&gesture.held)record.grip(gesture);
         record.physics(steps,advanceFlow);
       }
+      Object.assign(gesture,{x:112.25+tick,y:100.5,dx:2.3125,dy:-3.75,
+        held:tick<23,focusX:128.375+tick,focusY:146.25-tick});
       batch(tick%2?.039:.054,tick%3!==0);
       batch(tick%2?.037:.031,true,tick===19?()=>place(146.1250152587890625,111.25,175.25,true):null);
     }else{
@@ -137,8 +144,11 @@ async (options) => {
         flowTime+=1/60;clock+=1/60;
       }
     }
-    record.capture(tick===0||tick===8||tick===63||checkpoint&&tick===18);
-    if(checkpoint && tick<18)continue;
+    if(timed&&tick>=18&&mode===13)record.focus(gesture.focusX,gesture.focusY);
+    if(checkpoint && tick<18){
+      record.capture(tick===0||tick===8||tick===63);
+      continue;
+    }
     if(checkpoint && tick===18)record.checkpoint=captureCheckpoint(physics.checkpoint(),{
       mode,material,size,fold:folds,grid,seed,phase,flowTime,brushDistance:remainder,
       colour:{hue:0,saturation:100,brightness:100},origin:record.origin,palette
@@ -150,6 +160,7 @@ async (options) => {
     for(const b of physics.bodies)telemetry.push(['g',b.x,b.y,b.r,b.vx,b.vy,b.age,b.angle,b.spin]);
     tints.push([frame,...physics.bubbles.map(b=>tintNow(b.tint)),-1,...physics.bursts.map(b=>tintNow(b.tint))]);
     if(timed||(mixed?[0,4,6,8,18,22,57,63,94,95]:glitter?[0,4,8,18,22,63,95]:extended?[4,6,8,18,22,46,63]:[0,4,6,8,18,22,46,57,63,94,95]).includes(tick))capture(frame);
+    record.capture(tick===0||tick===8||tick===63||checkpoint&&tick===18);
   }
   const legacy=encodeLoop(record,0);
   return {file:encode(checkpoint?encodeCheckpointLoop(record,0):legacy),

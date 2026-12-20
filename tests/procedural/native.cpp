@@ -31,14 +31,14 @@ static int mirror(int grid) {
 
 static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
   wook::MaterialDisplay screen(player);
-  if (screen.usesKaleidoscope()) {
+  if (screen.usesProjection()) {
     std::vector<wook::Rgba> pigment(wook::displaySide * wook::displaySide);
     for (int y = 0; y < wook::displaySide; ++y)
       screen.materialRow(y, pigment.data() + y*wook::displaySide);
     const auto read = [&](int x, int y) { return wook::throughCanvas(pigment[y*wook::displaySide+x]); };
     screen.profile(read);
     for (int y = 0; y < wook::displaySide; ++y)
-      screen.kaleidoscopeRow(y, pixels + y*wook::displaySide, read);
+      screen.projectedRow(y, pixels + y*wook::displaySide, read);
     return;
   }
   wook::Rgba upper[wook::displaySide], lower[wook::displaySide];
@@ -124,12 +124,13 @@ static int materialProfile(wook::Source source,unsigned at) {
     wook::MaterialDisplay screen(player);
     std::vector<wook::Rgba> plane(side*side), response(side*side);
     for (int y=0;y<side;++y) {
-      if (screen.usesKaleidoscope()) screen.materialRow(y,plane.data()+y*side);
+      if (screen.usesProjection()) screen.materialRow(y,plane.data()+y*side);
       screen.responseRow(y,response.data()+y*side);
     }
-    if (screen.usesKaleidoscope())
+    if (screen.usesProjection())
       screen.profile([&](int x,int y){return wook::throughCanvas(plane[y*side+x]);});
     const auto read=[&](int x,int y){return wook::throughCanvas(response[y*side+x]);};
+    screen.responseProfile(read);
     wook::MaterialResponseMap map;
     map.record([&](int x,int y){return screen.responseAt(x,y,read);});
     const auto& bytes=map.bytes();
@@ -217,7 +218,7 @@ static int mixer(const char* kind, int style, double amount) {
   return 0;
 }
 
-static int touch(int mode,int grid,bool mixed) {
+static int touch(int mode,int grid,bool mixed,double phase=0) {
   constexpr int side = wook::displaySide;
   std::vector<wook::Rgba> source(2*side*side);
   if (fread(source.data(),sizeof(wook::Rgba),source.size(),stdin) != source.size()) return 2;
@@ -231,10 +232,10 @@ static int touch(int mode,int grid,bool mixed) {
   int frame=0;
   const auto pixel = [&](int x,int y) { return source[frame*side*side+y*side+x]; };
   wook::MaterialTouchSession response;
-  const auto view = [](int mode, int value) -> wook::TouchView {
+  const auto view = [phase](int mode, int value) -> wook::TouchView {
     if (mode==2) return {wook::MaterialTouch::Mode::Kaleidoscope,1,static_cast<uint8_t>(value)};
     if (mode==1) return {wook::MaterialTouch::Mode::Mirror,static_cast<uint8_t>(value),10};
-    return {wook::MaterialTouch::Mode::Free,1,10};
+    return wook::TouchView::recorded(mode==0?20:mode,1,static_cast<uint8_t>(value),phase);
   };
   response.follow(view(mode,grid),0);
   char command;
@@ -271,7 +272,8 @@ static int touch(int mode,int grid,bool mixed) {
 
 int main(int argc, char** argv) {
   if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),false);
-  if (argc == 4 && std::strcmp(argv[1], "touch-mixed") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),true);
+  if ((argc == 4 || argc == 5) && std::strcmp(argv[1], "touch-mixed") == 0)
+    return touch(std::atoi(argv[2]),std::atoi(argv[3]),true,argc==5?std::atof(argv[4]):0);
   if (argc == 4 && std::strcmp(argv[1], "kaleidoscope") == 0) return kaleidoscope(std::atoi(argv[2]), std::atof(argv[3]));
   if (argc == 2 && std::strcmp(argv[1], "palette") == 0) {
     unsigned first, second; double amount;

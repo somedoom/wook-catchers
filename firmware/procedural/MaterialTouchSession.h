@@ -8,6 +8,22 @@ namespace wook {
 struct TouchView {
   MaterialTouch::Mode mode;
   uint8_t grid, folds;
+  double phase;
+
+  TouchView(MaterialTouch::Mode mode,uint8_t grid,uint8_t folds,double phase=0)
+      : mode(mode),grid(grid),folds(folds),phase(phase) {}
+
+  static TouchView recorded(uint8_t id,uint8_t grid,uint8_t folds,double phase=0) {
+    using Mode=MaterialTouch::Mode;
+    switch (id) {
+      case 0: return {Mode::Kaleidoscope,grid,folds};
+      case 6: return {Mode::Lava,grid,folds};
+      case 7: return {Mode::Mirror,grid,folds};
+      case 13: return {Mode::Crystal,grid,folds,phase};
+      case 14: return {Mode::Solar,grid,folds};
+      default: return {Mode::Free,grid,folds};
+    }
+  }
 };
 
 // Studio's followFrame handoff. The two response fields are applied to
@@ -66,9 +82,9 @@ class MaterialTouchSession {
 
   template <class Read>
   Rgba sample(const Read& read,int x,int y) const {
-    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds);
+    const auto current = touch_[current_].sample(read,x,y,view_.folds,view_.folds,false,view_.phase);
     if (!previous_) return current;
-    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds);
+    const auto outgoing = touch_[current_^1].sample(read,x,y,old_.folds,old_.folds,false,old_.phase);
     return crossfade(outgoing,current,blend_*blend_*(3-2*blend_));
   }
 

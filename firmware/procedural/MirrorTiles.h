@@ -26,30 +26,11 @@ class MirrorTiles {
   template <class PixelReader>
   Rgba sample(PixelReader read, int x, int y) const {
     if (!inDisplay(x, y)) return {};
-    const double sx = axis_[x], sy = axis_[y];
-    const int ix = std::floor(sx), iy = std::floor(sy);
-    if (ix < 0 || iy < 0 || ix >= displaySide - 1 || iy >= displaySide - 1) return {};
-    const Rgba pixels[] = {read(ix, iy), read(ix + 1, iy), read(ix, iy + 1), read(ix + 1, iy + 1)};
-    const double fx = sx - ix, fy = sy - iy;
-    const double w[] = {
-      (1 - fx) * (1 - fy) * pixels[0].a, fx * (1 - fy) * pixels[1].a,
-      (1 - fx) * fy * pixels[2].a, fx * fy * pixels[3].a
-    };
-    const double alpha = w[0] + w[1] + w[2] + w[3];
-    const uint8_t coverage = clampByte(alpha);
-    if (!coverage) return {};
-    return {channel(pixels, w, alpha, &Rgba::r), channel(pixels, w, alpha, &Rgba::g),
-            channel(pixels, w, alpha, &Rgba::b), coverage};
+    return samplePigment(read,axis_[x],axis_[y]);
   }
 
  private:
   double axis_[displaySide];
-  static uint8_t channel(const Rgba* p, const double (&w)[4], double alpha,
-                         uint8_t Rgba::*member) {
-    const double sum = (p[0].*member) * w[0] + (p[1].*member) * w[1] +
-                       (p[2].*member) * w[2] + (p[3].*member) * w[3];
-    return clampByte(sum / alpha);
-  }
 };
 
 }  // namespace wook

@@ -27,11 +27,13 @@ void setup() {
   optics.materialRow(127,pigment);
   const auto read = [](int x,int y) { return y==127?pigment[x]:wook::Rgba{}; };
   optics.profile(read);
-  optics.kaleidoscopeRow(127,scan,read);
-  touch.follow({wook::MaterialTouch::Mode::Kaleidoscope,1,10},0);
+  optics.projectedRow(127,scan,read);
+  touch.follow(wook::TouchView::recorded(take.outgoing().mode(),take.outgoing().grid(),
+                                        take.outgoing().folds(),optics.projectionPhase()),0);
   touch.start({109,127},0);
   optics.responseRow(127,pigment);
   const auto coverage=[](int x,int y){return y==127?pigment[x]:wook::Rgba{};};
+  optics.responseProfile(coverage);
   response.record([&](int x,int y){return optics.responseAt(x,y,coverage);});
   wook::TouchResponse profile;
   profile.map=&response;

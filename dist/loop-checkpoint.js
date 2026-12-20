@@ -2,7 +2,7 @@ import {packColour} from './colour.js';
 import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
-const supportedMode=value=>value===0||value===7||value===20;
+const supportedMode=value=>[0,6,7,13,14,20].includes(value);
 const supportedMaterial=value=>value===2||value===4;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];

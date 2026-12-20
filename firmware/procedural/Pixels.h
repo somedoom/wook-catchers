@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace wook {
@@ -22,6 +23,28 @@ inline uint8_t clampByte(double value) {
   const auto whole = static_cast<uint8_t>(value);
   const double fraction = value - whole;
   return whole + (fraction > .5 || (fraction == .5 && (whole & 1)));
+}
+
+// Bilinear colour weighted by the coverage of each source pixel.
+template<class Read>
+Rgba samplePigment(const Read& read,double sx,double sy,double brightness=1) {
+  const int ix=std::floor(sx),iy=std::floor(sy);
+  if (ix<0||iy<0||ix>=displaySide-1||iy>=displaySide-1) return {};
+  const Rgba pixels[]={read(ix,iy),read(ix+1,iy),read(ix,iy+1),read(ix+1,iy+1)};
+  const double fx=sx-ix,fy=sy-iy;
+  const double w[]={
+    (1-fx)*(1-fy)*pixels[0].a,fx*(1-fy)*pixels[1].a,
+    (1-fx)*fy*pixels[2].a,fx*fy*pixels[3].a
+  };
+  const double alpha=w[0]+w[1]+w[2]+w[3];
+  const uint8_t coverage=clampByte(alpha);
+  if (!coverage) return {};
+  const auto channel=[&](uint8_t Rgba::*member) {
+    const double sum=(pixels[0].*member)*w[0]+(pixels[1].*member)*w[1]+
+                     (pixels[2].*member)*w[2]+(pixels[3].*member)*w[3];
+    return clampByte(sum/alpha*brightness);
+  };
+  return {channel(&Rgba::r),channel(&Rgba::g),channel(&Rgba::b),coverage};
 }
 
 inline Rgba onBlack(Rgba pixel) {

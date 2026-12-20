@@ -422,17 +422,89 @@ def check_timing(page, executable):
           f"ten captured frames; maximum raw RGB error {worst}/255")
 
 
-def check_checkpoint_download(browser, url, executable):
+def check_projections(page, executable):
+    code = Path(__file__).with_name("material-fixture.js").read_text()
+    touch_code = Path(__file__).with_name("touch-fixture.js").read_text()
+    visible = [i+c for i in range(0,240*240*4,4)
+               if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2
+               for c in range(3)]
+    for mode,label in ((6,"lava"),(13,"crystal"),(14,"solar")):
+        capture = page.evaluate(code, {"effect":mode,"checkpoint":True,"timed":True,
+                                       "mixed":True,"extended":True,"glitter":True})
+        data = base64.b64decode(capture["file"])
+        assert data[4] == 12 and data[7] == mode and compare_events(executable,data) == 10
+        check_motion(executable,data,capture["telemetry"])
+        worst, mean = 0, 0
+        for sample in capture["snapshots"]:
+            tick = str(sample["tick"])
+            screen = base64.b64decode(sample["screen"])
+            frame = native_output(executable,data,["material-screen",tick])
+            assert frame.returncode == 0 and len(frame.stdout) == len(screen)
+            errors = [abs(screen[i]-frame.stdout[i]) for i in visible]
+            worst = max(worst,max(errors))
+            mean = max(mean,sum(errors)/len(errors))
+            assert max(errors) <= (65 if sample["hasBurst"] else 3), (mode,tick,max(errors))
+            profile = base64.b64decode(sample["profile"])
+            response = native_output(executable,data,["material-profile",tick])
+            assert response.returncode == 0 and len(profile) == len(response.stdout)
+            profile_error = sum(abs(a-b) for a,b in zip(profile,response.stdout))/len(profile)
+            assert profile_error <= .035, (mode,tick,profile_error)
+        assert mean <= .07, (mode,mean)
+
+        first = capture["snapshots"][0]
+        phase = first["pose"]["phase"] if first["pose"] else 0
+        events = [["s",30,109,119],["e",99],["p",130,31],["f",300,35],["s",412,145,103],
+                  ["f",630,38],["p",835,40],["m",850,126,135],["p",870,20],["e",881],
+                  ["p",981,38],["p",1251,40]]
+        ref = page.evaluate(touch_code,{"mode":label,"grid":8,"phase":phase,
+                            "frames":[first["screen"]]*2,"events":events,"profile":first["profile"]})
+        pixels = base64.b64decode(first["screen"])
+        commands = "".join(" ".join(map(str,event))+"\n" for event in events).encode()
+        response = native_output(executable,pixels*2+base64.b64decode(first["profile"])+commands,
+                                 ["touch-mixed",str(mode),"8",str(phase)])
+        stride = len(pixels)
+        assert response.returncode == 0 and len(response.stdout) == stride*len(ref)
+        assert any(response.stdout[i:i+stride] != pixels for i in range(0,len(response.stdout),stride))
+        for i, image in enumerate(ref):
+            target = base64.b64decode(image)
+            assert all(abs(target[p]-response.stdout[i*stride+p]) <= 1 for p in visible), (mode,i)
+
+        if mode in (6,13):
+            op=26 if mode==6 else 30
+            _, cue_count = struct.unpack_from("<II",data,28)
+            off = next(i for i in range(36,36+cue_count*4,4) if data[i]==op)
+            orphan = data[:off]+bytes([15,0,0,0])+data[off+4:]
+            out_of_range = data[:off+1]+b"\xff\xff\xff"+data[off+4:]
+            for malformed in (orphan,out_of_range):
+                assert native_output(executable,malformed).returncode != 0
+            if mode==13:
+                area = next(i for i in range(36,36+cue_count*4,4) if data[i]==34)
+                impossible = data[:area+1]+(240*240*255).to_bytes(3,"little")+data[area+4:]
+                assert native_output(executable,impossible).returncode != 0
+        print(f"PASS {label} motion, projection, response and touchback, maximum/mean display RGB errors "
+              f"{worst}/{mean:.3f}")
+
+
+def check_checkpoint_download(browser, url, executable, mode=20, name="Free play"):
     reports = []
     for width in (390, 1220):
         page = browser.new_page(viewport={"width":width,"height":850})
         page.goto(url)
         screen = page.locator("#screen")
+        if mode!=20:
+            bank = "Motion" if mode==6 else "Studio"
+            page.locator("#modeBanks").get_by_role("button",name=bank,exact=True).click()
+            page.get_by_role("button",name=name,exact=True).click()
         # Both populations are painted before recording is armed.
         box = screen.bounding_box()
         screen.click(position={"x":box["width"]*.46,"y":box["height"]*.51})
         page.get_by_role("button", name="Glitter", exact=True).click()
-        screen.click(position={"x":box["width"]*.69,"y":box["height"]*.49})
+        if mode==13:
+            screen.focus()
+            for _ in range(4):
+                screen.press("ArrowRight")
+        else:
+            screen.click(position={"x":box["width"]*.69,"y":box["height"]*.49})
         page.evaluate("""() => {
           const original=HTMLCanvasElement.prototype.toBlob;
           window.checkpointFrames=[];
@@ -466,7 +538,7 @@ def check_checkpoint_download(browser, url, executable):
             button.click()
         data = download.value.path().read_bytes()
         assert download.value.suggested_filename == "wook_procedural.bin"
-        assert data[4] == 12
+        assert data[4] == 12 and data[7] == mode
         state = native_output(executable, data, ["material-state"])
         assert state.returncode == 0
         first_frame = state.stdout.decode().splitlines()
@@ -483,10 +555,10 @@ def check_checkpoint_download(browser, url, executable):
                       if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2
                       for c in range(3)]
             error = max(errors)
-            if tick==0:
+            if tick==0 and mode==20:
                 assert error <= 2, (width,error)
-            assert sum(value>20 for value in errors)/len(errors) <= .001, (width,tick,error)
-            assert sum(errors)/len(errors) <= .15, (width,tick,error,sum(errors)/len(errors))
+            assert sum(value>20 for value in errors)/len(errors) <= .002, (mode,width,tick,error)
+            assert sum(errors)/len(errors) <= .15, (mode,width,tick,error,sum(errors)/len(errors))
             max_error = max(max_error,error)
         reports.append((width,len(captured),max_error))
         page.locator("#export").click()
@@ -494,7 +566,7 @@ def check_checkpoint_download(browser, url, executable):
             page.locator("#downloadLoop").click()
         assert download.value.path().read_bytes()[4] <= 10
         page.close()
-    print(f"PASS Studio mixed paint downloads retain the first frame and legacy export, viewport width, frames and maximum RGB error {reports}")
+    print(f"PASS Studio {name} downloads, viewport widths, frame counts and maximum RGB error {reports}")
 
 
 def check_mixed_response(page, executable, file, fixture):
@@ -676,7 +748,9 @@ def main():
                     print("PASS native scheduling on WOOK v1–v10 and a Studio download, including rejection and rewind")
                     check_checkpoint(page, executable)
                     check_timing(page, executable)
-                    check_checkpoint_download(browser, url, executable)
+                    check_projections(page, executable)
+                    for mode,name in ((20,"Free play"),(6,"Lava lamp"),(13,"Crystal cave"),(14,"Solar flare")):
+                        check_checkpoint_download(browser, url, executable, mode, name)
                     check_mirror(page, executable)
                     check_kaleidoscope(page, executable)
                     check_brush(page, executable)

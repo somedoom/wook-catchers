@@ -1045,6 +1045,10 @@ function record(now){
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
   origin:recording.origin,seed,phase,flowTime,brushDistance,palette:recordedPalette
  });
+ if(mode===13){
+  recording.focus(gesture.focusX,gesture.focusY);
+  if(hasPaint&&warpMaterials.pose?.footprint)recording.footprint(warpMaterials.pose.footprint);
+ }
  recording.capture(forceClip);
  if(forceClip||!clips.length){clips.push([]);forceClip=false;}
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
@@ -1170,7 +1174,10 @@ function tick(now){
  if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);
  const advanceFlow=!reduced||now-lastActivity<350;
  if(advanceFlow)flowTime+=dt;
- if(state==='recording')recording.physics(steps,advanceFlow);
+ if(state==='recording'){
+  if(mode===6&&gesture.held)recording.grip(gesture);
+  recording.physics(steps,advanceFlow);
+ }
  drawLive();
  if(state==='recording'){
   if((mode===4&&hasPaint)||physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');

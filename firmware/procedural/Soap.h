@@ -108,11 +108,11 @@ class Soap {
 
   template <class Interact, class Recoil>
   void step(uint8_t mode, double flowTime, uint8_t folds,
-            const Interact& interact, const Recoil& recoil) {
+            const Interact& interact, const Recoil& recoil, const FlowGrip& grip = {}) {
     time_ += materialStep;
     const double gain = 1 - std::exp(-materialStep * 8 * .66);
     for (size_t i = 0; i < filmCount_; ++i)
-      modeCurrent(films_[i], mode, flowTime, folds, gain);
+      modeCurrent(films_[i], mode, flowTime, folds, gain, grip);
     interact(films_.data(), filmCount_);
     for (size_t i = burstCount_; i > 0; --i) {
       auto& burst = bursts_[i - 1];

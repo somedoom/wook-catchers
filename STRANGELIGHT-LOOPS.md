@@ -12,6 +12,9 @@ The firmware-simulator download uses version 12. It keeps the version 11 startin
 | 23 | Substep count, advance-flow flag, reserved zero | Run 1–10 fixed 60 Hz physics steps with the current mode and flow time. If the advance-flow flag is 1, increment the flow clock by the interval from opcode 22 after the substeps. |
 | 24 | X, Y and pressure residual high bytes | Supply the upper bytes of three unsigned biased 16-bit residuals for the following origin, stamp or line. |
 | 25 | X, Y and pressure residual low bytes | Supply the lower bytes for opcode 24. Omit opcode 25 when all lower bytes are zero. |
+| 26–29 | A 24-bit little-endian fixed-point value, at 65,536 units per pixel | Lava Lamp's brush X, Y, X pull and Y pull, respectively. Add 14 to each signed pull before encoding it. Place this consecutive group immediately before its physics opcode to apply the grip for that batch. |
+| 30–31 | A 24-bit little-endian fixed-point value at 65,536 units per pixel | Crystal Cave's smoothed focus X and Y. Write the pair at the recorded frame, including the first frame. |
+| 32–34 | X bounds, Y bounds, total coverage | Crystal Cave's visible pigment footprint. Opcodes 32 and 33 use two inclusive bound bytes and a reserved zero each. Empty bounds are 240, 240. Opcode 34 contains the 24-bit little-endian sum of the qualifying source alpha bytes. Write the group consecutively. |
 
 Pair each opcode 22 with opcode 23 within the same recorded tick. Other cues may run between them, so an input can see the updated palette clock ahead of its physics batch. The clock does not advance a second time when integrating the substeps. Restore the checkpoint for the first captured tick and consume that tick’s cues without replaying them.
 
@@ -19,7 +22,7 @@ Combine each residual’s two bytes, subtract 32,768 and divide by 65,536. Add e
 
 ## Procedural starting state, version 11
 
-The firmware simulator accepts procedural captures of up to 720 recorded ticks that use Soap Bubbles and Glitter in Free Play, Mirror Tiles or Kaleidoscope. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
+The firmware simulator accepts procedural captures of up to 720 recorded ticks using Soap Bubbles and Glitter. Version 11 supports Free Play, Mirror Tiles and Kaleidoscope. Version 12 also supports Lava Lamp, Crystal Cave and Solar Flare. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
 
 The version 11 header, clips and six colour bytes use the version 10 layout. The 28-byte header always includes brush size. Append a procedural checkpoint after the colour bytes, then put its byte count as an unsigned 32-bit integer and the literal ASCII `SNP1` at the end of the file. Cap the whole file at 256 KiB. All numeric fields use little-endian order. Each RGB triplet is three bytes in red, green, blue order.
 
@@ -37,7 +40,7 @@ The version 11 header, clips and six colour bytes use the version 10 layout. The
 
 A tint starts with a one-based palette index, followed by its binary64 phase in stops, wrapped within that palette's length at capture time. Index zero is followed by a 32-bit tint. The tint is zero for Natural or is RGB with bit 24 set for a fixed tint. The active palette uses zero for Natural. A checkpoint holds at most 155 palette tracks.
 
-Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks of version 11 use the legacy 12 Hz command timing. The payload contains simulation state and no frame images.
+Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks of version 11 use the legacy 12 Hz command timing. The payload contains simulation state and no frame images. Version 12 applies Crystal Cave’s first-frame geometry cues to the restored state.
 
 ## Koi and Anemones, version 10
 

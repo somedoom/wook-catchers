@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -21,19 +22,56 @@ class MaterialRandom {
   uint32_t seed_;
 };
 
+struct FlowGrip {
+  double x = 120, y = 120, dx = 0, dy = 0;
+  bool held = false;
+};
+
 template <class Body>
-void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain) {
+void modeCurrent(Body& b, uint8_t mode, double time, uint8_t folds, double gain, const FlowGrip& grip) {
   double vx, vy;
-  if (mode == 7) {
-    vx = 51 * std::cos(time * 1.6);
-    vy = 39 * std::sin(time * 1.6);
-  } else if (mode == 0) {
-    const double u = b.x - 120, v = b.y - 120;
-    const double swirl = .92 * std::cos(std::hypot(u, v)*.065 - time*.8);
-    const double swell = .32 * std::sin(std::atan2(v,u)*folds + time*1.4);
-    vx = u*swell - v*swirl;
-    vy = v*swell + u*swirl;
-  } else return;
+  switch (mode) {
+    case 0: {
+      const double u = b.x - 120, v = b.y - 120;
+      const double swirl = .92 * std::cos(std::hypot(u,v)*.065-time*.8);
+      const double swell = .32 * std::sin(std::atan2(v,u)*folds+time*1.4);
+      vx = u*swell-v*swirl;
+      vy = v*swell+u*swirl;
+      break;
+    }
+    case 6: {
+      const double a = (b.x-120)*.043+.56*std::sin(time*.67), v = (b.y-120)*.014;
+      vx = -55*std::sin(a)*std::sin(v);
+      vy = -73*std::cos(a)*std::cos(v);
+      if (grip.held) {
+        const double dx = grip.x-b.x, dy = grip.y-b.y;
+        const double weight = std::exp(-(dx*dx+dy*dy)/1350);
+        vx += weight*(dx*1.3+grip.dx*4);
+        vy += weight*(dy*1.3+grip.dy*4-45);
+      }
+      break;
+    }
+    case 7:
+      vx = 51*std::cos(time*1.6);
+      vy = 39*std::sin(time*1.6);
+      break;
+    case 13: {
+      const int row = std::floor(b.y/17+.5);
+      const int shift = (row%2)*9;
+      vx = (std::floor((b.x-shift)/18+.5)*18+shift-b.x)*7;
+      vy = (row*17-b.y)*7;
+      break;
+    }
+    case 14: {
+      const double u = b.x-120, v = b.y-120, r = std::hypot(u,v);
+      const double ray = std::max(0.0,std::cos(9*std::atan2(v,u)+time*.4));
+      const double jet = (110*ray*ray*ray+24)*std::max(0.0,std::sin(time*3.2-r*.026))-19;
+      vx = jet*u/std::max(8.0,r);
+      vy = jet*v/std::max(8.0,r);
+      break;
+    }
+    default: return;
+  }
   b.vx += (vx - b.vx * .62) * gain;
   b.vy += (vy - b.vy * .62) * gain;
 }

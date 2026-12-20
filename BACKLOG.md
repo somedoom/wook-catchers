@@ -6,7 +6,7 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## Native procedural loop playback
 
-The [portable loop prototype](firmware/procedural/README.md) generates Soap Bubbles and Glitter from WOOK in Free play, Mirror Tiles and Kaleidoscope. The two materials exchange motion, refract together and respond independently to touches. Native comparisons cover both materials, their mixed playback across clip seams and wrap, animated palettes, touchback handoff and the three clip blends. Continue with the remaining materials and modes, spray edges, native display timing and authored mode fades. The simulator download stores the existing supported paint at the first captured frame, the Studio physics schedule and fractional brush inputs. Integrate verified procedural exports into preset packs after complete replay comparisons. Physical pendant checks remain separate.
+The [portable loop prototype](firmware/procedural/README.md) generates Soap Bubbles and Glitter from WOOK in Free Play, Mirror Tiles, Kaleidoscope, Lava Lamp, Crystal Cave and Solar Flare. The two materials exchange motion, refract together and respond independently to touches. Native comparisons cover both materials, their mixed playback across clip seams and wrap, animated palettes, touchback handoff and the three clip blends. Continue with the remaining materials and modes, spray edges, native display timing and authored mode fades. The simulator download stores the existing supported paint at the first captured frame, the Studio physics schedule and fractional brush inputs. Integrate verified procedural exports into preset packs after complete replay comparisons. Physical pendant checks remain separate.
 
 ## December 15, 2026
 

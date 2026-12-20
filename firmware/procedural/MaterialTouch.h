@@ -145,7 +145,7 @@ class MaterialSpring {
 // state belongs to the screen, independently of WOOK's recorded gestures.
 class MaterialTouch {
  public:
-  enum class Mode { Free, Mirror, Kaleidoscope };
+  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar };
 
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
@@ -238,27 +238,57 @@ class MaterialTouch {
       aim_.y+=(point_.y-aim_.y)*ease;
     }
     constexpr double halfPi=1.57079632679489661923;
-    const double age=std::max(0.0,(now-tapped_)/1000);
-    pulse_=age<.92?std::sin(std::min(1.0,age/.09)*halfPi)*std::pow(1-age/.92,1.6):0;
+    time_=now/1000;
+    tapAge_=std::max(0.0,(now-tapped_)/1000);
+    pulse_=tapAge_<.92?std::sin(std::min(1.0,tapAge_/.09)*halfPi)*std::pow(1-tapAge_/.92,1.6):0;
   }
 
   template <class Read>
-  Rgba sample(const Read& read,int x,int y,uint8_t folds=10,uint8_t original=10,bool refold=false) const {
+  Rgba sample(const Read& read,int x,int y,uint8_t folds=10,uint8_t original=10,
+              bool refold=false,double phase=0) const {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
     if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
-    if (mode_!=Mode::Mirror || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
+    if (mode_==Mode::Free || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
       return displaced(x,y);
-    const int u=x-120,v=y-120;
-    if (u*u+v*v>=120*120) return displaced(x,y);
-    const double side=double(displaySide)/grid_,scale=side/120;
-    const auto direction=[&](double p){return int(p/side)%2?-1:1;};
-    const double mx=(mirroredAxis(x+.5,side)-mirroredAxis(aim_.x,side))*120;
-    const double my=(mirroredAxis(y+.5,side)-mirroredAxis(aim_.y,side))*120;
-    const double lens=std::exp(-(mx*mx+my*my)/1400)*scale, mag=pulse_*.8+hold_*.56;
-    const double slideX=direction(aim_.x)*dx_*std::min(90.0,26/scale);
-    const double slideY=direction(aim_.y)*dy_*std::min(90.0,26/scale);
-    const double sx=x-direction(x)*lens*(mx*mag+slideX);
-    const double sy=y-direction(y)*lens*(my*mag+slideY);
+    const int u=x-120,v=y-120,squared=u*u+v*v;
+    if (squared>=120*120) return displaced(x,y);
+    double sx=x,sy=y;
+    if (mode_==Mode::Mirror) {
+      const double side=double(displaySide)/grid_,scale=side/120;
+      const auto direction=[&](double p){return int(p/side)%2?-1:1;};
+      const double mx=(mirroredAxis(x+.5,side)-mirroredAxis(aim_.x,side))*120;
+      const double my=(mirroredAxis(y+.5,side)-mirroredAxis(aim_.y,side))*120;
+      const double lens=std::exp(-(mx*mx+my*my)/1400)*scale,mag=pulse_*.8+hold_*.56;
+      const double slideX=direction(aim_.x)*dx_*std::min(90.0,26/scale);
+      const double slideY=direction(aim_.y)*dy_*std::min(90.0,26/scale);
+      sx-=direction(x)*lens*(mx*mag+slideX);
+      sy-=direction(y)*lens*(my*mag+slideY);
+    } else if (mode_==Mode::Lava) {
+      const double w=x-aim_.x,h=y-aim_.y+hold_*22;
+      const double buoyancy=std::exp(-(w*w+h*h)/1500);
+      sx-=buoyancy*(dx_*32+w*(pulse_*.48+hold_*.28));
+      sy+=buoyancy*(pulse_*21+hold_*(35+5*std::sin(time_*4))-dy_*30);
+    } else {
+      const double a=std::atan2(v,u),aim=angle(aim_),fan=(1+std::cos(a-aim))*.5;
+      const double fan3=fan*fan*fan;
+      double scale=1,twist;
+      if (mode_==Mode::Crystal) {
+        const double arc=(a-phase)*folds/(2*pi),sector=std::floor(arc+.5);
+        const double facet=1-2*std::abs(arc-sector);
+        const double distance=std::acos(binding(std::cos(phase+sector*(2*pi)/folds-aim),-1,1));
+        const double band=(distance-tapAge_*4.6)/.65;
+        const double strike=pulse_*std::exp(-band*band);
+        scale+=facet*((hold_*fan3+strike)*.47+dy_*.32);
+        twist=turn_*.5+dx_*.42+facet*dy_*.14;
+      } else {
+        const double rays=.7+.3*std::cos(a*9-time_*3);
+        scale-=fan3*fan3*rays*(pulse_*.52+hold_*.42);
+        twist=(turn_*.6+dx_*.55-dy_*.32)*std::sqrt(squared)/120;
+      }
+      const double c=std::cos(twist),s=std::sin(twist);
+      sx=120+scale*(u*c+v*s);
+      sy=120+scale*(v*c-u*s);
+    }
     if ((sx-120)*(sx-120)+(sy-120)*(sy-120)>120*120) return {0,0,0,displaced(x,y).a};
     return touchSample(displaced,sx,sy);
   }
@@ -277,6 +307,7 @@ class MaterialTouch {
   TouchPoint origin_{},point_{},aim_{120,120};
   double start_=0,lastMove_=0,releaseAt_=0,tapped_=-10000;
   double hold_=0,dx_=0,dy_=0,turn_=0,rotation_=0,pulse_=0;
+  double time_=0,tapAge_=0;
   uint8_t grid_=1;
   bool down_=false,dragging_=false,rendered_=false,waiting_=false;
 

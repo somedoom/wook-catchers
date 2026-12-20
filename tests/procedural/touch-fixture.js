@@ -1,11 +1,11 @@
-async ({mode,grid,frames,events,profile}) => {
+async ({mode,grid,frames,events,profile,phase}) => {
   const {createPlaybackTouch}=await import('./playback-touch.js');
   const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240})
     .getContext('2d',{willReadFrequently:true});
   const source=surface(), output=surface(), priorOutput=surface(), samples=[];
   const input=frames.map(frame=>new ImageData(Uint8ClampedArray.from(atob(frame),b=>b.charCodeAt(0)),240,240));
   source.putImageData(input[0],0,0);
-  let view={mode,grid},previousView=null;
+  let view={mode,grid,phase},previousView=null;
   let touch=createPlaybackTouch(output), previous=createPlaybackTouch(priorOutput);
   const initialTouch=touch;
   let contact=null,lastRelease=-Infinity,handoff=0;
@@ -29,7 +29,7 @@ async ({mode,grid,frames,events,profile}) => {
   }
   function draw(response,now,dt,v){
     response.draw(source,now,dt,v.mode==='kaleidoscope'?v.grid:10,false,null,null,
-                  profile?Uint8Array.from(atob(profile),c=>c.charCodeAt(0)):[1.12,.95,.18],{grid:v.grid,fold:v.grid});
+                  profile?Uint8Array.from(atob(profile),c=>c.charCodeAt(0)):[1.12,.95,.18],{grid:v.grid,fold:v.grid,phase:v.phase});
   }
   for(const [op,t,x,y] of events){
     if(op==='i')source.putImageData(input[t],0,0);

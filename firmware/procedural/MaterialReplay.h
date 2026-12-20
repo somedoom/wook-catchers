@@ -3,6 +3,7 @@
 #include "Checkpoint.h"
 #include "Glitter.h"
 #include "Mixer.h"
+#include "MaterialProjection.h"
 
 namespace wook {
 
@@ -43,6 +44,8 @@ class MaterialReplay {
     folds_ = loop_.settings().folds;
     tint_ = 0;
     clock_ = batchTime_ = 0;
+    focusX_ = focusY_ = 120;
+    grip_ = {};
     palettes_.clear();
     first_ = loop_.checkpointSize() != 0;
     if (available_ && first_ && !restoreCheckpoint()) available_ = false;
@@ -51,7 +54,10 @@ class MaterialReplay {
   bool next(Tick& tick) {
     // Both clip cursors share scratch, while each owns its velocity history.
     work_.wake.clearFeed();
-    if (!available_ || !loop_.next(tick, [&](Cue cue) { if (!first_) apply(cue); }))
+    hasFootprint_=false;
+    if (!available_ || !loop_.next(tick, [&](Cue cue) {
+      if (!first_ || isFrameGeometry(cue.op)) apply(cue);
+    }))
       return false;
     if (first_) {
       first_ = false;
@@ -74,6 +80,9 @@ class MaterialReplay {
   uint8_t grid() const { return grid_; }
   uint8_t folds() const { return folds_; }
   double artTime() const { return flowTime_ + brush_.phase(); }
+  double focusX() const { return focusX_; }
+  double focusY() const { return focusY_; }
+  const PaintFootprint* footprint() const { return hasFootprint_?&footprint_:nullptr; }
   uint32_t tintAt(PaintTint tint) const { return palettes_.colour(tint, clock_); }
   Grade colour() const { return grade_; }
   const Settings& settings() const { return loop_.settings(); }
@@ -87,7 +96,11 @@ class MaterialReplay {
   PaletteBank palettes_;
   Grade grade_;
   uint32_t tint_ = 0;
-  double flowTime_ = 0, clock_ = 0, batchTime_ = 0;
+  double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
+  FlowGrip grip_;
+  PaintFootprint footprint_;
+  int left_=240,right_=-1,top_=240,bottom_=-1;
+  bool hasFootprint_=false;
   uint8_t mode_ = 20, grid_ = 2, folds_ = 10;
   bool available_ = false, first_ = false;
 
@@ -130,8 +143,15 @@ class MaterialReplay {
            glitter_.restore(reader, time, flakes, wet) && reader.done();
   }
 
+  static bool isFrameGeometry(Op op) {
+    return op==Op::FocusX || op==Op::FocusY ||
+           op==Op::FootprintX || op==Op::FootprintY || op==Op::FootprintArea;
+  }
+
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4; }
-  static bool supportedMode(uint8_t mode) { return mode == 20 || mode == 7 || mode == 0; }
+  static bool supportedMode(uint8_t mode) {
+    return mode == 0 || mode == 6 || mode == 7 || mode == 13 || mode == 14 || mode == 20;
+  }
   static bool supportedCue(Cue cue) {
     switch (cue.op) {
       case Op::Mode: return supportedMode(cue.a);
@@ -139,7 +159,10 @@ class MaterialReplay {
       case Op::Stamp: case Op::Line: case Op::Origin: case Op::Reset: case Op::Rim:
       case Op::Fold: case Op::Colour: case Op::Size: case Op::Tint: case Op::NaturalTint:
       case Op::Pop: case Op::Grid: case Op::Palette: case Op::Swatch: case Op::Phase:
-      case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine: return true;
+      case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine:
+      case Op::GripX: case Op::GripY: case Op::GripDx: case Op::GripDy:
+      case Op::FocusX: case Op::FocusY:
+      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: return true;
       default: return false;
     }
   }
@@ -156,8 +179,8 @@ class MaterialReplay {
 
   void step() {
     soap_.step(mode_,flowTime_,folds_,
-               [&](SoapFilm* films,size_t count){glitter_.step(work_,mode_,flowTime_,folds_,films,count);},
-               [&](const SoapFilm& film){glitter_.recoil(film);});
+               [&](SoapFilm* films,size_t count){glitter_.step(work_,mode_,flowTime_,folds_,films,count,grip_);},
+               [&](const SoapFilm& film){glitter_.recoil(film);},grip_);
   }
 
   void apply(Cue cue) {
@@ -166,6 +189,19 @@ class MaterialReplay {
       case Op::Clock:
         batchTime_ = cue.wide() / 1e8;
         clock_ += batchTime_;
+        grip_ = {};
+        return;
+      case Op::GripX: grip_.x = cue.wide()/65536.0; grip_.held = true; return;
+      case Op::GripY: grip_.y = cue.wide()/65536.0; return;
+      case Op::GripDx: grip_.dx = cue.wide()/65536.0-14; return;
+      case Op::GripDy: grip_.dy = cue.wide()/65536.0-14; return;
+      case Op::FocusX: focusX_ = cue.wide()/65536.0; return;
+      case Op::FocusY: focusY_ = cue.wide()/65536.0; return;
+      case Op::FootprintX: left_=cue.a; right_=cue.b==240?-1:cue.b; return;
+      case Op::FootprintY: top_=cue.a; bottom_=cue.b==240?-1:cue.b; return;
+      case Op::FootprintArea:
+        footprint_.set(left_,right_,top_,bottom_,cue.wide()/255.0);
+        hasFootprint_=true;
         return;
       case Op::Physics:
         for (uint8_t i = 0; i < cue.a; ++i) step();

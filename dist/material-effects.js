@@ -118,7 +118,7 @@ export function createMaterialEffects(){
   }
   const width=max(3,right-left+2),height=max(3,bottom-top+2);
   return {cx:(left+right)/2,cy:(top+bottom)/2,width,height,
-   density:area/(width*height),reach:min(1,Math.sqrt(area)/90)};
+   density:area/(width*height),reach:min(1,Math.sqrt(area)/90),left,right,top,bottom,coverage:Math.round(area*255)};
  }
  function apply(layer,mode,t,fold,gesture,properties=false){
   if(!properties){sourcePixel.fill(0);apply.pose=null;}
@@ -136,7 +136,7 @@ export function createMaterialEffects(){
   const tileSide=SIZE/(gesture.grid??2);
   // Keep the recorded axes aligned with drifting petals and facets.
   const caveTurn=mode===13?-period*(.08*sin(t*.31)+steer*.27):0;
-  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold};
+  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;

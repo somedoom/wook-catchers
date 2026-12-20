@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea
 };
 
 struct Cue {
@@ -113,6 +113,8 @@ class Loop {
 
       uint32_t at = 0;
       uint8_t swatches = 0;
+      Op pendingGesture = Op::Wait;
+      uint32_t footprintWidth=0,footprintHeight=0;
       bool rim = false, clockPending = false, brushDetail = false, brushFine = false;
       for (uint32_t j = 0; j < count; ++j, offset += 4) {
         Cue cue{};
@@ -127,7 +129,13 @@ class Loop {
         if (!detailCue) rim = false;
         brushDetail = detailCue;
         brushFine = cue.op == Op::BrushFine;
-        if (!validCue(cue)) return Error::Command;
+        if (!validCue(cue) || (pendingGesture != Op::Wait && cue.op != pendingGesture))
+          return Error::Command;
+        const bool continuation = cue.op == Op::GripY || cue.op == Op::GripDx ||
+                                  cue.op == Op::GripDy || cue.op == Op::FocusY ||
+                                  cue.op == Op::FootprintY || cue.op == Op::FootprintArea;
+        if (continuation && pendingGesture == Op::Wait) return Error::Command;
+        pendingGesture = Op::Wait;
         switch (cue.op) {
           case Op::Wait:
             at += cue.wide();
@@ -141,6 +149,27 @@ class Loop {
           case Op::Physics:
             if (!clockPending) return Error::Command;
             clockPending = false;
+            break;
+          case Op::GripX:
+            if (!clockPending) return Error::Command;
+            pendingGesture = Op::GripY;
+            break;
+          case Op::GripY: pendingGesture = Op::GripDx; break;
+          case Op::GripDx: pendingGesture = Op::GripDy; break;
+          case Op::GripDy: pendingGesture = Op::Physics; break;
+          case Op::FocusX: pendingGesture = Op::FocusY; break;
+          case Op::FocusY: break;
+          case Op::FootprintX:
+            footprintWidth=cue.a==240?0:cue.b-cue.a+1;
+            pendingGesture=Op::FootprintY;
+            break;
+          case Op::FootprintY:
+            footprintHeight=cue.a==240?0:cue.b-cue.a+1;
+            pendingGesture=Op::FootprintArea;
+            break;
+          case Op::FootprintArea:
+            if ((footprintWidth==0)!=(footprintHeight==0) ||
+                cue.wide()>footprintWidth*footprintHeight*255u) return Error::Command;
             break;
           case Op::Line:
             if (!hasOrigin) return Error::Command;
@@ -159,7 +188,7 @@ class Loop {
           default: break;
         }
       }
-      if (rim || swatches || clockPending || brushDetail) return Error::Command;
+      if (rim || swatches || clockPending || brushDetail || pendingGesture != Op::Wait) return Error::Command;
     }
     if (offset != end) return Error::Trailing;
     if (s.version >= 2) {
@@ -262,7 +291,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -286,6 +315,11 @@ class Loop {
       case Op::Grid: return a && a <= 6 && !b && !c;
       case Op::Clock: return cue.wide() <= 16000000;
       case Op::Physics: return a >= 1 && a <= 10 && b <= 1 && !c;
+      case Op::GripX: case Op::GripY: case Op::FocusX: case Op::FocusY:
+        return cue.wide() <= 240u * 65536;
+      case Op::GripDx: case Op::GripDy: return cue.wide() <= 28u * 65536;
+      case Op::FootprintX: case Op::FootprintY: return !c && (b<240 ? a<=b : a==240&&b==240);
+      case Op::FootprintArea: return cue.wide() <= 240u*240*255;
     }
     return false;
   }

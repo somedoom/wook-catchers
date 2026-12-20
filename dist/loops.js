@@ -84,7 +84,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34 };
 
 function makeClipCapture() {
  const clips=[];
@@ -127,6 +127,22 @@ export function makeLoopRecording(initial,{timed=false}={}) {
  function physics(steps,advanceFlow) {
   traceCue('physics',steps,Number(advanceFlow));
  }
+ function scalar(type,value) {
+  const units=Math.round(value*65536);
+  traceCue(type,units&255,(units>>>8)&255,units>>>16);
+ }
+ function grip({x,y,dx,dy}) {
+  scalar('gripX',x);scalar('gripY',y);
+  scalar('gripDx',dx+14);scalar('gripDy',dy+14);
+ }
+ function focus(x,y) {
+  scalar('focusX',x);scalar('focusY',y);
+ }
+ function footprint({left,right,top,bottom,coverage}) {
+  traceCue('footprintX',left,right<0?240:right);
+  traceCue('footprintY',top,bottom<0?240:bottom);
+  traceCue('footprintArea',coverage&255,(coverage>>>8)&255,coverage>>>16);
+ }
  function position(point) {
   return [point.x, point.y].map(value => Math.max(0, Math.min(239, Math.round(value))));
  }
@@ -165,7 +181,7 @@ export function makeLoopRecording(initial,{timed=false}={}) {
    if(captured>720)trace=null;
   }
  }
- return {initial,clips:legacy.clips,add,brush,capture,clock,physics,
+ return {initial,clips:legacy.clips,add,brush,capture,clock,physics,grip,focus,footprint,
   get origin(){return previous;},
   get timedClips(){return timed?(trace?.clips??null):undefined;}
  };

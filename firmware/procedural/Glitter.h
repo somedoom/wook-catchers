@@ -85,7 +85,7 @@ class Glitter {
     }
   }
 
-  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount) {
+  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}) {
     time_+=materialStep;
     if (count_&&filmCount) {
       for (size_t i=0; i<count_; ++i) wake_.collect(work.wake,flakes_[i],1);
@@ -103,7 +103,7 @@ class Glitter {
     const double drag=std::exp(-1.2*materialStep), gain=1-std::exp(-materialStep*7.6*.66);
     for (size_t i=0; i<count_; ++i) {
       auto& b=flakes_[i];
-      modeCurrent(b,mode,flowTime,folds,gain);
+      modeCurrent(b,mode,flowTime,folds,gain,grip);
       b.age+=materialStep;
       const double force=18*std::sin(b.age*2.7+b.phase);
       b.angle+=(1.1+b.spin)*materialStep;

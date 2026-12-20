@@ -4,6 +4,7 @@
 #include "GlitterOptics.h"
 #include "Kaleidoscope.h"
 #include "MaterialResponse.h"
+#include "MaterialProjection.h"
 #include "MirrorTiles.h"
 #include "MaterialReplay.h"
 #include "SoapSpray.h"
@@ -21,7 +22,10 @@ class MaterialDisplay {
         spray_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
         mode_(player.mode()), hasGlitter_(player.glitter().size()!=0),
         hasSoap_(player.soap().filmCount()!=0 || player.soap().burstCount()!=0),
-        tiles_(player.grid()), kaleido_(player.folds(), player.artTime()) {}
+        tiles_(player.grid()), kaleido_(player.folds(), player.artTime()),
+        projection_(player.mode(),player.artTime(),player.folds(),player.focusX(),player.focusY()) {
+    if (const auto* shape=player.footprint()) projection_.recordedFootprint(*shape);
+  }
 
   void freeRow(int y, Rgba* out) const {
     materialRow(y, out);
@@ -44,16 +48,25 @@ class MaterialDisplay {
   }
 
   bool usesMirror() const { return mode_ == 7; }
-  bool usesKaleidoscope() const { return mode_ == 0; }
+  bool usesProjection() const { return mode_==0||projection_.active(); }
+  double projectionPhase() const { return projection_.phase(); }
 
   template <class PixelReader>
-  void profile(const PixelReader& read) { kaleido_.profile(read); }
-
-  template <class PixelReader>
-  void kaleidoscopeRow(int y, Rgba* out, const PixelReader& read) const {
-    for (int x = 0; x < displaySide; ++x)
-      out[x] = grade_.apply(onBlack(kaleido_.sample(read, x, y)));
+  void profile(const PixelReader& read) {
+    if (mode_==0) kaleido_.profile(read);
+    else projection_.profile(read);
   }
+
+  template <class PixelReader>
+  void projectedRow(int y, Rgba* out, const PixelReader& read) const {
+    for (int x=0; x<displaySide; ++x) {
+      const auto pixel=mode_==0?kaleido_.sample(read,x,y):projection_.sample(read,x,y);
+      out[x]=grade_.apply(onBlack(pixel));
+    }
+  }
+
+  template <class PixelReader>
+  void responseProfile(const PixelReader& read) { projection_.profile(read,true); }
 
   void materialRow(int y, Rgba* output) const {
     materialFilmRow(y,output);
@@ -81,7 +94,8 @@ class MaterialDisplay {
   template <class Reader>
   Rgba responseAt(int x,int y,const Reader& read) const {
     if (usesMirror()) return throughCanvas(tiles_.sample(read,x,y));
-    if (usesKaleidoscope()) return throughCanvas(kaleido_.sample(read,x,y,nullptr,true));
+    if (mode_==0) return throughCanvas(kaleido_.sample(read,x,y,nullptr,true));
+    if (projection_.active()) return throughCanvas(projection_.sample(read,x,y,true));
     return read(x,y);
   }
 
@@ -95,6 +109,7 @@ class MaterialDisplay {
   bool hasGlitter_,hasSoap_;
   MirrorTiles tiles_;
   Kaleidoscope kaleido_;
+  MaterialProjection projection_;
 };
 
 }  // namespace wook

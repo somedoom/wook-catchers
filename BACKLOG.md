@@ -36,6 +36,8 @@ Moon Jelly stores each tentacle coordinate at uniform subpixel precision in the 
 
 Crowded Moon Jelly scenes now keep six bytes per tentacle coordinate and use Studio’s order of operations for each step. The 120-frame regression checks a crowded school through the original cut and loop wrap.
 
+The procedural path rasterizer now reuses the edges that cross each display row. This speeds up dense reef scenes while keeping their coverage and colors.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

@@ -200,12 +200,22 @@ class PathRaster {
     constexpr int samples=16;
     auto& coverage=scratch_->coverage;
     auto& intersections=scratch_->intersections;
+    // Reuse the edges that can cross this row for all of its subpixel samples.
+    static_assert(capacity<=256,"Path edge indices fit in one byte");
+    std::array<uint8_t,capacity> rowEdges;
     for (int y=region.top;y<region.bottom;++y) {
+      size_t edgeCount=0;
+      for (size_t i=0,j=path.size-1;i<path.size;j=i++) {
+        const auto a=p[i],b=p[j];
+        if (std::min(a.y,b.y)<y+1 && std::max(a.y,b.y)>y)
+          rowEdges[edgeCount++]=uint8_t(i);
+      }
       std::fill(coverage+region.left,coverage+region.right,0);
       for (int sub=0;sub<samples;++sub) {
         const double scan=y+(sub+.5)/samples;
         size_t n=0;
-        for (size_t i=0,j=path.size-1;i<path.size;j=i++) {
+        for (size_t e=0;e<edgeCount;++e) {
+          const size_t i=rowEdges[e],j=i?i-1:path.size-1;
           const auto a=p[i],b=p[j];
           if ((a.y>scan)!=(b.y>scan))
             intersections[n++]={a.x+(b.x-a.x)*(scan-a.y)/(b.y-a.y),a.y<b.y?1:-1};

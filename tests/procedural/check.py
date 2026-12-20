@@ -1214,9 +1214,10 @@ def check_material_download(browser,url,executable,name):
         "Moss gel":(23,[.71,.08,.23]),
         "Plasma":(24,[1.28,.22,.52]),
         "Koi":(25,[1.23,.07,.76]),
+        "Anemones":(26,[.53,.16,.47]),
     }[name]
     second_page = name in ("Sea foam","Moss gel","Plasma")
-    fine_geometry = name in ("Moss gel","Plasma","Koi")
+    fine_geometry = name in ("Moss gel","Plasma","Koi","Anemones")
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1233,7 +1234,7 @@ def check_material_download(browser,url,executable,name):
         def stroke(x,y):
             screen.scroll_into_view_if_needed()
             box=screen.bounding_box()
-            if second_page or name=="Koi":
+            if second_page or name in ("Koi","Anemones"):
                 screen.click(position={"x":x*box["width"],"y":y*box["height"]})
                 box=screen.bounding_box()
             page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
@@ -1260,7 +1261,8 @@ def check_material_download(browser,url,executable,name):
             page.wait_for_timeout(420)
         if second_page:
             page.locator("#matPrev").click()
-        page.get_by_role("button",name="Lava" if name in ("Sea foam","Moss gel") else "Glitter",exact=True).click()
+        partner="Lava" if name in ("Sea foam","Moss gel") else "Koi" if name=="Anemones" else "Glitter"
+        page.get_by_role("button",name=partner,exact=True).click()
         stroke(.37,.46)
         page.wait_for_timeout(320)
         page.locator("#stop").click()
@@ -1270,7 +1272,7 @@ def check_material_download(browser,url,executable,name):
         raw=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
         prelude=warm and name=="Ink drop"
-        assert raw[4]==version and raw[11]==2*prelude and len(raw)<8192
+        assert raw[4]==version and raw[11]==2*prelude and len(raw)<(16384 if name=="Anemones" else 8192)
         assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
         assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
         if warm:
@@ -1724,6 +1726,46 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_anemone_motion(page,executable):
+    fixture=Path(__file__).with_name("anemone-fixture.js").read_text()
+    for dense in (False,True):
+        test=page.evaluate(fixture,dense)
+        raw=base64.b64decode(test["file"])
+        assert raw[4]==26 and raw[-4:]==b"SNP2"
+        assert sorted(test["planted"])==list(range(8))
+        assert raw[-10:-8]==b"\x00\x00"
+        assert native_output(executable,raw[:-10]+b"\xfe\xff"+raw[-8:],["material-state"]).returncode!=0
+        assert native_output(executable,raw[:4]+bytes([25])+raw[5:],["material-state"]).returncode!=0
+        size,=struct.unpack_from("<I",raw,len(raw)-8)
+        form=len(raw)-8-size+55+1+15*8+4
+        assert raw[form]==test["planted"][0]
+        assert native_output(executable,raw[:form+2]+bytes([255])+raw[form+3:],["material-state"]).returncode!=0
+        assert native_output(executable,raw[:form+4]+struct.pack("<f",float("nan"))+raw[form+8:],
+                             ["material-state"]).returncode!=0
+        output=native_output(executable,raw,["material-state"])
+        assert output.returncode==0
+        native=[]
+        for line in output.stdout.decode().splitlines():
+            kind,*values=line.split()
+            if kind.isdigit():
+                native.append([])
+            elif kind=="a":
+                native[-1].append(dict(fields=list(map(float,values)),joints=[]))
+            elif kind=="j":
+                native[-1][-1]["joints"].append(list(map(float,values)))
+        assert len(native)==len(test["states"])
+        counts=[len(population) for population in native]
+        assert counts[:3]==[8,8,9] and max(counts)==(24 if dense else 9),counts
+        assert test["states"][0][0]["fields"][11]>.65
+        for frame,(actual,expected) in enumerate(zip(native,test["states"])):
+            assert len(actual)==len(expected)
+            for i,(a,b) in enumerate(zip(actual,expected)):
+                assert a["fields"][13:]==b["fields"][13:]
+                for actual_values,expected_values in zip([a["fields"][:13],*a["joints"]],[b["fields"][:13],*b["joints"]]):
+                    assert max(abs(x-y) for x,y in zip(actual_values,expected_values))<.00012,(frame,i,actual_values,expected_values)
+    print("PASS Anemone checkpoint, form deck, arm joints, hold, stir, Koi and Lava contact, and 24-crown limit.")
+
+
 def check_koi_motion(page,executable):
     test=page.evaluate(Path(__file__).with_name("koi-fixture.js").read_text())
     raw=base64.b64decode(test["file"])
@@ -1966,6 +2008,7 @@ def main():
                     check_moss_spring(page, executable)
                     check_plasma_motion(page, executable)
                     check_koi_motion(page, executable)
+                    check_anemone_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -1982,6 +2025,7 @@ def main():
                     check_material_download(browser,url,executable,"Moss gel")
                     check_material_download(browser,url,executable,"Plasma")
                     check_material_download(browser,url,executable,"Koi")
+                    check_material_download(browser,url,executable,"Anemones")
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

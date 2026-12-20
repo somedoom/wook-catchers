@@ -219,7 +219,7 @@ class MaterialReplay {
            (mode_!=3 || vortex_.restore(reader)) &&
            ((mode_!=5&&mode_!=15&&mode_!=16) || eye_.restore(reader)) &&
            (version<18 || iris_->restore(reader,version)) &&
-           (version<25 || (particles_.restoreKoiStroke(reader)&&iris_->restoreKoiStroke(reader))) && reader.done();
+           (version<25 || (particles_.restoreReefStrokes(reader,version)&&iris_->restoreReefStrokes(reader,version))) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -230,7 +230,7 @@ class MaterialReplay {
   bool supportedMaterial(uint8_t material) const {
     return material==2 || material==4 || material==6 || (material==5&&loop_.settings().version>=21) ||
            (material==17&&loop_.settings().version>=22) || (material==10&&loop_.settings().version>=23) || (material==13&&loop_.settings().version>=24) ||
-           (material==19&&loop_.settings().version>=25);
+           (material==19&&loop_.settings().version>=25) || (material==20&&loop_.settings().version>=26);
   }
   bool supportedMode(uint8_t mode) const {
     return (mode==4 && loop_.settings().version>=20) || (mode==5 && loop_.settings().version>=19) || mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||

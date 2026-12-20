@@ -99,6 +99,17 @@ static int material(wook::Source source, const char* command, bool display = fal
           const auto& moss=particles.moss(b);
           printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate,moss.charge);
+        } else if (b.material==20) {
+          const auto& polyp=particles.anemone(b);
+          printf("a %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u %u\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.phase,polyp.age,polyp.size,polyp.beat,polyp.rotation,polyp.tilt,
+                 polyp.recoil,polyp.flash,static_cast<unsigned long>(polyp.seed),
+                 unsigned(polyp.form),unsigned(polyp.colourway),unsigned(polyp.count));
+          for (int j=0;j<polyp.count;++j) {
+            const auto& joint=polyp.joints[j];
+            printf("j %.10g %.10g %.10g %.10g %.10g %.10g\n",joint.swing,joint.speed,joint.tip,
+                   joint.tipSpeed,joint.drawIn,joint.impact);
+          }
         } else if (b.material==19) {
           const auto& fish=particles.koi(b);
           printf("k %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u\n",

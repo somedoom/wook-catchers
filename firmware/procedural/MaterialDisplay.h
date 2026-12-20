@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AnemoneRaster.h"
 #include "Grade.h"
 #include "PigmentOptics.h"
 #include "Kaleidoscope.h"
@@ -24,9 +25,12 @@ class ParticleSurface {
         lava_(player.visibleParticles(),player.artTime(),player.mode()==6,colours_.data()),
         moss_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);}),
         plasma_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);}),
+        anemone_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);},
+                 [&](PaintTint tint){return player.tintStops(tint);}),
         koi_(player.visibleParticles(),[&](PaintTint tint){return player.tintAt(tint);},
              [&](PaintTint tint){return player.tintStops(tint);}),
-        hasPigment_(player.visibleParticles().size()>player.visibleParticles().lavaCount()+player.visibleParticles().plasmaCount()+player.visibleParticles().koiCount()) {
+        hasPigment_(player.visibleParticles().size()>player.visibleParticles().lavaCount()+player.visibleParticles().plasmaCount()+player.visibleParticles().koiCount()+
+                    player.visibleParticles().anemoneCount()) {
     for (size_t i=0; i<player.visibleParticles().size(); ++i)
       colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
     if (auto* ink=player.visibleParticles().ink())
@@ -40,10 +44,11 @@ class ParticleSurface {
     lava_.row(y,pixels,ids);
     moss_.row(y,pixels,ids);
     plasma_.row(y,pixels,ids);
+    anemone_.row(y,pixels,ids);
     koi_.row(y,pixels,ids);
   }
 
-  bool ready() const { return pigment_.ready()&&moss_.ready()&&plasma_.ready()&&koi_.ready(); }
+  bool ready() const { return pigment_.ready()&&moss_.ready()&&plasma_.ready()&&anemone_.ready()&&koi_.ready(); }
 
   Rgba sample(int x,int y) const { return cachedRow(y).pixels[x]; }
 
@@ -63,6 +68,7 @@ class ParticleSurface {
   LavaOptics lava_;
   MossRaster moss_;
   PlasmaRaster plasma_;
+  AnemoneRaster anemone_;
   KoiRaster koi_;
   bool hasPigment_;
   const InkPlume::Paint* ink_=nullptr;

@@ -574,7 +574,7 @@ function controls(){
 function releasePaint(mask){
  if(mask&1)physics.release();
  if(mask&2)bloom.brush?.release();
- if(mat===13||mat===19)eachTrace(take=>take.releasePaint(mask));
+ if(mat===13||mat===19||mat===20)eachTrace(take=>take.releasePaint(mask));
 }
 function clearContact(){
  playbackContact=null;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AnemoneMotion.h"
 #include "FoamMotion.h"
 #include "InkPlume.h"
 #include "KoiMotion.h"
@@ -14,7 +15,7 @@ namespace wook {
 struct Particle {
   struct FoilState { double angle,spin,age; };
   double x,y,r,vx,vy,phase;
-  union { FoilState foil; LavaState lava; FoamState foam; uint16_t mossSlot; uint16_t plasmaSlot; uint16_t koiSlot; };
+  union { FoilState foil; LavaState lava; FoamState foam; uint16_t mossSlot; uint16_t plasmaSlot; uint16_t reefSlot; };
   // Pack the material ID beside the tint index so the particle types fit
   // the original foil slot. A mixed take still has one 440-particle budget.
   uint32_t tintSolid;
@@ -56,18 +57,15 @@ class MaterialParticles {
   size_t plasmaCount() const { return plasmaCount_; }
   const PlasmaState& plasma(const Particle& body) const { return plasma_->states[body.plasmaSlot]; }
   size_t koiCount() const { return koiCount_; }
-  const KoiState& koi(const Particle& body) const { return koi_->state(body.koiSlot); }
-  void release() { plasmaTip_=PlasmaState::noPole;koiTip_=noKoi; }
+  const KoiState& koi(const Particle& body) const { return koi_->state(body.reefSlot); }
+  size_t anemoneCount() const { return anemoneCount_; }
+  const AnemoneState& anemone(const Particle& body) const { return anemones_->state(body.reefSlot); }
+  void release() { plasmaTip_=PlasmaState::noPole;koiTip_=anemoneTip_=noReefTip; }
 
   template<class Reader>
-  bool restoreKoiStroke(Reader& reader) {
-    if (!koiDeck_.restore(reader)) return false;
-    const auto tip=reader.word();
-    if (tip!=noKoi) {
-      if (tip>=count_||bodies_[tip].material!=19||bodies_[tip].expired) return false;
-      koiTip_=bodies_[tip].koiSlot;
-    }
-    return reader.good();
+  bool restoreReefStrokes(Reader& reader,uint8_t version) {
+    return restoreStroke(reader,koiDeck_,19,koiTip_) &&
+           (version<26 || restoreStroke(reader,anemoneDeck_,20,anemoneTip_));
   }
   const MossState& moss(const Particle& b) const { return moss_->states[b.mossSlot]; }
   InkPlume* ink() const { return ink_ && ink_->wet()?ink_.get():nullptr; }
@@ -80,7 +78,9 @@ class MaterialParticles {
     time_ = time;
     count_ = count;
     wet_ = wet;
-    lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = koiCount_ = 0;
+    lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = koiCount_ = anemoneCount_ = 0;
+    if (anemones_) anemones_->clear();
+    anemoneDeck_={};
     if (koi_) koi_->occupied.fill(false);
     koiDeck_={};
     if (plasma_) plasma_->occupied.fill(false);
@@ -136,7 +136,7 @@ class MaterialParticles {
             std::abs(pole->ax)>270||std::abs(pole->ay)>270||std::abs(pole->arcX)>270||std::abs(pole->arcY)>270||
             std::abs(pole->focusX)>270||std::abs(pole->focusY)>270) return false;
       } else if (b.material==19 && version>=25) {
-        auto* fish=makeKoi(b);
+        auto* fish=makeReef(b,koi_,koiCount_);
         if (!fish) return false;
         reader.numbers(b.phase,fish->ax,fish->ay,fish->age,fish->angle,fish->size,fish->beat,
                        fish->speed,fish->turn,fish->schoolX,fish->schoolY);
@@ -148,8 +148,33 @@ class MaterialParticles {
         if (std::abs(b.x)>300||std::abs(b.y)>300||b.r<1.5||b.r>30||fish->age<0||
             std::abs(fish->ax)>270||std::abs(fish->ay)>270||fish->size<.14||fish->size>3||
             std::abs(b.r-10*fish->size)>1e-6||fish->beat<0||fish->speed<19||fish->speed>34||
-            std::abs(fish->turn)>5||flags>3||(fish->coat>=KoiDeck::count&&fish->coat!=KoiDeck::none))
+            std::abs(fish->turn)>5||flags>3||(fish->coat>=KoiDeck::capacity&&fish->coat!=KoiDeck::none))
           return false;
+      } else if (b.material==20 && version>=26) {
+        auto* reef=makeReef(b,anemones_,anemoneCount_);
+        if (!reef) return false;
+        reader.numbers(b.phase,reef->ax,reef->ay,reef->age,reef->size,reef->beat,
+                       reef->rotation,reef->tilt,reef->recoil,reef->flash);
+        reef->seed=reader.integer();
+        reef->form=reader.byte();
+        reef->colourway=reader.byte();
+        const auto count=reader.byte(),expired=reader.byte();
+        if (reef->form>=anemoneForms||reef->colourway>1||expired>1||
+            std::abs(b.x)>300||std::abs(b.y)>300||std::abs(reef->ax)>270||std::abs(reef->ay)>270||
+            reef->age<0||reef->size<.13||reef->size>3||reef->beat<0||reef->rotation<0||
+            reef->rotation>tau||reef->tilt<.72||reef->tilt>.98||
+            reef->recoil<0||reef->recoil>1||reef->flash<0||reef->flash>1) return false;
+        const auto& form=anemoneForm(reef->form);
+        if (count<std::floor(form.count*.93*.58+.5)||count>std::floor(form.count*1.07+.5)||
+            std::abs(b.r-reef->size*std::max(8.0,form.disc*.69))>1e-6) return false;
+        if (!reef->allocate(count)) return false;
+        for (int j=0;j<count;++j) {
+          const auto swing=reader.scalar(16),speed=reader.scalar(128),tip=reader.scalar(16),tipSpeed=reader.scalar(128);
+          const auto draw=reader.scalar(1),impact=reader.scalar(1);
+          if (!reader.good()||draw<0||impact<0) return false;
+          reef->joints[j]={swing,speed,tip,tipSpeed,draw,impact};
+        }
+        b.expired=expired!=0;
       } else return false;
       b.colour(reader.tint());
       if (b.material==19 && ((koi(b).coat==KoiDeck::none)!=bool(b.tintTrack||b.tintSolid))) return false;
@@ -165,12 +190,13 @@ class MaterialParticles {
   }
 
   void clear() {
-    count_=lavaCount_=foamCount_=mossCount_=plasmaCount_=koiCount_=0; time_=0; wake_.clear(); wet_=false;
+    count_=lavaCount_=foamCount_=mossCount_=plasmaCount_=koiCount_=anemoneCount_=0; time_=0; wake_.clear(); wet_=false;
     if (ink_) ink_->clear();
     if (moss_) moss_->occupied.fill(false);
     if (plasma_) plasma_->occupied.fill(false);
     if (koi_) koi_->occupied.fill(false);
-    koiDeck_={};
+    if (anemones_) anemones_->clear();
+    koiDeck_={};anemoneDeck_={};
     release();
     allocationFailed_=false;
   }
@@ -182,13 +208,14 @@ class MaterialParticles {
       ink_->emit(d,tint,stops);
       return;
     }
-    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10,plasma=d.material==13,koiFish=d.material==19;
+    const bool lava=d.material==6,foam=d.material==17,moss=d.material==10,plasma=d.material==13,koiFish=d.material==19,polyp=d.material==20;
     if (moss && site==255 && pressMoss(d)) return;
-    if (plasma && site==255 && rechargePlasma(d)) {koiTip_=noKoi;return;}
+    if (plasma && site==255 && rechargePlasma(d)) {koiTip_=noReefTip;return;}
     if (koiFish && site==255 && !placeKoi(d)) return;
+    if (polyp && site==255 && !placeAnemone(d)) return;
     MaterialRandom random(d.seed);
     const int count=depositCount(d.material);
-    const double spread=lava?5:foam?8:moss?7:plasma||koiFish?0:10;
+    const double spread=lava?5:foam?8:moss?7:plasma||koiFish||polyp?0:10;
     const double radius=lava?6.7:foam?6.4:moss?3.6:plasma?4:2.5;
     for (int i=0; i<count; ++i) {
       const double phi=random.next()*tau, distance=d.scale*spread*std::sqrt(random.next());
@@ -199,7 +226,7 @@ class MaterialParticles {
       const double aspect=.83+.38*random.next();
       if (count_==capacity) retire();
       auto& b=bodies_[count_++];
-      const double launch=lava?(i?28:5):foam||moss||plasma?5:43;
+      const double launch=lava?(i?28:5):foam||moss||plasma||polyp?5:43;
       b.x=d.x+c*distance;b.y=d.y+s*distance;b.r=lava&&i?r*.63:r;
       b.vx=d.dx*1.1+c*launch;b.vy=d.dy*1.1+s*launch;
       b.phase=phase;b.material=d.material;b.site=site;b.root=i;b.expired=false;b.colour(tint);
@@ -225,9 +252,9 @@ class MaterialParticles {
         state->warmth=warmth;
         state->previous=plasmaTip_;
         plasmaTip_=b.plasmaSlot;
-        koiTip_=noKoi;
+        koiTip_=anemoneTip_=noReefTip;
       } else if (koiFish) {
-        auto* fish=makeKoi(b);
+        auto* fish=makeReef(b,koi_,koiCount_);
         if (!fish) { --count_;return; }
         auto& state=*fish;
         state.ax=d.x;state.ay=d.y;
@@ -240,8 +267,26 @@ class MaterialParticles {
         if (tint.solid||tint.track) state.wrap=random.next()<.4;
         else state.coat=koiDeck_.next(random);
         state.markings=random.state();
-        koiTip_=b.koiSlot;
+        koiTip_=b.reefSlot;
         plasmaTip_=PlasmaState::noPole;
+        anemoneTip_=noReefTip;
+      } else if (polyp) {
+        auto* reef=makeReef(b,anemones_,anemoneCount_);
+        if (!reef) {--count_;return;}
+        reef->ax=d.x;reef->ay=d.y;
+        reef->size=d.scale*(site==255?1:.65)*(.84+.32*random.next());
+        reef->beat=phase;
+        reef->form=anemoneDeck_.next(random);
+        reef->colourway=random.next()<.5?0:1;
+        reef->rotation=random.next()*tau;
+        reef->tilt=.72+.26*random.next();
+        const auto& form=anemoneForm(reef->form);
+        b.r=reef->size*std::max(8.0,form.disc*.69);
+        const auto count=uint8_t(std::floor(form.count*(.93+.14*random.next())*(site==255?1:.58)+.5));
+        reef->seed=random.state();
+        if (!reef->allocate(count)) {removed(b);--count_;allocationFailed_=true;return;}
+        release();
+        anemoneTip_=b.reefSlot;
       } else b.foil={phi,spin,0};
     }
   }
@@ -271,6 +316,11 @@ class MaterialParticles {
         const double pull=1-std::hypot(x-b.x,y-b.y)/(90*pole.size);
         if (pull>0) pole.aim(x,y,std::sqrt(pull));
       }
+      if (b.material==20) {
+        auto& reef=anemones_->state(b.reefSlot);
+        if (std::hypot(b.x-x,b.y-y)<38*reef.size+15*scale)
+          disturbAnemone(b,reef,x,y,dx,dy,12*scale/reef.size);
+      }
       if (b.material==10) {
         auto& moss=moss_->states[b.mossSlot];
         moss.press=std::max(moss.press,w);
@@ -297,8 +347,8 @@ class MaterialParticles {
   void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
     const bool inky=ink()!=nullptr;
-    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ && koiCount_!=count_ &&
-                         (lavaCount_||foamCount_||mossCount_||plasmaCount_||koiCount_);
+    const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ && koiCount_!=count_ && anemoneCount_!=count_ &&
+                         (lavaCount_||foamCount_||mossCount_||plasmaCount_||koiCount_||anemoneCount_);
     const bool mixed=(count_&&(filmCount||different)) || (inky&&(count_||filmCount));
     if (mixed) {
       if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
@@ -336,13 +386,15 @@ class MaterialParticles {
     const double foamGain=1-std::exp(-materialStep*5.6*.66);
     const double mossGain=1-std::exp(-materialStep*3.8*.66);
     const double plasmaGain=1-std::exp(-materialStep*9*.66);
-    const double koiGain=1-std::exp(-materialStep*4.3*.66);
+    const double koiGain=1-std::exp(-materialStep*4.3*.66),anemoneGain=1-std::exp(-materialStep*5.1*.66);
+    const auto flow=[&](double x,double y){return vortex?vortex->sample(x,y):modeVelocity(x,y,mode,flowTime,folds,grip);};
+    const auto wake=[&](double x,double y){return mixed?wake_.sampleAt(x,y):MaterialVelocity{0,0,false};};
     size_t expired=0;
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
-      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10,plasma=b.material==13,koiFish=b.material==19;
-      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:plasma?9:koiFish?4.3:7.6);
-      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:plasma?plasmaGain:koiFish?koiGain:foilGain,grip);
+      const bool lava=b.material==6,foam=b.material==17,moss=b.material==10,plasma=b.material==13,koiFish=b.material==19,polyp=b.material==20;
+      if (vortex) vortex->push(b,lava?4.5:foam?5.6:moss?3.8:plasma?9:koiFish?4.3:polyp?5.1:7.6);
+      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foam?foamGain:moss?mossGain:plasma?plasmaGain:koiFish?koiGain:polyp?anemoneGain:foilGain,grip);
       work.drained[i]=false;
       if (lava) moveLava(b,time_,mode==6);
       else if (moss) moveMoss(b,moss_->states[b.mossSlot],time_);
@@ -353,7 +405,8 @@ class MaterialParticles {
         pole.arcTarget=PlasmaState::noTarget;
         movePlasma(b,pole,time_);
       }
-      else if (koiFish) moveKoi(b,koi_->state(b.koiSlot));
+      else if (koiFish) moveKoi(b,koi_->state(b.reefSlot));
+      else if (polyp) moveAnemone(b,anemones_->state(b.reefSlot),flow,wake);
       else if (!foam) moveFoil(b);
       else if (!moveFoam(b,time_,[&](const Particle& cell){releaseFoam(cell);})) {
         work.drained[i]=true;
@@ -423,26 +476,33 @@ class MaterialParticles {
   std::unique_ptr<PlasmaPool> plasma_;
   uint16_t plasmaTip_=PlasmaState::noPole;
 
-  static constexpr uint16_t noKoi=65535;
-  struct KoiPool {
+  static constexpr uint16_t noReefTip=65535;
+  template<class State>
+  struct ReefPool {
     static constexpr size_t blockSize=32;
-    using Block=std::array<KoiState,blockSize>;
+    using Block=std::array<State,blockSize>;
     std::array<std::unique_ptr<Block>,(capacity+blockSize-1)/blockSize> blocks;
     std::array<bool,capacity> occupied{};
 
-    KoiState* allocate(size_t slot) {
+    State* allocate(size_t slot) {
       auto& block=blocks[slot/blockSize];
       if (!block) block.reset(new(std::nothrow) Block);
       return block?&state(slot):nullptr;
     }
 
-    KoiState& state(size_t slot) const { return (*blocks[slot/blockSize])[slot%blockSize]; }
+    State& state(size_t slot) const { return (*blocks[slot/blockSize])[slot%blockSize]; }
+    void clear() {
+      occupied.fill(false);
+      for (auto& block : blocks) block.reset();
+    }
   };
-  std::unique_ptr<KoiPool> koi_;
+  std::unique_ptr<ReefPool<KoiState>> koi_;
+  std::unique_ptr<ReefPool<AnemoneState>> anemones_;
   KoiDeck koiDeck_;
-  uint16_t koiTip_=noKoi;
+  AnemoneDeck anemoneDeck_;
+  uint16_t koiTip_=noReefTip,anemoneTip_=noReefTip;
   std::unique_ptr<MossPool> moss_;
-  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0,koiCount_=0;
+  size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0,koiCount_=0,anemoneCount_=0;
   double time_=0;
   bool wet_=false,allocationFailed_=false;
 
@@ -467,7 +527,7 @@ class MaterialParticles {
   static void wall(Particle& b) {
     const double dx=b.x-120,dy=b.y-120,d=std::hypot(dx,dy),overlap=d+b.r-119;
     if (overlap<=0) return;
-    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:(b.material==17||b.material==19)?1.1:b.material==10?1.02:b.material==13?1.08:1.12);
+    const double nx=dx/d,ny=dy/d,normal=std::max(0.0,b.vx*nx+b.vy*ny)*(b.material==6?1:(b.material==17||b.material==19||b.material==20)?1.1:b.material==10?1.02:b.material==13?1.08:1.12);
     b.x-=overlap*nx;
     b.y-=overlap*ny;
     b.vx-=normal*nx;
@@ -489,7 +549,7 @@ class MaterialParticles {
   }
 
   void contact(Particle& a,Particle& b,bool lamp) {
-    if (a.material==b.material && (a.material==4||a.material==10)) {
+    if (a.material==b.material && (a.material==4||a.material==10||a.material==20)) {
       contactFlakes(a,b);
       return;
     }
@@ -497,10 +557,12 @@ class MaterialParticles {
     if (std::abs(dx)>=reach||std::abs(dy)>=reach) return;
     const double d=std::hypot(dx,dy);
     if (a.material==19&&b.material==19) {
-      schoolKoi(a,b,koi_->state(a.koiSlot),koi_->state(b.koiSlot),dx,dy,d);
+      schoolKoi(a,b,koi_->state(a.reefSlot),koi_->state(b.reefSlot),dx,dy,d);
       contactFlakes(a,b);
       return;
     }
+    if (a.material==20) visitAnemone(a,b,d);
+    if (b.material==20) visitAnemone(b,a,d);
     const bool foamA=a.material==17,foamB=b.material==17;
     if (foamA&&foamB) contactFoam(a,b,dx,dy,d);
     else if (a.material==6&&b.material==6) joinLava(a,b,dx,dy,d,lamp);
@@ -584,7 +646,7 @@ class MaterialParticles {
   }
 
   static int depositCount(uint8_t material) {
-    return material==6?2:material==17?3:material==10?5:(material==13||material==19)?1:6;
+    return material==6?2:material==17?3:material==10?5:(material==13||material==19||material==20)?1:6;
   }
 
   static double density(uint8_t material) {
@@ -614,9 +676,14 @@ class MaterialParticles {
     else if (b.material==17) --foamCount_;
     else if (b.material==10) {moss_->occupied[b.mossSlot]=false;--mossCount_;}
     else if (b.material==19) {
-      koi_->occupied[b.koiSlot]=false;
+      koi_->occupied[b.reefSlot]=false;
       --koiCount_;
-      if (koiTip_==b.koiSlot) koiTip_=noKoi;
+      if (koiTip_==b.reefSlot) koiTip_=noReefTip;
+    } else if (b.material==20) {
+      anemones_->state(b.reefSlot).joints.reset();
+      anemones_->occupied[b.reefSlot]=false;
+      --anemoneCount_;
+      if (anemoneTip_==b.reefSlot) anemoneTip_=noReefTip;
     } else if (b.material==13) {
       plasma_->occupied[b.plasmaSlot]=false;
       --plasmaCount_;
@@ -629,36 +696,84 @@ class MaterialParticles {
 
   double deposits(uint8_t material) const {
     const size_t count=material==6?lavaCount_:material==17?foamCount_:material==10?mossCount_:
-                       material==13?plasmaCount_:material==19?koiCount_:count_-lavaCount_-foamCount_-mossCount_-plasmaCount_-koiCount_;
+                       material==13?plasmaCount_:material==19?koiCount_:material==20?anemoneCount_:
+                       count_-lavaCount_-foamCount_-mossCount_-plasmaCount_-koiCount_-anemoneCount_;
     return double(count)/depositCount(material);
   }
 
-  KoiState* makeKoi(Particle& b) {
-    if (!koi_) koi_.reset(new(std::nothrow) KoiPool);
-    if (!koi_) {allocationFailed_=true;return nullptr;}
-    const auto slot=std::find(koi_->occupied.begin(),koi_->occupied.end(),false);
-    if (slot==koi_->occupied.end()) {allocationFailed_=true;return nullptr;}
-    b.koiSlot=slot-koi_->occupied.begin();
-    auto* fish=koi_->allocate(b.koiSlot);
-    if (!fish) {allocationFailed_=true;return nullptr;}
+  template<class Reader,class Deck>
+  bool restoreStroke(Reader& reader,Deck& deck,uint8_t material,uint16_t& tipSlot) {
+    if (!deck.restore(reader)) return false;
+    const auto tip=reader.word();
+    if (tip!=noReefTip) {
+      if (tip>=count_||bodies_[tip].material!=material||bodies_[tip].expired) return false;
+      tipSlot=bodies_[tip].reefSlot;
+    }
+    return reader.good();
+  }
+
+  template<class State>
+  State* makeReef(Particle& b,std::unique_ptr<ReefPool<State>>& pool,size_t& count) {
+    if (!pool) pool.reset(new(std::nothrow) ReefPool<State>);
+    if (!pool) {allocationFailed_=true;return nullptr;}
+    const auto slot=std::find(pool->occupied.begin(),pool->occupied.end(),false);
+    if (slot==pool->occupied.end()) {allocationFailed_=true;return nullptr;}
+    b.reefSlot=slot-pool->occupied.begin();
+    auto* state=pool->allocate(b.reefSlot);
+    if (!state) {allocationFailed_=true;return nullptr;}
     *slot=true;
-    ++koiCount_;
-    *fish={};
-    return fish;
+    ++count;
+    *state={};
+    return state;
+  }
+
+  void visitAnemone(Particle& b,const Particle& visitor,double distance) {
+    if (visitor.material!=19 && visitor.material!=6) return;
+    auto& reef=anemones_->state(b.reefSlot);
+    if (distance<b.r+visitor.r+12*reef.size)
+      disturbAnemone(b,reef,visitor.x,visitor.y,visitor.vx*materialStep,visitor.vy*materialStep,visitor.r/reef.size+4);
+  }
+
+  bool placeAnemone(const Deposit& d) {
+    for (size_t i=0;i<count_;++i) {
+      const auto& b=bodies_[i];
+      if (b.material==20&&!b.expired&&std::hypot(d.x-b.x,d.y-b.y)<b.r) {
+        release();
+        anemoneTip_=b.reefSlot;
+        disturbAnemone(b,anemones_->state(b.reefSlot),d.x,d.y,d.dx,d.dy,19);
+        return false;
+      }
+    }
+    if (anemoneTip_!=noReefTip) for (size_t i=0;i<count_;++i) {
+      const auto& b=bodies_[i];
+      if (b.material!=20||b.reefSlot!=anemoneTip_||b.expired) continue;
+      auto& reef=anemones_->state(b.reefSlot);
+      if (std::hypot(d.x-reef.ax,d.y-reef.ay)<d.scale*17) {
+        disturbAnemone(b,reef,d.x,d.y,d.dx,d.dy,19);
+        return false;
+      }
+      break;
+    }
+    limitReef(20);
+    return true;
   }
 
   bool placeKoi(const Deposit& d) {
-    if (koiTip_!=noKoi) {
+    if (koiTip_!=noReefTip) {
       const auto& tip=koi_->state(koiTip_);
       if (tip.age<.6&&std::hypot(d.x-tip.ax,d.y-tip.ay)<d.scale*17) return false;
     }
+    limitReef(19);
+    return true;
+  }
+
+  void limitReef(uint8_t material) {
     size_t live=0,oldest=count_;
-    for (size_t i=0;i<count_;++i) if (bodies_[i].material==19&&!bodies_[i].expired) {
+    for (size_t i=0;i<count_;++i) if (bodies_[i].material==material&&!bodies_[i].expired) {
       oldest=std::min(oldest,i);
       ++live;
     }
     if (live>=24) bodies_[oldest].expired=true;
-    return true;
   }
 
   MossState* makeMoss(Particle& b) {
@@ -769,7 +884,7 @@ class MaterialParticles {
   }
 
   void retire() {
-    const double threshold=.87*std::max({deposits(4),deposits(6),deposits(17),deposits(10),deposits(13),deposits(19)});
+    const double threshold=.87*std::max({deposits(4),deposits(6),deposits(17),deposits(10),deposits(13),deposits(19),deposits(20)});
     size_t i=0;
     while (deposits(bodies_[i].material)<threshold) ++i;
     removeAt(i);

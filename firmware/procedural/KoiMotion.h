@@ -1,7 +1,6 @@
 #pragma once
 
-#include "MaterialMotion.h"
-#include <array>
+#include "VarietyDeck.h"
 
 namespace wook {
 
@@ -12,36 +11,7 @@ struct KoiState {
   bool wrap=false;
 };
 
-struct KoiDeck {
-  static constexpr uint8_t count=16,none=255;
-  std::array<uint8_t,count> coats{};
-  uint8_t size=0,last=none;
-
-  uint8_t next(MaterialRandom& random) {
-    if (!size) {
-      for (uint8_t i=0;i<count;++i) coats[i]=i;
-      for (int i=count-1;i>0;--i) std::swap(coats[i],coats[int(random.next()*(i+1))]);
-      if (coats.back()==last) std::rotate(coats.rbegin(),coats.rbegin()+1,coats.rend());
-      size=count;
-    }
-    return last=coats[--size];
-  }
-
-  template<class Reader>
-  bool restore(Reader& reader) {
-    size=reader.byte();
-    last=reader.byte();
-    if (size>=count || (last>=count && (size || last!=none))) return false;
-    uint32_t seen=last==none?0:1u<<last;
-    for (int i=0;i<size;++i) {
-      const auto id=reader.byte();
-      if (id>=count || (seen&(1u<<id))) return false;
-      seen|=1u<<id;
-      coats[i]=id;
-    }
-    return reader.good();
-  }
-};
+using KoiDeck=VarietyDeck<16>;
 
 template<class Fish>
 void schoolKoi(const Fish& a,const Fish& b,KoiState& first,KoiState& second,double dx,double dy,double d) {

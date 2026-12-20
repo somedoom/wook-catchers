@@ -40,12 +40,14 @@ class CheckpointReader {
     (void) readInOrder;
   }
 
-  float velocity() {
+  float velocity() { return scalar(155); }
+
+  float scalar(double limit) {
     static_assert(sizeof(float) == 4, "SNP1 uses binary32");
     const uint32_t raw = integer();
     float value;
     std::memcpy(&value, &raw, sizeof value);
-    if (!std::isfinite(value) || std::abs(value) > 155) {
+    if (!std::isfinite(value) || std::abs(value) > limit) {
       good_ = false;
       return 0;
     }

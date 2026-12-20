@@ -1,20 +1,18 @@
 #pragma once
 
 #include "MaterialParticles.h"
-#include "Pixels.h"
+#include "PathRaster.h"
 
 namespace wook {
 
 // Canvas path geometry in fish-local coordinates. A small clipped tile is
 // reused for the coat so the fins and the translucent body outline stay below it.
-class KoiRaster {
+class KoiRaster : public PathRaster {
  public:
   template<class Colour,class Stops>
   KoiRaster(const MaterialParticles& particles,const Colour& colourAt,const Stops& stopCount) {
     if (!particles.koiCount()) return;
-    blocks_.reset(new(std::nothrow) BlockGrid);
-    scratch_.reset(new(std::nothrow) Scratch);
-    if (!blocks_||!scratch_) {failed_=true;return;}
+    if (!prepare()) return;
     for (size_t i=0;i<particles.size();++i) {
       const auto& body=particles.bodies()[i];
       if (body.material!=19) continue;
@@ -34,45 +32,12 @@ class KoiRaster {
       draw(body,fish,coat,colours,custom);
       if (failed_) break;
     }
-    scratch_.reset();
-    tile_.reset();
+    finish();
   }
 
-  bool ready() const { return !failed_; }
-
-  void row(int y,Rgba* out,uint8_t* ids) const {
-    if (!blocks_) return;
-    for (int column=0;column<blocksWide;++column) {
-      const auto& block=(*blocks_)[y/blockSide*blocksWide+column];
-      if (!block) continue;
-      for (int i=0;i<blockSide;++i) {
-        const int x=column*blockSide+i;
-        const auto fish=(*block)[y%blockSide*blockSide+i];
-        if (!fish.a) continue;
-        if (ids&&fish.a>out[x].a*.45) ids[x]=19;
-        out[x]=overPremultiplied(out[x],fish);
-      }
-    }
-  }
+  void row(int y,Rgba* out,uint8_t* ids) const { PathRaster::row(y,out,ids,19); }
 
  private:
-  struct Point {
-    double x,y;
-    Point operator+(Point b) const { return {x+b.x,y+b.y}; }
-    Point operator-(Point b) const { return {x-b.x,y-b.y}; }
-    Point operator*(double gain) const { return {x*gain,y*gain}; }
-  };
-  struct Frame {
-    Point origin;
-    double c,s,scale;
-    Frame(Point p,double angle,double size) : origin(p),c(std::cos(angle)),s(std::sin(angle)),scale(size) {}
-    Point place(Point p) const { return origin+Point{c*p.x-s*p.y,s*p.x+c*p.y}*scale; }
-    Point local(Point p) const {
-      const auto delta=(p-origin)*(1/scale);
-      return {c*delta.x+s*delta.y,c*delta.y-s*delta.x};
-    }
-  };
-  struct Bounds { int left,top,right,bottom; };
   struct Coat {
     uint32_t ground,patch,secondary,edge,net,dorsal,crown;
     bool metallic,flecks,wrap;
@@ -95,160 +60,6 @@ class KoiRaster {
     {0xfffcf1,gold,0,0,0,0,0,true}, {ivory,0,ink,0,0,0,red,false,true}
     };
     return coats[index];
-  }
-
-  template<size_t capacity>
-  struct Polygon {
-    std::array<Point,capacity> points;
-    size_t size=0;
-    void add(Point p) { points[size++]=p; }
-    void quad(Point control,Point end,int steps=8) {
-      const Point start=points[size-1];
-      for (int i=1;i<=steps;++i) {
-        const double u=double(i)/steps,v=1-u;
-        add(start*(v*v)+control*(2*v*u)+end*(u*u));
-      }
-    }
-    void cubic(Point a,Point b,Point end) {
-      const Point start=points[size-1];
-      for (int i=1;i<=16;++i) {
-        const double u=i/16.0,v=1-u;
-        add(start*(v*v*v)+a*(3*v*v*u)+b*(3*v*u*u)+end*(u*u*u));
-      }
-    }
-  };
-
-  using Path=Polygon<65>;
-  using Outline=Polygon<132>;
-  struct Scratch {
-    Outline outline;
-    std::array<Point,132> transformed;
-    double intersections[132],coverage[displaySide];
-  };
-  std::unique_ptr<Scratch> scratch_;
-
-  static constexpr int blockSide=8,blocksWide=displaySide/blockSide;
-  using Block=std::array<Rgba,blockSide*blockSide>;
-  using BlockGrid=std::array<std::unique_ptr<Block>,blocksWide*blocksWide>;
-  std::unique_ptr<BlockGrid> blocks_;
-  std::unique_ptr<Rgba[]> tile_;
-  size_t tileCapacity_=0;
-  Bounds clip_{};
-  bool failed_=false,clipped_=false;
-
-  static Rgba rgba(uint32_t packed,uint8_t alpha=255) {
-    return {uint8_t(packed>>16),uint8_t(packed>>8),uint8_t(packed),alpha};
-  }
-
-  static Point normal(Point delta) {
-    const double length=std::hypot(delta.x,delta.y);
-    return length?Point{delta.y/length,-delta.x/length}:Point{};
-  }
-
-  static Point join(Point a,Point b,double half) {
-    return (a+b)*(half/std::max(.2,1+a.x*b.x+a.y*b.y));
-  }
-
-  template<size_t capacity>
-  static Bounds bounds(const Polygon<capacity>& p,const Frame& f) {
-    Point lo=f.place(p.points[0]),hi=lo;
-    for (size_t i=1;i<p.size;++i) {
-      const auto q=f.place(p.points[i]);
-      lo.x=std::min(lo.x,q.x);lo.y=std::min(lo.y,q.y);
-      hi.x=std::max(hi.x,q.x);hi.y=std::max(hi.y,q.y);
-    }
-    const auto limit=[](double n){return std::max(0,std::min(displaySide,int(n)));};
-    return {limit(std::floor(lo.x)),limit(std::floor(lo.y)),limit(std::ceil(hi.x)),limit(std::ceil(hi.y))};
-  }
-
-  static void over(Rgba& dest,Rgba src,double coverage) {
-    const double alpha=clampByte(src.a*coverage)/255.0,rest=1-alpha;
-    const auto channel=[&](uint8_t c,uint8_t before){return clampByte(c*alpha+before*rest);};
-    dest={channel(src.r,dest.r),channel(src.g,dest.g),channel(src.b,dest.b),channel(255,dest.a)};
-  }
-
-  void paint(int x,int y,Rgba colour,double coverage) {
-    if (clipped_) {over(tile(x,y),colour,coverage);return;}
-    auto& block=(*blocks_)[y/blockSide*blocksWide+x/blockSide];
-    if (!block) {
-      if (failed_) return;
-      block.reset(new(std::nothrow) Block{});
-      if (!block) {failed_=true;return;}
-    }
-    over((*block)[y%blockSide*blockSide+x%blockSide],colour,coverage);
-  }
-
-  Rgba& tile(int x,int y) { return tile_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]; }
-
-  template<size_t capacity,class Store>
-  void raster(const Polygon<capacity>& path,const Frame& frame,Bounds region,const Store& store) {
-    if (region.left>=region.right||region.top>=region.bottom) return;
-    auto& p=scratch_->transformed;
-    for (size_t i=0;i<path.size;++i) p[i]=frame.place(path.points[i]);
-    constexpr int samples=16;
-    auto& coverage=scratch_->coverage;
-    auto& intersections=scratch_->intersections;
-    for (int y=region.top;y<region.bottom;++y) {
-      std::fill(coverage+region.left,coverage+region.right,0);
-      for (int sub=0;sub<samples;++sub) {
-        const double scan=y+(sub+.5)/samples;
-        size_t n=0;
-        for (size_t i=0,j=path.size-1;i<path.size;j=i++) {
-          const auto a=p[i],b=p[j];
-          if ((a.y>scan)!=(b.y>scan)) intersections[n++]=a.x+(b.x-a.x)*(scan-a.y)/(b.y-a.y);
-        }
-        std::sort(intersections,intersections+n);
-        for (size_t i=1;i<n;i+=2) {
-          const auto x0=intersections[i-1],x1=intersections[i];
-          const int first=std::max(region.left,int(std::floor(x0))),last=std::min(region.right,int(std::ceil(x1)));
-          for (int x=first;x<last;++x) coverage[x]+=std::min(x1,x+1.0)-std::max(x0,double(x));
-        }
-      }
-      for (int x=region.left;x<region.right;++x)
-        if (coverage[x]>0) store(x,y,coverage[x]/samples);
-    }
-  }
-
-  template<size_t capacity>
-  void fill(const Polygon<capacity>& path,const Frame& frame,Rgba colour) {
-    auto area=bounds(path,frame);
-    if (clipped_) area={std::max(area.left,clip_.left),std::max(area.top,clip_.top),
-                        std::min(area.right,clip_.right),std::min(area.bottom,clip_.bottom)};
-    raster(path,frame,area,[&](int x,int y,double a){
-      paint(x,y,colour,a);
-    });
-  }
-
-  void stroke(const Path& line,const Frame& frame,double width,Rgba colour,bool closed=false) {
-    auto& path=scratch_->outline;
-    path.size=0;
-    const size_t size=line.size;
-    for (unsigned side=0;side<2;++side) {
-      const size_t count=closed?size+1:size;
-      for (size_t j=0;j<count;++j) {
-        const size_t i=(side?count-1-j:j)%size;
-        const auto p=line.points[i];
-        const auto before=normal(p-line.points[(i+size-1)%size]);
-        const auto after=normal(line.points[(i+1)%size]-p);
-        const auto offset=closed|| (i>0&&i+1<size)?join(before,after,width*.5):
-                          (i?before:after)*(width*.5);
-        path.add(side?p-offset:p+offset);
-      }
-    }
-    fill(path,frame,colour);
-  }
-
-  void ray(Point from,Point to,const Frame& frame,double width,Rgba colour) {
-    Path path;path.add(from);path.add(to);stroke(path,frame,width,colour);
-  }
-
-  void oval(Point at,double rx,double ry,const Frame& frame,Rgba colour) {
-    Path path;
-    for (int i=0;i<32;++i) {
-      const double a=i*tau/32;
-      path.add(at+Point{rx*std::cos(a),ry*std::sin(a)});
-    }
-    fill(path,frame,colour);
   }
 
   template<class Bend>
@@ -362,18 +173,9 @@ class KoiRaster {
     hull.cubic({3,7},{12,7},{13,0});
     --hull.size;
     stroke(hull,frame,.7,rgba(0xffffff,0x65),true);
-    clip_=bounds(hull,frame);
-    const size_t needed=(clip_.right-clip_.left)*(clip_.bottom-clip_.top);
-    if (needed>tileCapacity_) {
-      std::unique_ptr<Rgba[]> next(new(std::nothrow) Rgba[needed]);
-      if (!next) {failed_=true;return;}
-      tile_=std::move(next);
-      tileCapacity_=needed;
-    }
-    clipped_=true;
+    if (!beginClip(hull,frame)) return;
     drawCoat(frame,fish,coat,colours,custom,bend);
-    clipped_=false;
-    raster(hull,frame,clip_,[&](int x,int y,double a){paint(x,y,tile(x,y),a);});
+    endClip(hull,frame);
     for (const int side : {-1,1}) {
       Path gill;
       gill.add({6,side*2.4});gill.quad({4.6,side*3.4},{5.2,side*4.8});

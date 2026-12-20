@@ -541,16 +541,17 @@ export function makeMaterialBodies() {
     return !!bodies.length||hasInk;
   }
   function checkpoint() {
-    if(ink.wet||pendingWake||bodies.some(b=>b.mat!==GLITTER&&b.mat!==LAVA&&b.mat!==FOAM&&b.mat!==MOSS&&b.mat!==PLASMA&&b.mat!==KOI))return null;
-    const koi={...coats.checkpoint(),tip:tip?.mat===KOI&&tip.alive?bodies.indexOf(tip):-1};
-    if(!mixedWake)return {particles:bodies,wake:null,koi};
+    if(ink.wet||pendingWake||bodies.some(b=>b.mat!==GLITTER&&b.mat!==LAVA&&b.mat!==FOAM&&b.mat!==MOSS&&b.mat!==PLASMA&&b.mat!==KOI&&b.mat!==ANEMONE))return null;
+    const stroke=(deck,mat)=>({...deck.checkpoint(),tip:tip?.mat===mat&&tip.alive?bodies.indexOf(tip):-1});
+    const koi=stroke(coats,KOI),anemone=stroke(polyps,ANEMONE);
+    if(!mixedWake)return {particles:bodies,wake:null,koi,anemone};
     const wake=new Float32Array(24*24*2);
     let i=0;
     for(let y=1;y<=24;y++)for(let x=1;x<=24;x++){
       const speed=current.sample(10*(x-.5),10*(y-.5));
       wake[i++]=speed.x;wake[i++]=speed.y;
     }
-    return {particles:bodies,wake,koi};
+    return {particles:bodies,wake,koi,anemone};
   }
   return {bodies,emit,stir,advance,paint,checkpoint,release(){tip=null;},clear(){
     bodies.length=0;grid.clear();tip=null;clock=0;mixedWake=pendingWake=false;

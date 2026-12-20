@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Anemones, version 26
+
+Anemones use material ID 20. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, size, beat, rotation, tilt, recoil and flash as fifteen little-endian binary64 values. Append the 32-bit generator state for the arm arrangement, the form index (0–7 in Studio's ordering), its natural colourway (0 or 1), the arm count and the pending retirement flag. Then write six little-endian binary32 values per arm in order: swing, swing velocity, tip angle, tip velocity, retraction and impact. End with the standard tagged tint. Playback generates the arm lengths, widths, curvature and spacing from the seed and renders the disc, arms and highlights from the live joints.
+
+For each saved population, write the Koi deck record described for v25, followed by the Anemone deck and tip with the same layout and form indices 0–7. The main dish comes first, followed by the iris if its surface is present. Opcode 55 also releases the Anemone brush tip. Tapping a crown retracts it, dragging applies brush forces, and Koi or Lava contacts bend nearby arms. The dish keeps 24 live crowns. Particle Iris can keep one per site.
+
 ## Koi, version 25
 
 Koi use material ID 19. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, angle, size, tail beat, cruise speed, bank rate and the two components of the schooling impulse in that order as sixteen little-endian binary64 values. Append the 32-bit generator state at the start of the markings, an eight-bit coat index (0–15 in Studio’s natural ordering or 255 for a tinted fish), and a flag byte. Bit 0 records a tinted fish’s wrap pattern and bit 1 marks pending retirement. Then write the standard tagged tint. Particle Iris sites accept one koi per site and use the same position records as other anchored materials.

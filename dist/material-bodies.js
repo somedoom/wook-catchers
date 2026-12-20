@@ -75,7 +75,7 @@ function foil(b,clock,offset,tint,strip){
 export function makeMaterialBodies() {
   const coats=makeVarietyDeck(koiVarieties),polyps=makeVarietyDeck(forms);
   const bodies=[], ink=makeInk(), grid=new Map();
-  let tip=null, clock=0;
+  let tip=null, clock=0, mixedWake=false, pendingWake=false;
   const current=makeCurrent(), counts=new Uint16Array(specs.length);
   function retire(){
     // Spend the fixed budget on whole deposits. Prefer the oldest member
@@ -177,6 +177,7 @@ export function makeMaterialBodies() {
 
   function stir(x,y,dx,dy,size) {
     ink.stir(x,y,dx,dy,size);
+    pendingWake=true;
     current.feed(x,y,clamp(dx*18,-160,160),clamp(dy*18,-160,160),18*size,5);
     for(const b of bodies){
       const w=max(0,1-hypot(b.x-x,b.y-y)/(b.r+25*size));
@@ -382,6 +383,7 @@ export function makeMaterialBodies() {
   function advance(dt,flow,honey=[],bubbles=[]) {
     const first=bodies[0]?.mat??honey[0]?.mat??bubbles[0]?.mat;
     const mixed=first!==undefined&&(ink.wet||honey.length&&first!==1||bubbles.length&&first!==2||bodies.some(b=>b.mat!==first));
+    mixedWake=Boolean(mixed);pendingWake=false;
     if(mixed){
       ink.share(current);
       current.step([bodies,honey,bubbles],dt);
@@ -538,5 +540,19 @@ export function makeMaterialBodies() {
     }
     return !!bodies.length||hasInk;
   }
-  return {bodies,emit,stir,advance,paint,release(){tip=null;},clear(){bodies.length=0;grid.clear();tip=null;clock=0;ink.clear();current.clear();coats.reset();polyps.reset();}};
+  function checkpoint() {
+    if(ink.wet||pendingWake||bodies.some(b=>b.mat!==GLITTER))return null;
+    if(!mixedWake)return {flakes:bodies,wake:null};
+    const wake=new Float32Array(24*24*2);
+    let i=0;
+    for(let y=1;y<=24;y++)for(let x=1;x<=24;x++){
+      const speed=current.sample(10*(x-.5),10*(y-.5));
+      wake[i++]=speed.x;wake[i++]=speed.y;
+    }
+    return {flakes:bodies,wake};
+  }
+  return {bodies,emit,stir,advance,paint,checkpoint,release(){tip=null;},clear(){
+    bodies.length=0;grid.clear();tip=null;clock=0;mixedWake=pendingWake=false;
+    ink.clear();current.clear();coats.reset();polyps.reset();
+  }};
 }

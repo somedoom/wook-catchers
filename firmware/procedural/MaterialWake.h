@@ -17,6 +17,18 @@ class MaterialWake {
     void clearFeed() { mass.fill(0); mx.fill(0); my.fill(0); }
   };
 
+  template<class Reader>
+  bool restore(Reader& reader) {
+    for (int y = 1; y < side-1; ++y) for (int x = 1; x < side-1; ++x) {
+      const int i = y*side+x;
+      u_[i] = reader.velocity();
+      v_[i] = reader.velocity();
+      if (!reader.good() || (std::hypot(x-12.5,y-12.5) >= 12.5 && (u_[i] || v_[i])))
+        return false;
+    }
+    return true;
+  }
+
   void clear() { u_.fill(0);v_.fill(0); }
 
   void stir(Workspace& work,double x, double y, double dx, double dy, double scale) {

@@ -58,9 +58,16 @@ class Loop {
   const Settings& settings() const { return settings_; }
   uint16_t ticks() const { return ticks_; }
 
+  uint32_t checkpointSize() const { return checkpointSize_; }
+  bool readCheckpoint(uint32_t offset, uint8_t* output, size_t count) const {
+    return ready_ && offset <= checkpointSize_ && count <= checkpointSize_ - offset &&
+           source_.read(source_.context, checkpointOffset_ + offset, output, count);
+  }
+
   Error open() {
     ready_ = false;
     ticks_ = 0;
+    checkpointOffset_ = checkpointSize_ = 0;
     if (source_.size < headerSize + 8 || source_.size > maxBytes) return Error::Length;
     uint8_t h[headerSize];
     if (!read(0, h)) return Error::Read;
@@ -70,12 +77,24 @@ class Loop {
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 10 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 11 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || h[11] ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
         !std::isfinite(s.flowTime) || s.flowTime < 0) return Error::Header;
-    const uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
+    uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
+    if (s.version == 11) {
+      constexpr uint32_t footerSize = 8;
+      constexpr uint32_t minimum = headerSize + 8 + 6 + footerSize;
+      uint8_t footer[footerSize];
+      if (source_.size <= minimum) return Error::Length;
+      if (!read(source_.size - footerSize, footer)) return Error::Read;
+      checkpointSize_ = le32(footer);
+      if (std::memcmp(footer + 4, "SNP1", 4) || !checkpointSize_ ||
+          checkpointSize_ > source_.size - minimum) return Error::Trailing;
+      end -= footerSize + checkpointSize_;
+      checkpointOffset_ = end + 6;
+    }
     if (!clipCount || clipCount > maxTicks || clipCount > (end - headerSize) / 8)
       return Error::Clip;
 
@@ -187,6 +206,7 @@ class Loop {
  private:
   static constexpr uint32_t headerSize = 28;
   Source source_;
+  uint32_t checkpointOffset_ = 0, checkpointSize_ = 0;
   Settings settings_{};
   uint32_t offset_ = 0, remaining_ = 0;
   uint16_t ticks_ = 0, index_ = 0, clip_ = 0, inClip_ = 0, length_ = 0, commandTick_ = 0;

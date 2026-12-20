@@ -1,0 +1,82 @@
+import {packColour} from './colour.js';
+import {secondsPerStop} from './material-colour.js';
+
+const supportedMode=value=>value===0||value===7||value===20;
+const supportedMaterial=value=>value===2||value===4;
+
+const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
+const burstFields=['x','y','r','phase','age','vx','vy','duration'];
+const flakeFields=['x','y','r','vx','vy','angle','spin','phase','age'];
+
+export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,origin,seed,
+                                         phase,flowTime,brushDistance,palette}) {
+ if(!state||!supportedMode(mode)||!supportedMaterial(material))return null;
+ const {bubbles,bursts,flakes,wake,time}=state;
+ const tracks=new Map();
+ for(const group of [bubbles,bursts,flakes])for(const body of group){
+  const track=body.tint?.palette;
+  if(track&&!tracks.has(track))tracks.set(track,tracks.size+1);
+ }
+ if(palette&&!tracks.has(palette))tracks.set(palette,tracks.size+1);
+ if(tracks.size>155||bubbles.length>56||bursts.length>24||flakes.length>440)return null;
+
+ const data=new Uint8Array(64*1024);
+ const view=new DataView(data.buffer);
+ let offset=0;
+ const byte=value=>{view.setUint8(offset++,value);};
+ const integer=value=>{view.setUint32(offset,value,true);offset+=4;};
+ const number=value=>{view.setFloat64(offset,value,true);offset+=8;};
+
+ for(const value of [mode,material,size,fold,grid,...packColour(colour),...(origin??[0,0])])byte(value);
+ integer(seed);
+ for(const value of [phase,flowTime,brushDistance,time])number(value);
+ byte(tracks.size);byte(tracks.get(palette)??0);byte(bubbles.length);byte(bursts.length);
+ view.setUint16(offset,flakes.length,true);offset+=2;
+ byte(wake?1:0);
+
+ for(const track of tracks.keys()){
+  byte(track.colours.length);byte(Math.round(secondsPerStop*100));
+  for(const rgb of track.colours){byte(rgb>>16);byte(rgb>>8);byte(rgb);}
+ }
+ function bodies(group,fields) {
+  for(const body of group){
+   for(const key of fields)number(body[key]);
+   const tint=body.tint;
+   const track=tracks.get(tint?.palette)??0;
+   byte(track);
+   if(track){
+    const n=tint.palette.colours.length;
+    const at=(tint.offset+tint.palette.elapsed)%n;
+    number(at<0?at+n:at);
+   }else integer(tint??0);
+  }
+ }
+ bodies(bubbles,filmFields);bodies(bursts,burstFields);bodies(flakes,flakeFields);
+ if(wake)for(const value of wake){view.setFloat32(offset,value,true);offset+=4;}
+ return data.slice(0,offset);
+}
+
+export function encodeCheckpointLoop(legacy,{initial,clips,checkpoint}) {
+ if(!checkpoint||!supportedMode(initial.mode)||!supportedMaterial(initial.material))return null;
+ let ticks=0;
+ for(const clip of clips){
+  ticks+=clip.ticks;
+  for(let i=0;i<clip.bytes.length;i+=4){
+   const op=clip.bytes[i],value=clip.bytes[i+1];
+   if(op===4&&!supportedMaterial(value)||op===5&&!supportedMode(value)||op>=11&&op<=13)
+    return null;
+  }
+ }
+ const gradeBytes=legacy[4]===1?6:0;
+ const size=legacy.length+gradeBytes+checkpoint.length+8;
+ if(!ticks||ticks>720||size>256*1024)return null;
+ const data=new Uint8Array(size);
+ data.set(legacy);
+ if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
+ if(legacy[4]<3)data[10]=100;
+ data[4]=11;
+ data.set(checkpoint,legacy.length+gradeBytes);
+ new DataView(data.buffer).setUint32(size-8,checkpoint.length,true);
+ data.set([83,78,80,49],size-4); // SNP1
+ return data;
+}

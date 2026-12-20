@@ -32,6 +32,8 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. Under **Export**, choose **Download now** for `wook_loop.bin` or **Save for firmware** to keep a copy in this browser.
 3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
+For Soap Bubbles and Glitter takes in Free Play, Mirror Tiles or Kaleidoscope, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes paint present at the first captured frame. This download is for the native simulator prototype.
+
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
 Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back. The pendant simulation and touch coordinates use a 240 × 240 grid.

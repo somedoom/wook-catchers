@@ -19,6 +19,7 @@ import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
 import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
+import {captureCheckpoint,encodeCheckpointLoop} from './loop-checkpoint.js';
 import {createPlaybackTouch} from './playback-touch.js';
 import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,foldCounts,liveBanks,liveModes,visibleModes,playbackModes,touchTuning} from './touch-controls.js';
 const $=id=>document.getElementById(id);
@@ -1040,6 +1041,10 @@ $('clearLoop').onclick=()=>{
 function record(now){
  nextSample=now-nextSample>1000/FPS?now+1000/FPS:nextSample+1000/FPS;
  if(forceClip)recording.add('tempo',bpm,Math.round(beatAt(now)%1*255));
+ if(!frameTotal)recording.checkpoint=captureCheckpoint(physics.checkpoint(),{
+  mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
+  origin:recording.origin,seed,phase,flowTime,brushDistance,palette:recordedPalette
+ });
  recording.capture(forceClip);
  if(forceClip||!clips.length){clips.push([]);forceClip=false;}
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
@@ -1209,6 +1214,12 @@ $('export').onclick=()=>{
  const job=++exportJob;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
+ const procedural=encodeCheckpointLoop(bytes,recordedLoop);
+ $('downloadProceduralLoop').hidden=!procedural;
+ $('downloadProceduralLoop').onclick=procedural?()=>{
+  downloadLoop(procedural,'wook_procedural.bin');
+  exportDialog.close();
+ }:null;
  $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+bytes.length.toLocaleString()+' bytes';
  $('exportNote').textContent='Loops saved for firmware stay in this browser.';
  $('exportChoices').hidden=false;
@@ -1239,7 +1250,7 @@ $('export').onclick=()=>{
 $('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
 exportDialog.onclose=()=>{
  if(exportDialog.open)return;
- $('downloadLoop').onclick=$('cacheLoop').onclick=null;
+ $('downloadLoop').onclick=$('downloadProceduralLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');

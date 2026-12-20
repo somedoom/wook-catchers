@@ -2,6 +2,28 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Procedural starting state, version 11
+
+**Export → Download for firmware simulator** produces `wook_procedural.bin` for takes of up to 720 recorded ticks that use Soap Bubbles and Glitter in Free Play, Mirror Tiles or Kaleidoscope. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
+
+The version 11 header, clips and six colour bytes use the version 10 layout. The 28-byte header always includes brush size. Append a procedural checkpoint after the colour bytes, then put its byte count as an unsigned 32-bit integer and the literal ASCII `SNP1` at the end of the file. Cap the whole file at 256 KiB. All numeric fields use little-endian order. Each RGB triplet is three bytes in red, green, blue order.
+
+| Checkpoint fields in order | Representation |
+| --- | --- |
+| Mode, material, size, folds, grid, hue, saturation, brightness, previous brush X and Y | Ten unsigned bytes |
+| Current brush seed | Unsigned 32-bit integer |
+| Brush phase, flow time in seconds, brush spacing remainder, material time in seconds | Four IEEE 754 binary64 values |
+| Palette count, active palette, film count, burst count, flake count, shared-current flag | Four unsigned bytes, a 16-bit unsigned flake count and one flag byte |
+| Palette definitions | Stops and centiseconds per stop as unsigned bytes, followed by 2–8 RGB triplets per palette |
+| Soap films | Up to 56 entries, with binary64 X, Y, radius, X velocity, Y velocity, age, phase, rate, life, rim time, rim life, squash and axis, then tint |
+| Soap bursts | Up to 24 entries, with binary64 X, Y, radius, phase, age, X velocity, Y velocity and duration, then tint |
+| Glitter flakes | Up to 440 entries, with binary64 X, Y, radius, X velocity, Y velocity, angle, spin, phase and age, then tint |
+| Shared current, when its flag is 1 | Paired binary32 X and Y velocities for the inner 24 × 24 cells of the 26 × 26 field in row order |
+
+A tint starts with a one-based palette index, followed by its binary64 phase in stops, wrapped within that palette's length at capture time. Index zero is followed by a 32-bit tint. The tint is zero for Natural or is RGB with bit 24 set for a fixed tint. The active palette uses zero for Natural. A checkpoint holds at most 155 palette tracks.
+
+Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks use the legacy 12 Hz command timing. The payload contains simulation state and no frame images.
+
 ## Koi and Anemones, version 10
 
 Takes selecting Koi (material 19) or Anemones (20) keep the version 9 command layout and six-byte colour trailer. Koi spacing is 42 display pixels and Anemones spacing is 32, scaled by brush size. Seed each placement as in the existing material solver. Each simulation shuffles its own Natural coat deck on the first natural koi and after each set of 16. Reset clears the deck. Palette fish use the active palette and stroke phase, with markings offset along that same track. See `dist/koi-coats.js` and `dist/reef.js` for the seeded markings and motion. Pendant playback requires firmware implementing version 10.

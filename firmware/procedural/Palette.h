@@ -103,6 +103,22 @@ class PaletteBank {
         {uint8_t(rgb >> 16),uint8_t(rgb >> 8),uint8_t(rgb)};
   }
 
+  bool restoreTrack(uint8_t index, uint8_t stops, uint8_t centiseconds) {
+    if (!index || index > capacity || stops < 2 || stops > 8 || !centiseconds) return false;
+    tracks_[index - 1].stops = stops;
+    tracks_[index - 1].centiseconds = centiseconds;
+    activate(index);
+    nextStop_ = 0;
+    return true;
+  }
+
+  void activate(uint8_t index) {
+    current_ = index;
+    count_ = index ? tracks_[index - 1].stops : 0;
+    nextStop_ = count_;
+    phase_ = 0;
+  }
+
   void phase(uint32_t phase) { phase_ = phase / 65536.0; }
 
   PaintTint deposit(double along, double clock, uint32_t solid) const {

@@ -28,6 +28,28 @@ class Soap {
   const SoapBurst* bursts() const { return bursts_.data(); }
   size_t burstCount() const { return burstCount_; }
 
+  template<class Reader>
+  bool restore(Reader& reader, double time, size_t films, size_t bursts) {
+    if (films > films_.size() || bursts > bursts_.size()) return false;
+    time_ = time;
+    filmCount_ = films;
+    burstCount_ = bursts;
+    for (size_t i = 0; i < films; ++i) {
+      auto& b = films_[i];
+      reader.numbers(b.x,b.y,b.r,b.vx,b.vy,b.age,b.phase,b.rate,b.life,
+                     b.rimTime,b.rimLife,b.squash,b.axis);
+      b.tint = reader.tint();
+      if (!reader.good() || b.r < 1 || b.r > 60 || b.life <= 0) return false;
+    }
+    for (size_t i = 0; i < bursts; ++i) {
+      auto& b = bursts_[i];
+      reader.numbers(b.x,b.y,b.r,b.phase,b.age,b.vx,b.vy,b.duration);
+      b.tint = reader.tint();
+      if (!reader.good() || b.r < 1 || b.r > 60 || b.duration <= 0) return false;
+    }
+    return true;
+  }
+
   void clear() { filmCount_ = burstCount_ = 0; time_ = 0; }
 
   template <class Recoil>

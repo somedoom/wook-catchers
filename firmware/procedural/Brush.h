@@ -27,6 +27,12 @@ class Brush {
 
   double phase() const { return phase_; }
 
+  void restore(uint32_t seed, double phase, double remainder, uint8_t material,
+               uint8_t size, uint8_t x, uint8_t y) {
+    seed_ = seed; phase_ = phase; remainder_ = remainder;
+    material_ = material; size_ = size; x_ = x; y_ = y;
+  }
+
   template <class Emit>
   void apply(Cue cue, Emit emit) {
     apply(cue, emit, [](double, double, double, double, double) {});

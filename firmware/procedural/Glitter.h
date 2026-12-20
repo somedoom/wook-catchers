@@ -25,6 +25,21 @@ class Glitter {
   size_t size() const { return count_; }
   double time() const { return time_; }
 
+  template<class Reader>
+  bool restore(Reader& reader, double time, size_t count, bool wet) {
+    if (count > capacity) return false;
+    time_ = time;
+    count_ = count;
+    wet_ = wet;
+    for (size_t i = 0; i < count; ++i) {
+      auto& b = flakes_[i];
+      reader.numbers(b.x,b.y,b.r,b.vx,b.vy,b.angle,b.spin,b.phase,b.age);
+      b.tint = reader.tint();
+      if (!reader.good() || b.r < .75 || b.r > 12) return false;
+    }
+    return !wet || wake_.restore(reader);
+  }
+
   void clear() { count_=0; time_=0; wake_.clear(); wet_=false; }
 
   void emit(const Deposit& d,PaintTint tint) {

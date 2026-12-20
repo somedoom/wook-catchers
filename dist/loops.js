@@ -120,7 +120,7 @@ export function makeLoopRecording(initial) {
   }
   clip.ticks++;
  }
- return { initial, clips, add, brush, capture };
+ return { initial, clips, add, brush, capture, get origin(){return previous;} };
 }
 
 export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {

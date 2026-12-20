@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Checkpoint.h"
 #include "Glitter.h"
 #include "Mixer.h"
 
@@ -27,7 +28,7 @@ class MaterialReplay {
     if (!supported) return Result::UnsupportedScene;
     available_ = true;
     rewind();
-    return Result::Ok;
+    return available_ ? Result::Ok : Result::InvalidLoop;
   }
 
   void rewind() {
@@ -43,12 +44,19 @@ class MaterialReplay {
     tint_ = 0;
     clock_ = 0;
     palettes_.clear();
+    first_ = loop_.checkpointSize() != 0;
+    if (available_ && first_ && !restoreCheckpoint()) available_ = false;
   }
 
   bool next(Tick& tick) {
     // Both clip cursors share scratch, while each owns its velocity history.
     work_.wake.clearFeed();
-    if (!available_ || !loop_.next(tick, [&](Cue cue) { apply(cue); })) return false;
+    if (!available_ || !loop_.next(tick, [&](Cue cue) { if (!first_) apply(cue); }))
+      return false;
+    if (first_) {
+      first_ = false;
+      return true;
+    }
     // Legacy files carry a 12-Hz event time. Give each event the same five
     // 60-Hz physics substeps on the host and on the target.
     for (int i = 0; i < 60 / Loop::fps; ++i) {
@@ -82,7 +90,46 @@ class MaterialReplay {
   uint32_t tint_ = 0;
   double flowTime_ = 0, clock_ = 0;
   uint8_t mode_ = 20, grid_ = 2, folds_ = 10;
-  bool available_ = false;
+  bool available_ = false, first_ = false;
+
+  bool restoreCheckpoint() {
+    CheckpointReader reader(loop_);
+    mode_ = reader.byte();
+    const auto material = reader.byte();
+    const auto size = reader.byte();
+    folds_ = reader.byte();
+    grid_ = reader.byte();
+    grade_.hue = reader.byte();
+    grade_.saturation = reader.byte();
+    grade_.brightness = reader.byte();
+    const auto x = reader.byte(), y = reader.byte();
+    const auto seed = reader.integer();
+    const auto phase = reader.number();
+    flowTime_ = reader.number();
+    const auto remainder = reader.number(60);
+    const auto time = reader.number();
+    const auto tracks = reader.byte(), active = reader.byte();
+    const auto films = reader.byte(), bursts = reader.byte();
+    const auto flakes = reader.word();
+    const auto wet = reader.byte();
+    if (!reader.good() || !supportedMaterial(material) || !supportedMode(mode_) ||
+        size < 25 || size > 250 || folds_ < 4 || folds_ > 16 || folds_ == 14 ||
+        (folds_ % 2) || !grid_ || grid_ > 6 || x >= 240 || y >= 240 ||
+        grade_.saturation > 200 || grade_.brightness < 35 || grade_.brightness > 180 ||
+        flowTime_ < 0 || time < 0 || remainder < 0 || tracks > PaletteBank::capacity ||
+        active > tracks || wet > 1)
+      return false;
+    reader.trackCount(tracks);
+    brush_.restore(seed, phase, remainder, material, size, x, y);
+    for (unsigned i = 1; i <= tracks; ++i) {
+      const auto stops = reader.byte(), centiseconds = reader.byte();
+      if (!palettes_.restoreTrack(i, stops, centiseconds)) return false;
+      for (unsigned j = 0; j < stops; ++j) palettes_.swatch(reader.rgb());
+    }
+    palettes_.activate(active);
+    return soap_.restore(reader, time, films, bursts) &&
+           glitter_.restore(reader, time, flakes, wet) && reader.done();
+  }
 
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4; }
   static bool supportedMode(uint8_t mode) { return mode == 20 || mode == 7 || mode == 0; }

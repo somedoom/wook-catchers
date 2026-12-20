@@ -18,6 +18,8 @@ Moss Gel rebuilds thin curved stems and leaf veins with the shared hairline cove
 
 Eye playback touch uses a shared response for a single material and a projected response for mixed paint. During a recorded mode fade, touch follows the dominant clip and carries the outgoing material response through the handoff.
 
+Particle Iris now uses one edge per quadrant for its smallest grains in sampled captures. The highlights retain the same motion and lens clipping.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

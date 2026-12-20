@@ -365,6 +365,7 @@ class IrisRaster {
         const auto& light=sectors_[bin];
         const Rgba colour={clampByte(light[0]),clampByte(light[1]),clampByte(light[2]),255};
         const double strength=unit(.62+.48*seed+.18*wave);
+        const double conicEdge=radius<=.603553390593274?1:.414213562373095;
         for (int py=std::max(0,int(std::floor(y-radius)));py<std::min(displaySide,int(std::ceil(y+radius)));++py) {
           for (int px=std::max(0,int(std::floor(x-radius)));px<std::min(displaySide,int(std::ceil(x+radius)));++px) {
             const double u=px+.5-120,v=py+.5-120;
@@ -374,7 +375,9 @@ class IrisRaster {
               if (!mask) continue;
               double coverage=0;
               // The accelerated canvas uses a distance ramp for circles
-              // wider than two pixels and a sampled octagon for tiny grains.
+              // wider than two pixels. It tessellates the smaller conics
+              // into octagons, with a single edge per quadrant for the
+              // smallest grains.
               if (radius>1) {
                 const double d=std::hypot(px+.5-x,py+.5-y);
                 coverage=unit(radius+.5-d)*IrisClip::Row::coverageOf(mask);
@@ -382,7 +385,7 @@ class IrisRaster {
                 for (int sample=0;sample<4;++sample) {
                   const double dx=std::abs(px+IrisClip::Row::sampleX(sample)-x);
                   const double dy=std::abs(py+IrisClip::Row::sampleY(sample)-y);
-                  if ((mask&(1<<sample))&&std::max(dx,dy)+.414213562373095*std::min(dx,dy)<radius)
+                  if ((mask&(1<<sample))&&std::max(dx,dy)+conicEdge*std::min(dx,dy)<radius)
                     coverage+=.25;
                 }
               }

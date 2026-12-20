@@ -718,7 +718,10 @@ class MaterialParticles {
     return material==4?.2:material==17?.08:1;
   }
 
-  static double* spin(Particle& b) { return b.material==4?&b.foil.spin:nullptr; }
+  double* spin(Particle& b) {
+    if (b.material==18) return &jellies_->state(b.reefSlot).spin;
+    return b.material==4?&b.foil.spin:nullptr;
+  }
 
   static void warmFoam(Particle& foam,double warmth,double radius,double distance) {
     const double contact=std::max(0.0,1-distance/(foam.r+radius));

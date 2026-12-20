@@ -31,7 +31,9 @@ async (dense=false)=>{
     }
     if(!dense&&frame===6){
       scene.release();material=4;take.add('material',4);
-      stamp(110,120);stamp(135,148);
+      const bell=scene.bodies.find(body=>body.mat===18);
+      stamp(Math.round(bell.x+bell.r*.82),Math.round(bell.y));
+      stamp(135,148);
     }
     if(!dense&&frame===8){
       scene.release();material=18;take.add('material',18);stamp(66,85);

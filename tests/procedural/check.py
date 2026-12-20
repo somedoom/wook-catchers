@@ -2090,6 +2090,103 @@ def check_jelly_motion(page,executable):
               f"{len(test['states'])} sampled poses, maximum arm error {worst:.2g} pixels.")
 
 
+def check_glass_jelly_motion(browser,url,executable):
+    # Read live material state at the same screen capture used by the export.
+    # The production solver, recorder and file download all run normally.
+    studio=(ROOT/"dist/studio.js").read_text()
+    capture=" drawMaterial();\n grade(ctx,canvasGrade);"
+    assert studio.count(capture)==1
+    studio=studio.replace(capture,capture+"""
+ if(window.glassJellyFrames&&mode===15){
+  const bodies=physics.bodies;
+  window.glassJellyFrame={
+   arms:bodies.filter(b=>b.mat===18).flatMap(b=>b.arms.flatMap(arm=>arm.nodes.map(n=>[n.x,n.y,n.px,n.py]))),
+   glitter:bodies.filter(b=>b.mat===4).map(b=>[b.x,b.y,b.vx,b.vy])
+  };
+ }
+""")
+    for width in (390,1220):
+        page=browser.new_page(viewport={"width":width,"height":850})
+        page.add_init_script("""()=>{
+          let seed=40992;
+          Math.random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+          const random=crypto.getRandomValues.bind(crypto);
+          crypto.getRandomValues=array=>{
+            if(array instanceof Uint32Array&&array.length===1){array[0]=91377;return array;}
+            return random(array);
+          };
+        }""")
+        page.route("**/studio.js*",lambda route:route.fulfill(content_type="text/javascript",body=studio))
+        page.goto(url)
+        page.locator("#matNext").click()
+        page.get_by_role("button",name="Moon jellies",exact=True).click()
+        screen=page.locator("#screen")
+        screen.scroll_into_view_if_needed()
+        box=screen.bounding_box()
+        for row in range(3):
+            for col in range(5):
+                screen.click(position={"x":box["width"]*(.23+col*.135),"y":box["height"]*(.29+row*.19)})
+        page.locator("#modeBanks").get_by_role("button",name="Eyes",exact=True).click()
+        page.get_by_role("button",name="Glass eye",exact=True).click()
+        page.evaluate("""()=>{
+          window.glassJellyFrames=[];
+          const original=HTMLCanvasElement.prototype.toBlob;
+          HTMLCanvasElement.prototype.toBlob=function(...args){
+            if(this.id==='screen'&&args[1]==='image/webp')window.glassJellyFrames.push(window.glassJellyFrame);
+            return original.apply(this,args);
+          };
+        }""")
+        page.locator("#play").click()
+        for material in ("Moon jellies","Glitter"):
+            if material=="Glitter":
+                page.locator("#matPrev").click()
+                page.get_by_role("button",name="Glitter",exact=True).click()
+            screen.scroll_into_view_if_needed()
+            box=screen.bounding_box()
+            screen.click(position={"x":box["width"]*.34,"y":box["height"]*.38})
+            for step in range(12):
+                page.mouse.move(box["x"]+box["width"]*(.34+step*.022),
+                                box["y"]+box["height"]*(.46+step*.018))
+                if step==0:
+                    page.mouse.down()
+                page.wait_for_timeout(20)
+            page.mouse.up()
+            page.wait_for_timeout(520)
+        page.locator("#stop").click()
+        page.locator("#export").click()
+        with page.expect_download() as download:
+            page.locator("#downloadProceduralLoop").click()
+        data=download.value.path().read_bytes()
+        refs=page.evaluate("window.glassJellyFrames")
+        result=native_output(executable,data,["material-state"])
+        assert result.returncode==0 and data[4] in (29,30) and data[7]==15
+        actual=[]
+        for row in result.stdout.decode().splitlines():
+            kind,*values=row.split()
+            if kind.isdigit():
+                actual.append({"arms":[],"glitter":[]})
+            elif kind=="n":
+                actual[-1]["arms"].append(list(map(float,values)))
+            elif kind=="g":
+                x,y,_,vx,vy,*_=map(float,values)
+                actual[-1]["glitter"].append([x,y,vx,vy])
+        assert len(actual)==len(refs)>=12
+        assert any(len(frame["arms"])>=15*9*13 for frame in refs)
+        assert sum(bool(frame["glitter"]) for frame in refs)>=5
+        errors={"arms":0,"glitter":0}
+        for i,(a,b) in enumerate(zip(actual,refs)):
+            for group in errors:
+                assert len(a[group])==len(b[group]),(width,i,group,len(a[group]),len(b[group]))
+                for row,ref in zip(a[group],b[group]):
+                    errors[group]=max(errors[group],max(abs(x-y) for x,y in zip(row,ref)))
+        # The arm lattice can separate at a rounding boundary under different
+        # browser frame schedules. Keep the permissible drift below one pixel.
+        assert errors["arms"]<.125 and errors["glitter"]<.03,(width,errors)
+        print(f"PASS Glass Eye mixed motion at {width}px, {len(refs)} frames. "
+              f"Maximum tentacle and Glitter state errors {errors['arms']:.2g}/{errors['glitter']:.2g}.")
+        page.close()
+
+
 def check_glass_brush_sizes(page,executable):
     fixture=Path(__file__).with_name("glass-brush-fixture.js").read_text()
     expected=page.evaluate(fixture)
@@ -2462,6 +2559,7 @@ def main():
                     check_glass_brush_sizes(page, executable)
                     assert native_output(executable,b"",["path-winding"]).returncode==0
                     check_jelly_motion(page, executable)
+                    check_glass_jelly_motion(browser, url, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)

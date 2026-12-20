@@ -798,6 +798,13 @@ $('folds').onchange=()=>{
 };
 function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  if(!inside(p))return;
+ if(mode===15){
+  // Apply the same fractional input that the procedural loop will replay.
+  const sample=value=>Math.round(value*65536)/65536;
+  p={x:sample(p.x),y:sample(p.y)};
+  if(previous)previous={x:sample(previous.x),y:sample(previous.y)};
+  pressure=sample(pressure*255)/255;
+ }
  if(!hasPaint&&!paintHistory){
   paintHistory=newRecording(performance.now(),true);
   paintHistory.irisCheckpoint=exportCheckpoint(paintHistory,true);
@@ -1233,7 +1240,9 @@ function tick(now){
   return;
  }
  if(now-lastDraw<1000/30-1)return;
- const dt=Math.min(.16,(now-lastDraw)/1000);lastDraw=now;
+ const elapsed=Math.min(.16,(now-lastDraw)/1000);lastDraw=now;
+ // Match the time increment recorded by the WOOK Glass Eye cues.
+ const dt=mode===15?Math.round(elapsed*1e8)/1e8:elapsed;
  if(state==='processing')return;
  if(audioMode){drawAudioPreview(now,dt);return;}
  if(!$('jellyTempo').hidden)$('jellyLamp').style.opacity=.17+.83*(.5+.5*Math.cos(2*Math.PI*beatAt(now)))**1.75;

@@ -1,5 +1,5 @@
 async (options) => {
-  const {extended=false,glitter=false,mixed=false,checkpoint=false,timed=false,effect=20}=options??{};
+  const {extended=false,glitter=false,mixed=false,checkpoint=false,timed=false,effect=20,lava=false}=options??{};
   const {makeLoopRecording,encodeLoop}=await import('./loops.js');
   const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
   const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -25,7 +25,7 @@ async (options) => {
   const background=light.getImageData(0,0,240,240);
   const physics=makeMaterialPhysics(), pigment=makePigment(), optics=makeLiquidOptics();
   const flow=makeModeFlow(), warp=createMaterialEffects(), response=makeResponseRecorder();
-  const initial={mode:effect,material:glitter?4:2,materialSize:100,fold:10,
+  const initial={mode:effect,material:lava?6:glitter?4:2,materialSize:100,fold:10,
                  seed:100,phase:Math.fround(.65),flowTime:Math.fround(.29)};
   let record=makeLoopRecording(initial);
   const snapshots=[],telemetry=[],tints=[];
@@ -82,7 +82,7 @@ async (options) => {
     let raw;
     prototype.putImageData=function(image,...args){raw=image;return old.call(this,image,...args);};
     let rendered;
-    try{rendered=optics(pigment.shade(background,flowTime,physics,10,mode),physics,background,0,pigment);}
+    try{rendered=optics(pigment.shade(background,lava?flowTime+phase:flowTime,physics,10,mode),physics,background,0,pigment);}
     finally{prototype.putImageData=old;}
     output.fillStyle='#000';output.fillRect(0,0,240,240);
     const input={...gesture,grid};
@@ -107,21 +107,27 @@ async (options) => {
     if(tick===4){if(extended)usePhase(1.75);place(146,125,188,true);place(159,139,188,true);}
     if(extended&&tick===6){
       startPalette([0xffffff,0x000000,0xb65cff,0xff9d32],checkpoint?125:75);
-      usePhase(3.875);place(136,112,175);
+      usePhase(3.875);
+      if(lava&&mixed)chooseMaterial(4);
+      place(136,112,175);
     }
     if(tick===8){
       mode=effect!==20?effect:extended?0:7;grid=extended?2:5;record.add('mode',mode);
       if(extended){folds=8;record.add('fold',folds);}
       else record.add('grid',grid);
     }
+    if(lava&&mixed&&tick===17){
+      chooseMaterial(6);place(113,106,192);
+      chooseMaterial(2);place(112,108,175);
+    }
     if(checkpoint&&tick===18)record=makeLoopRecording({mode,material,fold:folds,
       materialSize:size,seed,phase,flowTime},{timed});
-    if(tick===18&&physics.bubbles.length){
+    if(tick===18&&!lava&&physics.bubbles.length){
       const b=extended?physics.bubbles.find(b=>b.tint?.palette):physics.bubbles[0];
       if(b){record.add('pop',Math.round(b.x),Math.round(b.y),Math.round(b.r));
       physics.pop(b);}
     }
-    if(tick===22){tint=0;palette=null;record.add('naturalTint');if(mixed)chooseMaterial(4);place(83,80,181);}
+    if(tick===22){tint=0;palette=null;record.add('naturalTint');if(mixed)chooseMaterial(lava?6:4);place(83,80,181);}
     if(tick===63){record.add('reset');physics.clear();mode=20;grid=2;folds=10;tint=0;palette=null;flowTime=clock=0;phase=.65;seed=10;}
     if(tick===65){place(22,119,208);place(120,119,220,true);}
     if(timed && tick>=18){
@@ -157,13 +163,16 @@ async (options) => {
     telemetry.push([frame,mode,grid,physics.bubbles.length,physics.bursts.length]);
     for(const b of physics.bubbles)telemetry.push(['f',b.x,b.y,b.r,b.vx,b.vy,b.age,b.axis,b.squash]);
     for(const b of physics.bursts)telemetry.push(['b',b.x,b.y,b.r,b.phase,b.age,b.vx,b.vy,b.duration]);
-    for(const b of physics.bodies)telemetry.push(['g',b.x,b.y,b.r,b.vx,b.vy,b.age,b.angle,b.spin]);
+    for(const b of physics.bodies){
+      if(b.mat===6)telemetry.push(['l',b.x,b.y,b.r,b.vx,b.vy,b.warmth,b.travelX,b.travelY]);
+      else telemetry.push(['g',b.x,b.y,b.r,b.vx,b.vy,b.age,b.angle,b.spin]);
+    }
     tints.push([frame,...physics.bubbles.map(b=>tintNow(b.tint)),-1,...physics.bursts.map(b=>tintNow(b.tint))]);
     if(timed||(mixed?[0,4,6,8,18,22,57,63,94,95]:glitter?[0,4,8,18,22,63,95]:extended?[4,6,8,18,22,46,63]:[0,4,6,8,18,22,46,57,63,94,95]).includes(tick))capture(frame);
     record.capture(tick===0||tick===8||tick===63||checkpoint&&tick===18);
   }
   const legacy=encodeLoop(record,0);
   return {file:encode(checkpoint?encodeCheckpointLoop(record,0):legacy),
-    legacyCheckpoint:timed?encode(encodeCheckpointLoop({...record,timedClips:undefined},0)):null,
+    legacyCheckpoint:timed&&!lava?encode(encodeCheckpointLoop({...record,timedClips:undefined},0)):null,
     snapshots,telemetry,tints};
 }

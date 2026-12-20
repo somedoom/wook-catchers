@@ -3,6 +3,7 @@
 #include "Grade.h"
 #include "GlitterOptics.h"
 #include "Kaleidoscope.h"
+#include "LavaOptics.h"
 #include "MaterialResponse.h"
 #include "MaterialProjection.h"
 #include "MirrorTiles.h"
@@ -12,15 +13,63 @@
 
 namespace wook {
 
+// The base pigment is sampled both directly and through soap refraction.
+class ParticleSurface {
+ public:
+  explicit ParticleSurface(const MaterialReplay& player)
+      : glitter_(player.particles(),colours_.data()),
+        lava_(player.particles(),player.artTime(),player.mode()==6,colours_.data()),
+        hasGlitter_(player.particles().size()>player.particles().lavaCount()) {
+    for (size_t i=0; i<player.particles().size(); ++i)
+      colours_[i]=player.tintAt(player.particles().bodies()[i].tint());
+  }
+
+  void row(int y,Rgba* pixels,uint8_t* ids=nullptr) const {
+    if (hasGlitter_) glitter_.row(y,pixels);
+    else std::fill_n(pixels,displaySide,Rgba{});
+    if (ids) std::fill_n(ids,displaySide,hasGlitter_?4:0);
+    lava_.row(y,pixels,ids);
+  }
+
+  Rgba sample(int x,int y) const { return cachedRow(y).pixels[x]; }
+
+  void identities(int y,uint8_t* ids) const {
+    const auto& row=cachedRow(y);
+    std::copy(row.ids.begin(),row.ids.end(),ids);
+  }
+
+ private:
+  struct Row {
+    std::array<Rgba,displaySide> pixels;
+    std::array<uint8_t,displaySide> ids;
+    int y=-1;
+  };
+  std::array<uint32_t,MaterialParticles::capacity> colours_;
+  GlitterOptics glitter_;
+  LavaOptics lava_;
+  bool hasGlitter_;
+  mutable std::array<Row,4> rows_;
+  mutable size_t next_=0;
+
+  const Row& cachedRow(int y) const {
+    for (const auto& entry : rows_) if (entry.y==y) return entry;
+    auto& entry=rows_[next_];
+    next_=(next_+1)%rows_.size();
+    entry.y=y;
+    row(y,entry.pixels.data(),entry.ids.data());
+    for (auto& pixel : entry.pixels) pixel=throughCanvas(pixel);
+    return entry;
+  }
+};
+
 // Render a sampled tick to opaque display scanlines. The caller supplies
 // scratch for at most two source rows; Free Play can use a single output row.
 class MaterialDisplay {
  public:
   explicit MaterialDisplay(const MaterialReplay& player)
-      : glitter_(player.glitter(), [&](PaintTint tint){return player.tintAt(tint);}),
-        under_(glitter_), films_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }),
+      : under_(player), films_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }),
         spray_(player.soap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
-        mode_(player.mode()), hasGlitter_(player.glitter().size()!=0),
+        mode_(player.mode()), hasParticles_(player.particles().size()!=0),
         hasSoap_(player.soap().filmCount()!=0 || player.soap().burstCount()!=0),
         tiles_(player.grid()), kaleido_(player.folds(), player.artTime()),
         projection_(player.mode(),player.artTime(),player.folds(),player.focusX(),player.focusY()) {
@@ -74,20 +123,20 @@ class MaterialDisplay {
   }
 
   void materialFilmRow(int y,Rgba* output) const {
-    if (!hasSoap_) glitter_.row(y,output);
-    else if (!hasGlitter_) films_.row(y,output,studioSoftbox);
+    if (!hasSoap_) under_.row(y,output);
+    else if (!hasParticles_) films_.row(y,output,studioSoftbox);
     else films_.row(y,output,studioSoftbox,[&](int x,int row){return under_.sample(x,row);});
   }
 
-  void responseRow(int y,Rgba* output) const {
-    uint8_t ids[displaySide];
-    std::fill_n(ids,displaySide,hasGlitter_?4:0);
+  void responseRow(int y,Rgba* output,uint8_t* identities=nullptr) const {
+    uint8_t local[displaySide];
+    auto* ids=identities?identities:local;
     if (hasSoap_) {
-      const auto under=[&](int x,int row){return hasGlitter_?under_.sample(x,row):Rgba{};};
+      const auto under=[&](int x,int row){return hasParticles_?under_.sample(x,row):Rgba{};};
+      if (hasParticles_) under_.identities(y,ids);
+      else std::fill_n(ids,displaySide,0);
       films_.row(y,output,studioSoftbox,under,ids);
-    } else {
-      glitter_.row(y,output);
-    }
+    } else under_.row(y,output,ids);
     for (int x=0;x<displaySide;++x) output[x]=responsePixel(ids[x],output[x].a);
   }
 
@@ -100,13 +149,12 @@ class MaterialDisplay {
   }
 
  private:
-  GlitterOptics glitter_;
-  GlitterRows under_;
+  ParticleSurface under_;
   SoapOptics films_;
   SoapSpray spray_;
   ColourGrade grade_;
   uint8_t mode_;
-  bool hasGlitter_,hasSoap_;
+  bool hasParticles_,hasSoap_;
   MirrorTiles tiles_;
   Kaleidoscope kaleido_;
   MaterialProjection projection_;

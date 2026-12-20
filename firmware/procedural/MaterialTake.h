@@ -37,7 +37,7 @@ class MaterialTake {
 
  private:
   struct Cursor {
-    Cursor(Source source,Glitter::Workspace& work) : player(source,work) {}
+    Cursor(Source source,MaterialParticles::Workspace& work) : player(source,work) {}
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 
@@ -55,7 +55,7 @@ class MaterialTake {
     }
   };
   LoopTimeline timeline_;
-  Glitter::Workspace work_;
+  MaterialParticles::Workspace work_;
   Cursor first_, second_;
   bool ready_ = false;
 };

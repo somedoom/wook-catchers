@@ -5,7 +5,7 @@
 
 namespace wook {
 
-// Read the bounded SNP1 payload in place. Only the renderer's simulation
+// Read the bounded checkpoint payload in place. Only the renderer's simulation
 // state is restored, and the source is never copied into RAM.
 class CheckpointReader {
  public:
@@ -52,11 +52,12 @@ class CheckpointReader {
     return value;
   }
 
-  void trackCount(uint8_t count) { tracks_ = count; }
+  uint16_t trackIndex() { return loop_.taggedCheckpoint()?word():byte(); }
+  void trackCount(uint16_t count) { tracks_ = count; }
 
   PaintTint tint() {
     PaintTint tint;
-    tint.track = byte();
+    tint.track = trackIndex();
     if (tint.track) {
       tint.offset = number(8);
       if (tint.track > tracks_ || tint.offset < 0) good_ = false;
@@ -71,7 +72,7 @@ class CheckpointReader {
   const Loop& loop_;
   uint32_t offset_ = 0;
   bool good_ = true;
-  uint8_t tracks_ = 0;
+  uint16_t tracks_ = 0;
 
   template<size_t Count>
   uint64_t bits() {

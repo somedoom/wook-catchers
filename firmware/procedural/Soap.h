@@ -11,6 +11,7 @@ namespace wook {
 struct SoapFilm {
   double x, y, r, vx, vy, age, phase, rate, life, rimTime, rimLife, squash, axis;
   PaintTint tint;
+  bool popped;
 };
 
 struct SoapBurst {
@@ -39,6 +40,7 @@ class Soap {
       reader.numbers(b.x,b.y,b.r,b.vx,b.vy,b.age,b.phase,b.rate,b.life,
                      b.rimTime,b.rimLife,b.squash,b.axis);
       b.tint = reader.tint();
+      b.popped = false;
       if (!reader.good() || b.r < 1 || b.r > 60 || b.life <= 0) return false;
     }
     for (size_t i = 0; i < bursts; ++i) {
@@ -132,7 +134,7 @@ class Soap {
     for (size_t i = filmCount_; i > 0; --i) {
       auto& b = films_[i - 1];
       if (contain(b, .32) && b.y < 120) b.rimTime += materialStep;
-      if (b.age > b.life || b.rimTime > b.rimLife) pop(i - 1, recoil);
+      if (b.popped || b.age > b.life || b.rimTime > b.rimLife) pop(i - 1, recoil);
     }
   }
 

@@ -487,7 +487,115 @@ def check_projections(page, executable):
               f"{worst}/{mean:.3f}")
 
 
-def check_checkpoint_download(browser, url, executable, mode=20, name="Free play"):
+def check_lava(page, executable):
+    code = Path(__file__).with_name("material-fixture.js").read_text()
+    visible = [i+c for i in range(0,240*240*4,4)
+               if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2
+               for c in range(3)]
+    empty = base64.b64decode(page.evaluate("""async ()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makeLoopRecording}=await import('./loops.js');
+      const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
+      const {naturalColour}=await import('./colour.js');
+      const initial={mode:20,material:6,phase:.65,flowTime:0,seed:10,fold:10,size:100,grid:2,
+                     colour:naturalColour(),brushDistance:0};
+      const record=makeLoopRecording(initial,{timed:true});
+      record.checkpoint=captureCheckpoint(makeMaterialPhysics().checkpoint(),initial);
+      record.capture(true);
+      record.clock(.04);record.brush({x:112,y:120},.7,null,false);
+      record.physics(2,true);record.capture(false);
+      return btoa(String.fromCharCode(...encodeCheckpointLoop(record,0)));
+    }"""))
+    assert empty[4]==13 and empty[-4:]==b"SNP1" and compare_events(executable,empty)==2
+    before = native_output(executable,empty,["material-screen","0"])
+    after = native_output(executable,empty,["material-screen","1"])
+    assert before.returncode==after.returncode==0
+    assert not any(before.stdout[i] for i in range(len(before.stdout)) if i%4!=3)
+    assert any(after.stdout[i] for i in range(len(after.stdout)) if i%4!=3)
+
+    for mode,mixed in ((6,False),(20,False),(6,True),(20,True)):
+        take = page.evaluate(code, {"effect":mode,"checkpoint":True,"timed":True,"lava":True,
+                                    "mixed":mixed,"extended":True})
+        data = base64.b64decode(take["file"])
+        assert data[4]==13 and data[-4:]==b"SNP2" and compare_events(executable,data)==10
+        assert any(row[0]=="l" for row in take["telemetry"])
+        if mixed:
+            assert any(row[0]=="g" for row in take["telemetry"])
+            # This fixture skips manual pops and paints a film into fresh lava.
+            assert take["snapshots"][0]["hasBurst"]
+        check_motion(executable,data,take["telemetry"])
+        largest = mean = 0
+        for frame in take["snapshots"]:
+            expected = base64.b64decode(frame["screen"])
+            actual = native_output(executable,data,["material-screen",str(frame["tick"])])
+            assert actual.returncode==0 and len(actual.stdout)==len(expected)
+            errors = [abs(expected[i]-actual.stdout[i]) for i in visible]
+            largest = max(largest,max(errors))
+            mean = max(mean,sum(errors)/len(errors))
+            if frame["profile"]:
+                ref = base64.b64decode(frame["profile"])
+                response = native_output(executable,data,["material-profile",str(frame["tick"])])
+                assert response.returncode==0 and len(response.stdout)==len(ref)
+                assert sum(abs(a-b) for a,b in zip(ref,response.stdout))/len(ref)<=.04
+        assert largest <= (42 if mixed else 3) and mean <= (.30 if mixed else .04), (
+            mode,mixed,largest,mean)
+        print(f"PASS Lava motion and display in mode {mode}, mixed={mixed}, "
+              f"maximum/mean RGB errors {largest}/{mean:.3f}")
+
+        if mode==6 and not mixed:
+            length = struct.unpack_from("<I",data,len(data)-8)[0]
+            off = len(data)-8-length
+            tracks = struct.unpack_from("<H",data,off+46)[0]
+            particle = off+55
+            for _ in range(tracks):
+                particle+=2+3*data[particle]
+            assert data[off+50:off+52]==bytes(2) and data[particle]==6
+            for malformed in (
+                data[:particle]+bytes([18])+data[particle+1:],
+                data[:particle+49]+struct.pack("<d",1.1)+data[particle+57:],
+                data[:off+46]+struct.pack("<H",303)+data[off+48:],
+                data[:4]+bytes([12])+data[5:],
+            ):
+                assert native_output(executable,malformed,["material-state"]).returncode==11
+
+            events = [["s",30,104,108],["e",95],["p",135,40],["s",280,109,110],
+                      ["f",610,40],["p",810,38],["m",845,139,124],["p",870,25],
+                      ["e",885],["p",995,38],["p",1200,40]]
+            sampled = page.evaluate("""async ({file,events})=>{
+              const response=await fetch('firmware-sim.wasm');
+              const api=(await WebAssembly.instantiate(await response.arrayBuffer())).instance.exports;
+              api._initialize();
+              const input=Uint8Array.from(atob(file),c=>c.charCodeAt(0));
+              new Uint8Array(api.memory.buffer,api.wook_input(),input.length).set(input);
+              if(api.wook_open(input.length)||!api.wook_frames())throw Error('Open failed');
+              function render(now,dt){
+                if(!api.wook_render(0,now,dt))throw Error('Render failed');
+                const rgba=new Uint8Array(api.memory.buffer,api.wook_pixels(),240*240*4);
+                let binary='';
+                for(let i=0;i<rgba.length;i+=8192)binary+=String.fromCharCode(...rgba.subarray(i,i+8192));
+                return btoa(binary);
+              }
+              const base=render(0,0), frames=[];
+              for(const [op,now,a,b] of events){
+                if(op==='f'||op==='p'){
+                  const frame=render(now,a);
+                  if(op==='p')frames.push(frame);
+                }else api.wook_touch({s:0,m:1,e:2,c:3}[op],a??120,b??120,now);
+              }
+              return {base,frames};
+            }""", {"file":take["file"],"events":events})
+            expected = page.evaluate(Path(__file__).with_name("touch-fixture.js").read_text(),
+                                     {"mode":"lava","grid":1,"frames":[sampled["base"]]*2,
+                                      "events":events,"profile":[.63,.57,.21]})
+            assert len(sampled["frames"])==len(expected)
+            assert any(frame!=sampled["base"] for frame in sampled["frames"])
+            for wasm,studio in zip(sampled["frames"],expected):
+                raw,ref=base64.b64decode(wasm),base64.b64decode(studio)
+                assert max(abs(raw[i]-ref[i]) for i in visible)<=2
+            print("PASS Lava tap, hold, drag and release in the browser firmware simulator")
+
+
+def check_checkpoint_download(browser, url, executable, mode=20, name="Free play", lava=False):
     reports = []
     for width in (390, 1220):
         page = browser.new_page(viewport={"width":width,"height":850})
@@ -497,16 +605,21 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
             bank = "Motion" if mode==6 else "Studio"
             page.locator("#modeBanks").get_by_role("button",name=bank,exact=True).click()
             page.get_by_role("button",name=name,exact=True).click()
-        # Both populations are painted before recording is armed.
         box = screen.bounding_box()
-        screen.click(position={"x":box["width"]*.46,"y":box["height"]*.51})
-        page.get_by_role("button", name="Glitter", exact=True).click()
-        if mode==13:
-            screen.focus()
-            for _ in range(4):
-                screen.press("ArrowRight")
+        if lava:
+            page.get_by_role("button",name="Lava",exact=True).click()
+            for fraction in (.39,.53,.69):
+                screen.click(position={"x":box["width"]*fraction,"y":box["height"]*.56})
         else:
-            screen.click(position={"x":box["width"]*.69,"y":box["height"]*.49})
+            # Both populations are painted before recording is armed.
+            screen.click(position={"x":box["width"]*.46,"y":box["height"]*.51})
+            page.get_by_role("button", name="Glitter", exact=True).click()
+            if mode==13:
+                screen.focus()
+                for _ in range(4):
+                    screen.press("ArrowRight")
+            else:
+                screen.click(position={"x":box["width"]*.69,"y":box["height"]*.49})
         page.evaluate("""() => {
           const original=HTMLCanvasElement.prototype.toBlob;
           window.checkpointFrames=[];
@@ -540,12 +653,15 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
             button.click()
         data = download.value.path().read_bytes()
         assert download.value.suggested_filename == "wook_procedural.bin"
-        assert data[4] == 12 and data[7] == mode
+        assert data[4] == (13 if lava else 12) and data[7] == mode
         state = native_output(executable, data, ["material-state"])
         assert state.returncode == 0
         first_frame = state.stdout.decode().splitlines()
-        assert int(first_frame[0].split()[3]) > 0 and any(row.startswith("g ") for row in first_frame), (
-            width,first_frame[:8])
+        if lava:
+            assert first_frame[1].startswith("l "), (width,first_frame[:8])
+        else:
+            assert int(first_frame[0].split()[3]) > 0 and any(row.startswith("g ") for row in first_frame), (
+                width,first_frame[:8])
         captured = page.evaluate("window.checkpointFrames")
         assert compare_events(executable,data) == len(captured) and len(captured) >= 4
         max_error = 0
@@ -845,8 +961,10 @@ def main():
                     check_checkpoint(page, executable)
                     check_timing(page, executable)
                     check_projections(page, executable)
+                    check_lava(page, executable)
                     for mode,name in ((20,"Free play"),(6,"Lava lamp"),(13,"Crystal cave"),(14,"Solar flare")):
                         check_checkpoint_download(browser, url, executable, mode, name)
+                    check_checkpoint_download(browser, url, executable, 6, "Lava lamp", lava=True)
                     check_mirror(page, executable)
                     check_kaleidoscope(page, executable)
                     check_brush(page, executable)

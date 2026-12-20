@@ -15,6 +15,7 @@ static_assert(sizeof(Rgba)==4,"Canvas requires packed RGBA");
 std::array<uint8_t,Loop::maxBytes> input;
 Raster first,second,scratch,combined,output;
 MaterialResponseMap profile;
+TouchResponse response;
 MaterialTouchSession gesture;
 TouchView view{MaterialTouch::Mode::Free,1,10};
 alignas(MaterialTake) uint8_t takeStorage[sizeof(MaterialTake)];
@@ -35,7 +36,7 @@ bool renderFrame(uint16_t frame) {
   const auto& primary=take->outgoing();
   MaterialDisplay optics(primary);
   drawRaster(optics,first.data(),scratch.data());
-  rasterResponse(optics,scratch.data(),profile);
+  response=rasterResponse(optics,scratch.data(),profile,true);
   view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
@@ -103,8 +104,6 @@ int wook_render(uint32_t position,double now,double dt) {
     return 1;
   }
   gesture.follow(view,now);
-  TouchResponse response;
-  response.map=&profile;
   gesture.advance(now,std::min(100.0,dt),response,response);
   const auto read=[&](int x,int y){return base[y*side+x];};
   for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)

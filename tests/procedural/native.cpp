@@ -37,7 +37,7 @@ static void paintSoap(const wook::MaterialReplay& player, wook::Rgba* pixels) {
 }
 
 static int material(wook::Source source, const char* command, bool display = false) {
-  wook::Glitter::Workspace work;
+  wook::MaterialParticles::Workspace work;
   wook::MaterialReplay player(source,work);
   const auto result = player.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
@@ -69,11 +69,15 @@ static int material(wook::Source source, const char* command, bool display = fal
         printf("b %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                b.x,b.y,b.r,b.phase,b.age,b.vx,b.vy,b.duration);
       }
-      const auto& glitter=player.glitter();
-      for (size_t i=0; i<glitter.size(); ++i) {
-        const auto& b=glitter.flakes()[i];
-        printf("g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
-               b.x,b.y,b.r,b.vx,b.vy,b.age,b.angle,b.spin);
+      const auto& particles=player.particles();
+      for (size_t i=0; i<particles.size(); ++i) {
+        const auto& b=particles.bodies()[i];
+        if (b.material==6)
+          printf("l %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.lava.warmth,b.lava.travelX,b.lava.travelY);
+        else
+          printf("g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.foil.age,b.foil.angle,b.foil.spin);
       }
     }
     return 0;
@@ -101,7 +105,7 @@ static int material(wook::Source source, const char* command, bool display = fal
 
 static int materialProfile(wook::Source source,unsigned at) {
   constexpr int side=wook::displaySide;
-  wook::Glitter::Workspace work;
+  wook::MaterialParticles::Workspace work;
   wook::MaterialReplay player(source,work);
   const auto result=player.open();
   if (result!=wook::MaterialReplay::Result::Ok) return 10+static_cast<int>(result);

@@ -2,6 +2,19 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Lava particles, version 13
+
+The firmware-simulator download uses version 13 when a take contains Lava. It preserves version 12 timing and brush inputs. A first-frame checkpoint containing Lava uses the `SNP2` footer magic to identify the tagged particle layout. A take that introduces Lava after its starting frame may still use an `SNP1` checkpoint.
+
+In `SNP2`, the palette count, active palette index and each tint’s palette index are unsigned little-endian 16-bit values. This allows up to 302 simultaneous palette tracks. Use an unsigned 16-bit count for the combined particle population, up to 440. Preserve the particle order so retirement and mixed contacts match Studio. Each entry starts with one material byte followed by its fields and tint.
+
+| Material | Binary64 fields before the tint |
+| --- | --- |
+| Glitter (4) | X, Y, radius, X velocity, Y velocity, angle, spin, phase and age |
+| Lava (6) | X, Y, radius, X velocity, Y velocity, phase, warmth, X advection and Y advection |
+
+Soap films, bursts, the shared current and the rest of the checkpoint use the same layouts as version 11. Lava motion, temperature and tint generate the visible surface at playback. Only simulation inputs and state are stored in the file.
+
 ## Procedural input timing, version 12
 
 The firmware-simulator download uses version 12. It keeps the version 11 starting checkpoint, then records Studio’s physics updates and fractional pointer inputs in their original order within the 12 Hz clips. The original browser frame player, preset packs and device USB transfer use their existing formats.

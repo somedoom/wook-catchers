@@ -8,7 +8,7 @@ namespace wook {
 
 struct PaintTint {
   uint32_t solid = 0;
-  uint8_t track = 0;
+  uint16_t track = 0;
   double offset = 0;
   PaintTint() = default;
   explicit PaintTint(uint32_t color) : solid(color) {}
@@ -71,12 +71,10 @@ inline uint32_t mix(uint32_t first, uint32_t second, double amount) {
 // slots its live objects still reference when reserving the next palette.
 class PaletteBank {
  public:
-  // Soap can put a different track on each of 56 films and 24 bursts.
-  // Glitter allocates and retires groups of six in order. Its 440 slots
-  // can hold 74 distinct deposits, including the partially retired one.
-  static constexpr size_t soapTracks = 56 + 24;
-  static constexpr size_t glitterTracks = (440 + 5) / 6;
-  static constexpr size_t capacity = soapTracks + glitterTracks + 1;
+  // Each soap film or burst may have its own track. Lava uses two particles
+  // per deposit, including a potentially retired member of the oldest pair.
+  static constexpr size_t capacity = 56 + 24 + 221 + 1;
+  static constexpr size_t legacyCapacity = 56 + 24 + (440 + 5) / 6 + 1;
 
   void clear() { current_ = 0; count_ = 0; }
   void natural() { current_ = 0; count_ = 0; }
@@ -85,7 +83,7 @@ class PaletteBank {
   bool begin(uint8_t stops, uint8_t centiseconds, const Used& used) {
     if (stops < 2 || stops > 8 || !centiseconds) return false;
     size_t next = 1;
-    while (next <= capacity && used(static_cast<uint8_t>(next))) ++next;
+    while (next <= capacity && used(static_cast<uint16_t>(next))) ++next;
     if (next > capacity) return false;
     current_ = next;
     count_ = stops;
@@ -103,7 +101,7 @@ class PaletteBank {
         {uint8_t(rgb >> 16),uint8_t(rgb >> 8),uint8_t(rgb)};
   }
 
-  bool restoreTrack(uint8_t index, uint8_t stops, uint8_t centiseconds) {
+  bool restoreTrack(uint16_t index, uint8_t stops, uint8_t centiseconds) {
     if (!index || index > capacity || stops < 2 || stops > 8 || !centiseconds) return false;
     tracks_[index - 1].stops = stops;
     tracks_[index - 1].centiseconds = centiseconds;
@@ -112,7 +110,7 @@ class PaletteBank {
     return true;
   }
 
-  void activate(uint8_t index) {
+  void activate(uint16_t index) {
     current_ = index;
     count_ = index ? tracks_[index - 1].stops : 0;
     nextStop_ = count_;
@@ -150,7 +148,7 @@ class PaletteBank {
     uint8_t stops, centiseconds;
   };
   std::array<Track, capacity> tracks_;
-  uint8_t current_ = 0;
+  uint16_t current_ = 0;
   uint8_t count_ = 0, nextStop_ = 0;
   double phase_ = 0;
 };

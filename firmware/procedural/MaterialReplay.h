@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Checkpoint.h"
-#include "Glitter.h"
+#include "MaterialParticles.h"
 #include "Mixer.h"
 #include "MaterialProjection.h"
 
@@ -11,7 +11,7 @@ class MaterialReplay {
  public:
   enum class Result { Ok, InvalidLoop, UnsupportedScene };
 
-  MaterialReplay(Source source,Glitter::Workspace& work) : loop_(source),work_(work) {}
+  MaterialReplay(Source source,MaterialParticles::Workspace& work) : loop_(source),work_(work) {}
 
   Result open(LoopTimeline* timeline = nullptr) {
     available_ = false;
@@ -35,7 +35,7 @@ class MaterialReplay {
   void rewind() {
     loop_.rewind();
     soap_.clear();
-    glitter_.clear();
+    particles_.clear();
     brush_.start(loop_.settings());
     mode_ = loop_.settings().mode;
     flowTime_ = loop_.settings().flowTime;
@@ -75,7 +75,7 @@ class MaterialReplay {
   }
 
   const Soap& soap() const { return soap_; }
-  const Glitter& glitter() const { return glitter_; }
+  const MaterialParticles& particles() const { return particles_; }
   uint8_t mode() const { return mode_; }
   uint8_t grid() const { return grid_; }
   uint8_t folds() const { return folds_; }
@@ -89,10 +89,10 @@ class MaterialReplay {
 
  private:
   Loop loop_;
-  Glitter::Workspace& work_;
+  MaterialParticles::Workspace& work_;
   Brush brush_;
   Soap soap_;
-  Glitter glitter_;
+  MaterialParticles particles_;
   PaletteBank palettes_;
   Grade grade_;
   uint32_t tint_ = 0;
@@ -120,15 +120,15 @@ class MaterialReplay {
     flowTime_ = reader.number();
     const auto remainder = reader.number(60);
     const auto time = reader.number();
-    const auto tracks = reader.byte(), active = reader.byte();
+    const auto tracks = reader.trackIndex(), active = reader.trackIndex();
     const auto films = reader.byte(), bursts = reader.byte();
-    const auto flakes = reader.word();
+    const auto particleCount = reader.word();
     const auto wet = reader.byte();
     if (!reader.good() || !supportedMaterial(material) || !supportedMode(mode_) ||
         size < 25 || size > 250 || folds_ < 4 || folds_ > 16 || folds_ == 14 ||
         (folds_ % 2) || !grid_ || grid_ > 6 || x >= 240 || y >= 240 ||
         grade_.saturation > 200 || grade_.brightness < 35 || grade_.brightness > 180 ||
-        flowTime_ < 0 || time < 0 || remainder < 0 || tracks > PaletteBank::capacity ||
+        flowTime_ < 0 || time < 0 || remainder < 0 || tracks > (loop_.taggedCheckpoint()?PaletteBank::capacity:PaletteBank::legacyCapacity) ||
         active > tracks || wet > 1)
       return false;
     reader.trackCount(tracks);
@@ -140,7 +140,7 @@ class MaterialReplay {
     }
     palettes_.activate(active);
     return soap_.restore(reader, time, films, bursts) &&
-           glitter_.restore(reader, time, flakes, wet) && reader.done();
+           particles_.restore(reader, time, particleCount, wet, loop_.taggedCheckpoint()) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -148,7 +148,7 @@ class MaterialReplay {
            op==Op::FootprintX || op==Op::FootprintY || op==Op::FootprintArea;
   }
 
-  static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4; }
+  static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
   static bool supportedMode(uint8_t mode) {
     return mode == 0 || mode == 6 || mode == 7 || mode == 13 || mode == 14 || mode == 20;
   }
@@ -171,20 +171,20 @@ class MaterialReplay {
     std::array<bool, PaletteBank::capacity + 1> used{};
     for (size_t i = 0; i < soap_.filmCount(); ++i) used[soap_.films()[i].tint.track] = true;
     for (size_t i = 0; i < soap_.burstCount(); ++i) used[soap_.bursts()[i].tint.track] = true;
-    for (size_t i = 0; i < glitter_.size(); ++i) used[glitter_.flakes()[i].tint.track] = true;
-    palettes_.begin(cue.a, cue.b, [&](uint8_t i) { return used[i]; });
+    for (size_t i = 0; i < particles_.size(); ++i) used[particles_.bodies()[i].tintTrack] = true;
+    palettes_.begin(cue.a, cue.b, [&](uint16_t i) { return used[i]; });
   }
 
   static uint32_t rgb(Cue cue) { return uint32_t(cue.a) << 16 | uint32_t(cue.b) << 8 | cue.c; }
 
   void step() {
     soap_.step(mode_,flowTime_,folds_,
-               [&](SoapFilm* films,size_t count){glitter_.step(work_,mode_,flowTime_,folds_,films,count,grip_);},
-               [&](const SoapFilm& film){glitter_.recoil(film);},grip_);
+               [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_);},
+               [&](const SoapFilm& film){particles_.recoil(film);},grip_);
   }
 
   void apply(Cue cue) {
-    const auto recoil=[&](const SoapFilm& film){glitter_.recoil(film);};
+    const auto recoil=[&](const SoapFilm& film){particles_.recoil(film);};
     switch (cue.op) {
       case Op::Clock:
         batchTime_ = cue.wide() / 1e8;
@@ -225,7 +225,7 @@ class MaterialReplay {
         palettes_.clear();
         tint_ = 0;
         soap_.clear();
-        glitter_.clear();
+        particles_.clear();
         work_.wake.clearFeed();
         break;
       default: break;
@@ -233,9 +233,9 @@ class MaterialReplay {
     brush_.apply(cue, [&](Deposit d) {
       const auto tint=palettes_.deposit(d.paletteAlongStroke,clock_,tint_);
       if (d.material==2) soap_.emit(d,tint,recoil);
-      else glitter_.emit(d,tint);
+      else particles_.emit(d,tint);
     }, [&](double x,double y,double dx,double dy,double size) {
-      glitter_.stir(work_,x,y,dx,dy,size);
+      particles_.stir(work_,x,y,dx,dy,size);
       soap_.stir(x,y,dx,dy,size);
     });
   }

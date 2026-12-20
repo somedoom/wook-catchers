@@ -59,6 +59,7 @@ class Loop {
   uint16_t ticks() const { return ticks_; }
 
   uint32_t checkpointSize() const { return checkpointSize_; }
+  bool taggedCheckpoint() const { return taggedCheckpoint_; }
   bool readCheckpoint(uint32_t offset, uint8_t* output, size_t count) const {
     return ready_ && offset <= checkpointSize_ && count <= checkpointSize_ - offset &&
            source_.read(source_.context, checkpointOffset_ + offset, output, count);
@@ -68,6 +69,7 @@ class Loop {
     ready_ = false;
     ticks_ = 0;
     checkpointOffset_ = checkpointSize_ = 0;
+    taggedCheckpoint_ = false;
     if (source_.size < headerSize + 8 || source_.size > maxBytes) return Error::Length;
     uint8_t h[headerSize];
     if (!read(0, h)) return Error::Read;
@@ -77,7 +79,7 @@ class Loop {
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 12 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 13 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || h[11] ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
@@ -90,7 +92,8 @@ class Loop {
       if (source_.size <= minimum) return Error::Length;
       if (!read(source_.size - footerSize, footer)) return Error::Read;
       checkpointSize_ = le32(footer);
-      if (std::memcmp(footer + 4, "SNP1", 4) || !checkpointSize_ ||
+      taggedCheckpoint_ = s.version>=13&&!std::memcmp(footer+4,"SNP2",4);
+      if ((!taggedCheckpoint_&&std::memcmp(footer+4,"SNP1",4)) || !checkpointSize_ ||
           checkpointSize_ > source_.size - minimum) return Error::Trailing;
       end -= footerSize + checkpointSize_;
       checkpointOffset_ = end + 6;
@@ -255,7 +258,7 @@ class Loop {
   Settings settings_{};
   uint32_t offset_ = 0, remaining_ = 0;
   uint16_t ticks_ = 0, index_ = 0, clip_ = 0, inClip_ = 0, length_ = 0, commandTick_ = 0;
-  bool ready_ = false;
+  bool ready_ = false, taggedCheckpoint_ = false;
 
   bool invalidate() { ready_ = false; return false; }
 

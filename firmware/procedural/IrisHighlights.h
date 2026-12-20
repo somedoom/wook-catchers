@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EyeGeometry.h"
+#include "IrisClip.h"
 
 namespace wook {
 
@@ -15,28 +15,40 @@ class IrisHighlights {
     }
   }
 
-  void cornea(const EyeGeometry& eye,Rgba* output) {
+  static void addLight(Rgba& pixel,Rgba tint,double alpha,double coverage,bool sampled) {
+    // The sampled renderer resolves coverage after the additive blend.
+    // Software applies the shape's coverage to the source before blending.
+    const auto channel=[&](int from,int to){
+      const double increment=alpha*from;
+      return clampByte(to+coverage*(sampled?std::min(255.0-to,increment):increment));
+    };
+    pixel.r=channel(tint.r,pixel.r);
+    pixel.g=channel(tint.g,pixel.g);
+    pixel.b=channel(tint.b,pixel.b);
+  }
+
+  void cornea(const EyeGeometry& eye,Rgba* output,const IrisClip* sampled) {
     const double r=eye.radius;
     const Point center{eye.x+(120-eye.x)*.45,eye.y+(120-eye.y)*.45};
     const Point bloom{center.x-.34*r,center.y-.46*r};
     const double spread=r*.62;
     ellipse(bloom,spread,spread,0);
     const double alpha=(eye.slit?58.0:112.0)/255;
-    raster(output,&eye,[&](int x,int y,Rgba& pixel,double coverage) {
+    raster(output,&eye,sampled,[&](int x,int y,Rgba& pixel,double coverage) {
       if (x+.5<center.x-r||x+.5>center.x+r||y+.5<center.y-r||y+.5>center.y+r) return;
       const double t=unit((std::hypot(x+.5-bloom.x,y+.5-bloom.y)-1)/(spread-1));
-      add(pixel,{clampByte(238+17*t),clampByte(250+5*t),255,255},coverage*(1-t)*alpha);
+      addLight(pixel,{clampByte(238+17*t),clampByte(250+5*t),255,255},(1-t)*alpha,coverage,sampled!=nullptr);
     });
     if (!eye.slit) {
-      arc(eye,output,center,.93*r,3.38,4.99,1.35,.83);
-      arc(eye,output,center,.93*r,5.07,5.27,1,.64);
-      arc(eye,output,center,.96*r,.12,1.51,2.1,.66);
-      arc(eye,output,center,.73*r,3.67,4.18,6,.4);
+      arc(eye,output,sampled,center,.93*r,3.38,4.99,1.35,.83);
+      arc(eye,output,sampled,center,.93*r,5.07,5.27,1,.64);
+      arc(eye,output,sampled,center,.96*r,.12,1.51,2.1,.66);
+      arc(eye,output,sampled,center,.73*r,3.67,4.18,6,.4);
     }
     ellipse({center.x-.33*r,center.y-.43*r},.115*r,.053*r,-.63);
-    white(eye,output);
+    white(eye,output,sampled);
     ellipse({center.x-.16*r,center.y-.52*r},.028*r,.028*r,0);
-    white(eye,output);
+    white(eye,output,sampled);
   }
 
  private:
@@ -53,12 +65,6 @@ class IrisHighlights {
   size_t count_=0;
 
   static double unit(double n) { return std::max(0.0,std::min(1.0,n)); }
-
-  static void add(Rgba& pixel,Rgba tint,double alpha) {
-    pixel.r=clampByte(pixel.r+alpha*tint.r);
-    pixel.g=clampByte(pixel.g+alpha*tint.g);
-    pixel.b=clampByte(pixel.b+alpha*tint.b);
-  }
 
   static void over(Rgba& pixel,Rgba tint,double alpha) {
     const double rest=1-alpha;
@@ -80,13 +86,13 @@ class IrisHighlights {
     }
   }
 
-  void white(const EyeGeometry& eye,Rgba* output) {
-    raster(output,&eye,[](int,int,Rgba& pixel,double coverage) {
-      add(pixel,{255,255,255,255},coverage*(217.0/255));
+  void white(const EyeGeometry& eye,Rgba* output,const IrisClip* sampled) {
+    raster(output,&eye,sampled,[&](int,int,Rgba& pixel,double coverage) {
+      addLight(pixel,{255,255,255,255},217.0/255,coverage,sampled!=nullptr);
     });
   }
 
-  void arc(const EyeGeometry& eye,Rgba* output,Point center,double radius,
+  void arc(const EyeGeometry& eye,Rgba* output,const IrisClip* sampled,Point center,double radius,
            double start,double end,double width,double alpha) {
     constexpr int curve=48,cap=12;
     const double half=width*.5;
@@ -97,8 +103,8 @@ class IrisHighlights {
     for (int i=curve;i>=0;--i) points_[count_++]=polar(center,radius-half,start+(end-start)*i/curve);
     const auto root=polar(center,radius,start);
     for (int i=1;i<cap;++i) points_[count_++]=polar(root,half,start+tau*.5*(1+double(i)/cap));
-    raster(output,&eye,[&](int,int,Rgba& pixel,double coverage) {
-      add(pixel,{236,251,255,255},alpha*coverage);
+    raster(output,&eye,sampled,[&](int,int,Rgba& pixel,double coverage) {
+      addLight(pixel,{236,251,255,255},alpha,coverage,sampled!=nullptr);
     });
   }
 
@@ -114,7 +120,7 @@ class IrisHighlights {
     };
     for (int i=0;i<=segments;++i) points_[count_++]=point(i,width*.5);
     for (int i=segments;i>=0;--i) points_[count_++]=point(i,-width*.5);
-    raster(output,nullptr,[&](int,int,Rgba& pixel,double coverage) { over(pixel,ink,alpha*coverage); });
+    raster(output,nullptr,nullptr,[&](int,int,Rgba& pixel,double coverage) { over(pixel,ink,alpha*coverage); });
   }
 
   static Span circleLine(double x,double y,double radius,double scan) {
@@ -158,8 +164,16 @@ class IrisHighlights {
       coverage_[x]+=std::min(span.right,x+1.0)-std::max(span.left,double(x));
   }
 
+  void countSamples(Span span,int sample,const IrisClip::Row& clip) {
+    const double offset=IrisClip::Row::sampleX(sample);
+    const int first=std::max(0,int(std::ceil(span.left-offset)));
+    const int last=std::min(displaySide,int(std::ceil(span.right-offset)));
+    for (int x=first;x<last;++x)
+      if (clip.contains(sample,x+offset)) coverage_[x]+=1;
+  }
+
   template<class Paint>
-  void raster(Rgba* output,const EyeGeometry* eye,const Paint& paint) {
+  void raster(Rgba* output,const EyeGeometry* eye,const IrisClip* sampled,const Paint& paint) {
     double left=displaySide,top=displaySide,right=0,bottom=0;
     for (size_t i=0;i<count_;++i) {
       const auto p=points_[i];
@@ -168,14 +182,15 @@ class IrisHighlights {
     }
     const int first=std::max(0,int(std::floor(left))),last=std::min(displaySide,int(std::ceil(right)));
     if (first>=last) return;
-    constexpr int samples=16;
+    const int samples=sampled?4:16;
     for (int y=std::max(0,int(std::floor(top)));y<std::min(displaySide,int(std::ceil(bottom)));++y) {
       std::fill(coverage_.begin()+first,coverage_.begin()+last,0);
+      const auto mask=sampled?sampled->at(y):IrisClip::Row{};
       for (int sub=0;sub<samples;++sub) {
         const double scan=y+(sub+.5)/samples;
-        const Span aperture=eye?eyeLine(*eye,scan):Span{0,displaySide};
+        const Span aperture=eye&&!sampled?eyeLine(*eye,scan):Span{0,displaySide};
         if (!aperture) continue;
-        const Span pupil=eye?pupilLine(*eye,scan):Span{0,0};
+        const Span pupil=eye&&!sampled?pupilLine(*eye,scan):Span{0,0};
         size_t count=0;
         for (size_t i=0,j=count_-1;i<count_;j=i++) {
           const auto a=points_[i],b=points_[j];
@@ -184,7 +199,8 @@ class IrisHighlights {
         std::sort(crossings_.begin(),crossings_.begin()+count);
         for (size_t i=1;i<count;i+=2) {
           const auto span=intersect({crossings_[i-1],crossings_[i]},aperture);
-          if (pupil) {
+          if (sampled) countSamples(span,sub,mask);
+          else if (pupil) {
             accumulate({span.left,std::min(span.right,pupil.left)});
             accumulate({std::max(span.left,pupil.right),span.right});
           } else accumulate(span);

@@ -1068,6 +1068,7 @@ def check_iris_raster(page,executable):
     fields=("x","y","blink","pressure","scatter")
     for mode in (5,15,16):
         bright_lid_errors=0
+        sampled_inner_errors=[]
         for i,case in enumerate(cases):
             test=page.evaluate(fixture,dict(pose=dict(zip(fields,case)),time=case[-1],mode=mode))
             eye,expected=test["eye"],base64.b64decode(test["output"])
@@ -1089,8 +1090,15 @@ def check_iris_raster(page,executable):
                 assert max(lid_error)<=48 and sum(lid_error)/len(lid_error)<4.6,(i,max(lid_error))
             # Near-closed lids occupy very little area. Keep their mean
             # separate so a sparse blink cannot hide a wider draw regression.
+            if test["sampled"]:
+                sampled_inner_errors.append(sum(error>20 for error in inside_error))
             limit=4.0 if i==2 else 2.25
             assert sum(inside_error)/len(inside_error)<limit,(mode,i,test["sampled"],max(inside_error))
+        if len(sampled_inner_errors)==len(cases):
+            # Thin arcs and grains occupy too few pixels to move the frame
+            # mean far when the blend and sample coverage are out of order.
+            limit={5:440,15:1300,16:325}[mode]
+            assert sum(sampled_inner_errors)<limit, (mode,sampled_inner_errors)
         if mode!=5:
             # Count only the visible stroke outside the lens. The full-frame
             # mean otherwise hides errors where the two lids meet at a blink.

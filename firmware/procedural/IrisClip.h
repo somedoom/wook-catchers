@@ -16,14 +16,23 @@ class IrisClip {
 
   struct Row {
     std::array<Span,4> lens,pupil;
-    double coverage(int x) const {
+    static double sampleX(int sample) {
       constexpr double offsets[]={.375,.875,.125,.625};
-      unsigned hits=0;
-      for (int i=0;i<4;++i) {
-        const double sx=x+offsets[i];
-        if (lens[i].contains(sx)&&!pupil[i].contains(sx)) ++hits;
-      }
-      return hits*.25;
+      return offsets[sample];
+    }
+    static double sampleY(int sample) { return (sample+.5)*.25; }
+    bool contains(int sample,double x) const {
+      return lens[sample].contains(x)&&!pupil[sample].contains(x);
+    }
+    double coverage(int x) const { return coverageOf(samples(x)); }
+    static double coverageOf(uint8_t mask) {
+      return .25*((mask&1)+((mask>>1)&1)+((mask>>2)&1)+(mask>>3));
+    }
+    uint8_t samples(int x) const {
+      uint8_t mask=0;
+      for (int i=0;i<4;++i)
+        if (contains(i,x+sampleX(i))) mask|=1<<i;
+      return mask;
     }
   };
 
@@ -42,10 +51,9 @@ class IrisClip {
   }
 
   Row at(int y) const {
-    constexpr double offsets[]={.125,.375,.625,.875};
     Row row;
     for (int i=0;i<4;++i) {
-      const double sy=y+offsets[i];
+      const double sy=y+Row::sampleY(i);
       const auto lid=lids_.span(sy),iris=outer_.span(sy);
       row.lens[i]={std::max(lid.left,iris.left),std::min(lid.right,iris.right)};
       row.pupil[i]=pupil_.span(sy);

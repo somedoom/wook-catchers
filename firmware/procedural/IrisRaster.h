@@ -45,6 +45,7 @@ class IrisRaster {
     }
     const bool sampledLens=lit&&sampled;
     if (sampledLens) lens_.prepare(eye);
+    const bool sampledGrains=sampledLens&&eye.grains;
     const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
     const double scale=120.0/eye.radius;
     for (int y=0;y<displaySide;++y) {
@@ -54,16 +55,20 @@ class IrisRaster {
         const double u=x+.5-120,v=y+.5-120,vx=x+.5-eye.x,vy=y+.5-eye.y;
         const auto& lid=columns_[x];
         auto& dest=output[y*displaySide+x];
+        // The pigment plane is free after projection. Reuse its alpha for
+        // the four clip bits needed by the later additive grain passes.
+        const uint8_t samples=sampledLens?mask.samples(x):0;
+        if (sampledGrains) spokes_[y*displaySide+x].a=samples;
         const double r=std::hypot(vx,vy);
         if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>lid.h+std::abs(lid.slope)+1) continue;
-        const double coverage=sampledLens?mask.coverage(x):clip(eye,u,v,r,lid.h,lid.slope);
+        const double coverage=sampledLens?IrisClip::Row::coverageOf(samples):clip(eye,u,v,r,lid.h,lid.slope);
         if (coverage)
           over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
       }
     }
     if (lit) {
-      if (eye.grains) grains(eye,output);
-      else highlights_.cornea(eye,output);
+      if (eye.grains) grains(eye,output,sampledGrains);
+      else highlights_.cornea(eye,output,sampledLens?&lens_:nullptr);
     }
   }
 
@@ -85,12 +90,6 @@ class IrisRaster {
     if (!sum) return;
     to={clampByte((from.r*a+to.r*b)/sum),clampByte((from.g*a+to.g*b)/sum),
         clampByte((from.b*a+to.b*b)/sum),clampByte(sum*255)};
-  }
-
-  static void lighter(Rgba& to,Rgba from,double opacity) {
-    to.r=clampByte(to.r+from.r*opacity);
-    to.g=clampByte(to.g+from.g*opacity);
-    to.b=clampByte(to.b+from.b*opacity);
   }
 
   void surround(const Rgba* pigment,bool rotate) {
@@ -315,7 +314,7 @@ class IrisRaster {
     return count/16.0;
   }
 
-  void grains(const EyeGeometry& eye,Rgba* output) const {
+  void grains(const EyeGeometry& eye,Rgba* output,bool sampled) const {
     for (int band=0;band<6;++band) {
       const int count=52+band*13;
       const double turn=eye.time*(band%2?-.14:.19)+band*1.43;
@@ -333,6 +332,26 @@ class IrisRaster {
           for (int px=std::max(0,int(std::floor(x-radius)));px<std::min(displaySide,int(std::ceil(x+radius)));++px) {
             const double u=px+.5-120,v=py+.5-120;
             if (!inDisplay(px,py)||std::abs(u)>=eye.width) continue;
+            if (sampled) {
+              const auto mask=spokes_[py*displaySide+px].a;
+              if (!mask) continue;
+              double coverage=0;
+              // The accelerated canvas uses a distance ramp for circles
+              // wider than two pixels and a sampled octagon for tiny grains.
+              if (radius>1) {
+                const double d=std::hypot(px+.5-x,py+.5-y);
+                coverage=unit(radius+.5-d)*IrisClip::Row::coverageOf(mask);
+              } else {
+                for (int sample=0;sample<4;++sample) {
+                  const double dx=std::abs(px+IrisClip::Row::sampleX(sample)-x);
+                  const double dy=std::abs(py+IrisClip::Row::sampleY(sample)-y);
+                  if ((mask&(1<<sample))&&std::max(dx,dy)+.414213562373095*std::min(dx,dy)<radius)
+                    coverage+=.25;
+                }
+              }
+              if (coverage) IrisHighlights::addLight(output[py*displaySide+px],colour,strength,coverage,true);
+              continue;
+            }
             const double slope=lidParameter(u,eye.width);
             const double h=lidHeight(eye,slope);
             const double boundary=eye.height*3.96*(1-2*slope)/lidSlope(slope,eye.width);
@@ -346,7 +365,7 @@ class IrisRaster {
               const double dx=std::sqrt(radius*radius-dy*dy);
               area+=std::max(0.0,std::min(px+1.0,x+dx)-std::max(double(px),x-dx));
             }
-            lighter(output[py*displaySide+px],colour,strength*area/samples*coverage);
+            IrisHighlights::addLight(output[py*displaySide+px],colour,strength*area/samples*coverage,1,false);
           }
         }
       }

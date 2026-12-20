@@ -899,6 +899,29 @@ def canvas_rgba(page):
     }"""))
 
 
+def check_display_fade(page, executable):
+    # Exercise the actual range of saved display progress, including half
+    # opacity and the final near-transparent frames.
+    progress=[0,197,3342,8192,16187,19333,32768,42401,51642,59440,65338,65535]
+    fixture=Path(__file__).with_name("fade-raster-fixture.js").read_text()
+    result=page.evaluate(fixture,progress)
+    inputs=base64.b64decode(result["frozen"])+base64.b64decode(result["base"])
+    actual=native_output(executable,inputs,["display-fade",*map(str,progress)])
+    assert actual.returncode==0
+    frames=[base64.b64decode(frame) for frame in result["frames"]]
+    stride=len(frames[0])
+    assert len(actual.stdout)==stride*len(frames)
+    for k,expected in enumerate(frames):
+        output=actual.stdout[k*stride:(k+1)*stride]
+        errors=[abs(a-b) for a,b in zip(output,expected)]
+        peak=max(errors)
+        if k<len(progress):
+            assert peak==0,(k,peak)
+        else:
+            assert peak<=1 and sum(errors)/len(errors)<.02,(k,peak,sum(errors)/len(errors))
+    print("PASS Canvas opacity and subpixel sampling through reduced-motion and expanded display fades.")
+
+
 def check_fade_checkpoint(page, executable):
     data = base64.b64decode(page.evaluate("""async ()=>{
       const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -2345,6 +2368,7 @@ def main():
                     check_touchback(page, executable, (scenes[4],scenes[8],reflected))
                     check_browser_simulator(browser,url,executable,base64.b64decode(fixture["file"]),fixtures[-1])
                     check_simulator_handoff(browser,url,executable)
+                    check_display_fade(page,executable)
                     check_fade_checkpoint(page,executable)
                     check_authored_fades(browser,url,executable)
                     check_melt_raster(page,executable)

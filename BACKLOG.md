@@ -22,6 +22,8 @@ Particle Iris now uses one edge per quadrant for its smallest grains in sampled 
 
 Particle Iris places its sampled eyelid dots using the short chord lengths and rounded caps used in live Studio. The two dashed strokes stay separate through a blink.
 
+Live mode and mirror-grid fades now match Canvas opacity rounding and use subpixel interpolation through the final blend.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

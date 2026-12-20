@@ -525,7 +525,28 @@ static int meltPigment(int argc, char** argv) {
   return 0;
 }
 
+static int displayFade(int argc,char** argv) {
+  constexpr int pixels=wook::displaySide*wook::displaySide;
+  std::vector<wook::Rgba> frozen(pixels),base(pixels),output(pixels);
+  if (fread(frozen.data(),sizeof(wook::Rgba),pixels,stdin)!=pixels ||
+      fread(base.data(),sizeof(wook::Rgba),pixels,stdin)!=pixels) return 2;
+  auto fade=std::unique_ptr<wook::LiveFadeRaster>(new wook::LiveFadeRaster);
+  fade->remember({},frozen.data());
+  for (const bool expand : {false,true}) {
+    for (int i=2;i<argc;++i) {
+      wook::DisplayFade display;
+      display.expand=expand;
+      display.progress=std::strtoul(argv[i],nullptr,10)/65535.0;
+      output=base;
+      fade->blend(display,output.data());
+      if (fwrite(output.data(),sizeof(wook::Rgba),pixels,stdout)!=pixels) return 2;
+    }
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc>=3 && std::strcmp(argv[1],"display-fade")==0) return displayFade(argc,argv);
   if (argc>=3 && std::strcmp(argv[1],"melt-pigment")==0) return meltPigment(argc,argv);
   if (argc==2 && std::strcmp(argv[1],"path-winding")==0) return WindingProbe().run();
   if (argc==10 && std::strcmp(argv[1],"iris-pigment")==0) return irisPigment(std::atoi(argv[2]),argv+3);

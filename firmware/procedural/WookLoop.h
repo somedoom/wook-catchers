@@ -422,7 +422,8 @@ class Loop {
       case Op::EyePose: return a >= 77 && a <= 163 && b >= 91 && b <= 149 && !c;
       case Op::Blink: return b != 0;
       case Op::Palette: return a >= 2 && a <= 8 && b && !c;
-      case Op::Pop: case Op::BloomPop: return a < 240 && b < 240 && c;
+      case Op::Pop: case Op::BloomPop:
+        return c ? a < 240 && b < 240 : settings_.version >= 12 && a < b && b <= 56;
       case Op::Tempo: return a >= 40 && a <= 220 && !c;
       case Op::Grid: return a && a <= 6 && !b && !c;
       case Op::Clock: return cue.wide() <= 16000000;

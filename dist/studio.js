@@ -176,13 +176,13 @@ function bubbleAt(p){
  }
 }
 function popFilm({sim,b},p){
+ const index=sim.bubbles.indexOf(b),count=sim.bubbles.length;
  if(!sim.pop(b))return;
  activity();settleUntil=Math.max(settleUntil,performance.now()+650);
  eachTrace(take=>{
   const xyz=[Math.round(b.x),Math.round(b.y),Math.round(b.r)];
   if((mode===5||mode===16)&&b.site)take.irisPop(...xyz,b.site.index);
-  else if(mode===4&&sim===bloom.brush)take.bloomPop(...xyz);
-  else take.add('pop',...xyz);
+  else take.soapPop(...xyz,index,count,mode===4&&sim===bloom.brush);
  });
  if(mode===2)water.touch(p,null,.85,materialSize/100,true);
  winceAt(p);drawLive();

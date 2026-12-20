@@ -388,7 +388,7 @@ class MaterialReplay {
       case Op::Phase: palettes_.phase(cue.wide()); break;
       case Op::Colour: grade_ = {cue.a, cue.b, cue.c}; break;
       case Op::IrisPop: iris_->pop(cue.a);return;
-      case Op::Pop: soap_.popNearest(cue.a,cue.b,cue.c,recoil);break;
+      case Op::Pop: soap_.popRecorded(cue,recoil);break;
       case Op::Reset:
         mode_ = 20;
         grid_ = 2;

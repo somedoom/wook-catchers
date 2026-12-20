@@ -113,7 +113,13 @@ class Soap {
   }
 
   template <class Recoil>
-  bool popNearest(double x, double y, double radius, const Recoil& recoil) {
+  void popRecorded(Cue cue, const Recoil& recoil) {
+    if (!cue.c) {
+      // Zero radius marks a film index and the population at the time of the tap.
+      if (cue.b == filmCount_ && cue.a < filmCount_) pop(cue.a, recoil);
+      return;
+    }
+    const double x = cue.a, y = cue.b, radius = cue.c;
     size_t best = filmCount_;
     double score = 0;
     for (size_t i = 0; i < filmCount_; ++i) {
@@ -126,9 +132,7 @@ class Soap {
       const double error = distance + radiusGap;
       if (best == filmCount_ || error < score) { best = i; score = error; }
     }
-    if (best == filmCount_) return false;
-    pop(best, recoil);
-    return true;
+    if (best != filmCount_) pop(best, recoil);
   }
 
   struct FilmObserver { void operator()(size_t,const SoapFilm&) const {} };

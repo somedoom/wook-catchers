@@ -83,7 +83,7 @@ class BloomBed {
   }
 
   void pop(Cue cue) {
-    if (ready_) soap_.popNearest(cue.a,cue.b,cue.c,[&](const SoapFilm& film){particles_.recoil(film);});
+    if (ready_) soap_.popRecorded(cue,[&](const SoapFilm& film){particles_.recoil(film);});
   }
 
   BloomPose pose() const {

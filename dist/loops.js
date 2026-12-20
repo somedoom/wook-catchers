@@ -229,9 +229,9 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
   traceCue('jellyGlow',units&255,(units>>>8)&255,units>>>16);
  }
  function bloomSeal(){traceCue('bloomSeal');}
- function bloomPop(x,y,r){
+ function soapPop(x,y,r,index,count,bloom){
   legacy?.add('pop',x,y,r);
-  traceCue('bloomPop',x,y,r);
+  traceCue(bloom?'bloomPop':'pop',index,count,0);
  }
  function draw(progress,expand) {
   if(!trace)return;
@@ -253,7 +253,7 @@ export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
   }
  }
  return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,eyeState,irisStart,irisStep,irisPop,irisScatter,
-  bloomOpen,bloomStroke,bloomTick,bloomDraw,bloomSeal,bloomPop,releasePaint,jellyGlow,
+  bloomOpen,bloomStroke,bloomTick,bloomDraw,bloomSeal,soapPop,releasePaint,jellyGlow,
   pending(){return trace?.pending()??null;},
   get origin(){return previous;},
   get timedClips(){return timed?(trace?.clips??null):undefined;}

@@ -10,6 +10,8 @@ From an eligible Studio take, open **Export → Open in firmware simulator**. Th
 
 Eligible takes saved through **Save for firmware** also carry the procedural version. A kit ZIP with any such loop includes it under `Simulator`, with a single offline player for all selected procedural files. The firmware page assembles the player from the current viewer, worker, WebAssembly module, font and notices on download. The archive keeps the original command files in `Loops`, including saves created before simulator packaging.
 
+New procedural exports store the selected film's index and the number of films in its dish when Studio pops a soap bubble. The replay checks both values before popping the film. Older files store a rounded film position and radius and still play in the current simulator. Use the simulator bundled with a new pack to open its procedural files.
+
 Rebuild the module after editing portable C++ or the browser adapter. Use the matching [WASI SDK 25.0 release](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-25) for the build host.
 
 ```sh

@@ -112,6 +112,25 @@ globalThis.studioBrushFixture = () => {
   }finally{physics.emit=original;}
   return {bytes:Array.from(encodeLoop(take,0)),deposits,phase};
 };
+globalThis.studioOverlappingSoapFixture = () => {
+  mode=20;mat=2;materialSize=25;seed=15;hasPaint=false;paintHistory=null;effectHistory=null;
+  physics.clear();
+  // Two real 1.8 px films overlap near the rim. Rounding the newer film's
+  // center to the nearest pixel puts it closer to the older film.
+  place({x:235.12-.01454142583020257,y:120+.9898931997618803},.1);
+  place({x:234.55+.9708145843022891,y:120+.19395629122558944},.1);
+  $('play').onclick();
+  record(performance.now());
+  const p={x:234.55,y:120};
+  const hit=bubbleAt(p);
+  if(hit?.b!==physics.bubbles[1])throw Error('Expected the most recent overlapping film');
+  popFilm(hit,p);
+  record(performance.now()+100);
+  state='live';
+  const bytes=encodeCheckpointLoop(recording,0);
+  const {x,y,r}=physics.bursts[0];
+  return {bytes:Array.from(bytes),burst:[x,y,r]};
+};
 """
 
 
@@ -213,6 +232,24 @@ def check_brush(page, executable):
         del actual[-2]  # The palette offset is internal for natural paint.
         assert all(abs(left-right) < 1e-8 for left,right in zip(actual, expected)), (actual, expected)
     print("PASS native brush spacing, seed wrap, material changes, pressure, rim motion and resizing against Studio")
+
+    overlap = page.evaluate("studioOverlappingSoapFixture()")
+    data = bytes(overlap["bytes"])
+    ticks, count = struct.unpack_from("<II", data, 28)
+    assert ticks == 2
+    offset = next(i for i in range(36, 36+4*count, 4) if data[i] == 19)
+    assert data[offset:offset+4] == bytes((19,1,2,0))
+    replay = native_output(executable, data, ["material-state"])
+    assert replay.returncode == 0, replay.stderr
+    burst = next(row for row in replay.stdout.decode().splitlines() if row.startswith("b "))
+    actual = list(map(float, burst.split()[1:4]))
+    assert all(abs(a-b)<1e-10 for a,b in zip(actual,overlap["burst"])), (actual,overlap["burst"])
+    for payload in (bytes((2,2,0)),bytes((1,57,0))):
+        invalid = data[:offset+1]+payload+data[offset+4:]
+        assert native_output(executable, invalid).returncode != 0
+    legacy = data[:offset+1]+bytes((235,120,2))+data[offset+4:]
+    assert compare_events(executable, legacy) == 2
+    print("PASS procedural replay pops the film selected by Studio on an overlapping rim tap")
 
 
 def check_motion(executable, file, telemetry):

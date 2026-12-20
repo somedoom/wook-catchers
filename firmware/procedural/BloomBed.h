@@ -42,7 +42,7 @@ class BloomBed {
     work_.wake.clearFeed();
   }
 
-  void advance(double amount,uint8_t steps,bool shrink,bool sealed,double flowTime,uint8_t folds) {
+  void advance(double amount,uint8_t steps,bool shrink,bool sealed,double flowTime,uint8_t folds,bool stableJelly=false) {
     if (!count_) return;
     if (shrink) {
       age_+=amount;
@@ -53,7 +53,7 @@ class BloomBed {
     sealed_=sealed;
     for (uint8_t i=0;ready_&&!sealed_&&i<steps;++i) {
       soap_.step(4,flowTime,folds,[&](SoapFilm* films,size_t count){
-        particles_.step(work_,4,flowTime,folds,films,count);
+        particles_.step(work_,4,flowTime,folds,films,count,{},nullptr,stableJelly);
       },[&](const SoapFilm& film){particles_.recoil(film);},{},nullptr,
       [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
     }

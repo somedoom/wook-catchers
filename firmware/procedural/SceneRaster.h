@@ -67,7 +67,7 @@ class SceneRaster {
       // Studio only projects the property image when it contains multiple materials.
       for (int i=0;i<displaySide*displaySide;++i) scratch[i]=throughCanvas(scratch[i]);
       iris_.drawPigment(scratch,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,true,
-                        scene.settings().version>=28);
+                        scene.settings().sampledIris());
       map.record([&](int x,int y){return plane[y*displaySide+x];});
     } else if (scene.mode()==4) {
       bloom_.draw(*scene.bloom(),scratch,true);
@@ -84,7 +84,7 @@ class SceneRaster {
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
     if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
-      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch,scene.settings().version>=28);
+      iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch,scene.settings().sampledIris());
     } else if (scene.mode()==4) {
       bloom_.draw(*scene.bloom(),output,false);
     } else if (scene.mode()==9) {

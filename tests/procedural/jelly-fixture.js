@@ -1,4 +1,4 @@
-async ({dense=false,count=18}={})=>{
+async ({dense=false,count=18,every=1}={})=>{
   const {makeMaterialPhysics}=await import('./material-physics.js');
   const {makeLoopRecording,makeTimeline}=await import('./loops.js');
   const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
@@ -45,7 +45,7 @@ async ({dense=false,count=18}={})=>{
     take.draw(1,false);take.capture(frame===0||frame===8,glow);
     const sample={index:frame};
     clips[frame<8?0:1].push(sample);phases.set(sample,glow);
-    states.push({glow,jellies:scene.bodies.filter(b=>b.mat===18).map(b=>({
+    if(frame%every===0||frame===count-1)states.push({frame,glow,jellies:scene.bodies.filter(b=>b.mat===18).map(b=>({
       fields:[b.x,b.y,b.r,b.vx,b.vy,b.phase,b.age,b.size,b.angle,b.turn,b.spin,b.swim,b.period,b.pitch,b.hue],
       nodes:b.arms.flatMap(a=>a.nodes.map(n=>[n.x,n.y,n.px,n.py]))
     }))});

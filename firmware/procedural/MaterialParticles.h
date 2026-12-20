@@ -388,7 +388,7 @@ class MaterialParticles {
     }
   }
 
-  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
+  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr, bool stableJelly = false) {
     time_+=materialStep;
     const bool inky=ink()!=nullptr;
     const bool different=lavaCount_!=count_ && foamCount_!=count_ && mossCount_!=count_ && plasmaCount_!=count_ && koiCount_!=count_ && anemoneCount_!=count_ && jellyCount_!=count_ &&
@@ -506,7 +506,10 @@ class MaterialParticles {
       }
       count_=kept;
     }
-
+    if (stableJelly && jellyCount_) for (size_t i=0;i<count_;++i) {
+      auto& body=bodies_[i];
+      if (body.material==18) stabilizeJellyMotion(body,jellies_->state(body.reefSlot));
+    }
   }
 
   void resolveFilmArc(size_t index,const SoapFilm& film) {

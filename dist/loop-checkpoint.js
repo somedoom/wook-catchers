@@ -251,7 +251,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,i
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=sampledIris?28:jelly?27:anemone?26:koi?25:plasma?24:moss?23:foam?22:ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
+ data[4]=jelly?(sampledIris?30:29):sampledIris?28:anemone?26:koi?25:plasma?24:moss?23:foam?22:ink?21:bloom?20:particleIris?19:iris?18:glass?17:melt?16:vortex?15:fades?14:lava?13:timedClips?12:11;
  if(prelude)data[11]=2;
  else if(!melt&&!glass&&!iris&&!bloom&&!ink&&!foam&&!moss&&!plasma&&!koi&&!anemone&&!jelly&&(vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);

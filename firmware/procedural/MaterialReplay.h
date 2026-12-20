@@ -287,7 +287,8 @@ class MaterialReplay {
     const auto* vortex=mode_==3?&vortex_:nullptr;
     if (vortex) vortex_.step();
     soap_.step(mode_,flowTime_,folds_,
-               [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_,vortex);},
+               [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_,vortex,
+                                                           loop_.settings().stableJellyMotion());},
                [&](const SoapFilm& film){particles_.recoil(film);},grip_,vortex,
                [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
   }
@@ -348,11 +349,13 @@ class MaterialReplay {
       case Op::IrisStart: iris_->ensure();return;
       case Op::IrisStep:
         eyeGrip();
-        iris_->advance(batchTime_,cue.a,mode_,flowTime_,folds_,grip_);
+        iris_->advance(batchTime_,cue.a,mode_,flowTime_,folds_,grip_,loop_.settings().stableJellyMotion());
         return;
       case Op::BloomOpen: bloom_->open(cue.wide()/65536.0);return;
       case Op::BloomStroke: bloom_->stroke();return;
-      case Op::BloomTick: bloom_->advance(batchTime_,cue.a,cue.b&1,cue.b&2,flowTime_,folds_);return;
+      case Op::BloomTick:
+        bloom_->advance(batchTime_,cue.a,cue.b&1,cue.b&2,flowTime_,folds_,loop_.settings().stableJellyMotion());
+        return;
       case Op::BloomSeal: bloom_->seal();return;
       case Op::BloomPop: bloom_->pop(cue);return;
       case Op::Physics:

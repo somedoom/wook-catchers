@@ -66,14 +66,14 @@ class IrisBed {
     if (ready_) soap_.popSite(site,[&](const SoapFilm& film){particles_.recoil(film);});
   }
 
-  void advance(double amount,uint8_t steps,uint8_t mode,double flowTime,uint8_t folds,const FlowGrip& grip) {
+  void advance(double amount,uint8_t steps,uint8_t mode,double flowTime,uint8_t folds,const FlowGrip& grip,bool stableJelly=false) {
     ensure();
     if (!ready_) return;
     for (uint8_t step=0;step<steps;++step) {
       time_+=materialStep;
       anchor();
       soap_.step(mode,flowTime,folds,[&](SoapFilm* films,size_t count){
-        particles_.step(work_,mode,flowTime,folds,films,count,grip);
+        particles_.step(work_,mode,flowTime,folds,films,count,grip,nullptr,stableJelly);
       },[&](const SoapFilm& film){particles_.recoil(film);},grip,nullptr,
       [&](size_t i,const SoapFilm& film){particles_.resolveFilmArc(i,film);});
     }

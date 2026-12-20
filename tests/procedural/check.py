@@ -1328,6 +1328,9 @@ def check_painted_eye(browser,url,executable,mode,name):
             analytic=native_output(executable,data[:4]+bytes([27])+data[5:],args)
             accelerated=native_output(executable,data,args)
             assert analytic.returncode==accelerated.returncode==0 and analytic.stdout!=accelerated.stdout
+            for jelly_version,reference in ((29,analytic),(30,accelerated)):
+                compatible=native_output(executable,data[:4]+bytes([jelly_version])+data[5:],args)
+                assert compatible.returncode==0 and compatible.stdout==reference.stdout
         assert compare_events(executable,data)==len(refs) and len(refs)>=12
         peak=mean=0
         for tick,raw in enumerate(refs):
@@ -1429,7 +1432,7 @@ def check_material_download(browser,url,executable,name):
         "Plasma":(24,[1.28,.22,.52]),
         "Koi":(25,[1.23,.07,.76]),
         "Anemones":(26,[.53,.16,.47]),
-        "Moon jellies":(27,[.78,.62,.45]),
+        "Moon jellies":(29,[.78,.62,.45]),
     }[name]
     second_page = name in ("Sea foam","Moss gel","Plasma","Moon jellies")
     fine_geometry = name in ("Moss gel","Plasma","Koi","Anemones","Moon jellies")
@@ -1495,7 +1498,8 @@ def check_material_download(browser,url,executable,name):
         limit=16384 if name in ("Anemones","Moon jellies") else 8192
         assert raw[4]==version and raw[11]==2*prelude and len(raw)<limit,(name,width,raw[4],raw[11],len(raw))
         assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
-        assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
+        unsupported=26 if name=="Moon jellies" else version-1
+        assert native_output(executable,raw[:4]+bytes([unsupported])+raw[5:],["material-mix","0"]).returncode!=0
         if warm:
             assert native_output(executable,raw[:11]+bytes([1])+raw[12:]).returncode!=0
 
@@ -2023,11 +2027,13 @@ def check_simulator_handoff(browser,url,executable):
 
 def check_jelly_motion(page,executable):
     fixture=Path(__file__).with_name("jelly-fixture.js").read_text()
-    count=120
-    for dense in (False,True):
-        test=page.evaluate(fixture,dict(dense=dense,count=count))
+    for dense,count,every in ((False,120,1),(True,720,10)):
+        test=page.evaluate(fixture,dict(dense=dense,count=count,every=every))
         raw=base64.b64decode(test["file"])
-        assert raw[4]==27 and raw[-4:]==b"SNP2"
+        assert raw[4]==29 and raw[-4:]==b"SNP2"
+        for version in (27,28,30):
+            compatible=raw[:4]+bytes([version])+raw[5:]
+            assert native_output(executable,compatible,["material-mix","0"]).returncode==0
         assert raw[36]==57 and raw[37]<2
         assert native_output(executable,raw[:37]+bytes([3])+raw[38:]).returncode!=0
         seams=native_output(executable,raw,["material-seams"])
@@ -2053,19 +2059,22 @@ def check_jelly_motion(page,executable):
                 native[-1].append(dict(fields=list(map(float,values)),nodes=[]))
             elif kind=="n":
                 native[-1][-1]["nodes"].append(list(map(float,values)))
-        assert len(native)==len(test["states"])
+        assert len(native)==count
         counts=[len(sample) for sample in native]
         assert counts[:3]==[2,2,3] and max(counts)==(24 if dense else 4),counts
         worst=0
-        for frame,(actual,expected) in enumerate(zip(native,test["states"])):
+        for expected in test["states"]:
+            frame=expected["frame"]
+            actual=native[frame]
             assert len(actual)==len(expected["jellies"]),(dense,frame,len(actual),len(expected["jellies"]))
             for j,(a,b) in enumerate(zip(actual,expected["jellies"])):
                 assert abs(a["fields"][-1]-expected["glow"])<1e-7
                 assert max(abs(x-y) for x,y in zip(a["fields"],b["fields"]))<.0005,(frame,j,a["fields"],b["fields"])
                 assert len(a["nodes"])==len(b["nodes"])
                 worst=max(worst,max(abs(x-y) for n,m in zip(a["nodes"],b["nodes"]) for x,y in zip(n,m)))
-        assert worst<.01,(dense,worst)
-        print(f"PASS Moon Jelly motion over {count} frames (dense={dense}), maximum arm error {worst:.4f} pixels.")
+        assert worst<1e-6,(dense,worst)
+        print(f"PASS Moon Jelly motion through {count} frames (dense={dense}), "
+              f"{len(test['states'])} sampled poses, maximum arm error {worst:.2g} pixels.")
 
 
 def check_screen_gradient(page,executable):

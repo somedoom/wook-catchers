@@ -457,7 +457,19 @@ export function makeMaterialBodies() {
         trail(b,dt,clock,flow,mixed?current:null,flakes);
       }
     }
+    // Keep this lattice in sync with the WOOK v29 Moon Jelly solver.
+    // Stabilize the next contact without storing additional poses.
+    for(const b of bodies)if(b.mat===JELLY){
+      b.x=jellyPosition(b.x);b.y=jellyPosition(b.y);
+      b.vx=jellyPosition(b.vx);b.vy=jellyPosition(b.vy);
+      b.angle=jellyPosition(b.angle);b.turn=jellyPosition(b.turn);b.spin=jellyPosition(b.spin);
+      for(const arm of b.arms)for(const node of arm.nodes){
+        node.x=jellyPosition(node.x);node.y=jellyPosition(node.y);
+        node.px=jellyPosition(node.px);node.py=jellyPosition(node.py);
+      }
+    }
   }
+  function jellyPosition(value){return Math.round(value*4096)/4096;}
   function floorCell(v){return Math.floor(v/32);}
   function paint(height,ids,finish,deposit,tints) {
     const hasInk=ink.paint(height,ids,tints);

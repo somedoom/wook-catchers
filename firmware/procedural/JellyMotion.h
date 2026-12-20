@@ -69,6 +69,20 @@ struct JellyBell {
 
 struct JellyJet { double x,y,dx,dy,r; };
 
+// Same 1/4096-pixel lattice and tie direction as Studio Math.round.
+inline double jellyPosition(double value) {
+  return std::floor(value*4096+.5)/4096;
+}
+
+template<class Body>
+void stabilizeJellyMotion(Body& body,JellyState& jelly) {
+  body.x=jellyPosition(body.x);body.y=jellyPosition(body.y);
+  body.vx=jellyPosition(body.vx);body.vy=jellyPosition(body.vy);
+  jelly.angle=jellyPosition(jelly.angle);jelly.turn=jellyPosition(jelly.turn);jelly.spin=jellyPosition(jelly.spin);
+  for (int i=0;i<jelly.count;++i) for (auto& node:jelly.arms[i].nodes)
+    node={jellyPosition(node.x),jellyPosition(node.y),jellyPosition(node.px),jellyPosition(node.py)};
+}
+
 template<class Body>
 bool hatchJelly(Body& b,JellyState& jelly,MaterialRandom& random,double scale,double pressure,bool site) {
   const uint8_t armCount=site?JellyState::irisArms:JellyState::fullArms;

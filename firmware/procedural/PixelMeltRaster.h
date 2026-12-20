@@ -26,8 +26,11 @@ class PixelMeltRaster {
       if (!mass) continue;
       const auto average=[&](unsigned value){return uint8_t((value+mass/2)/mass);};
       cell={birth,{average(r),average(g),average(b),255},uint16_t(mass)};
-      for (int dy=0;dy<tile;++dy)
-        std::copy_n(source+(y+dy)*displaySide+x,tile,texture_.data()+(y+dy)*displaySide+x);
+      // The original texture is stored as premultiplied bytes by Canvas.
+      for (int dy=0;dy<tile;++dy) {
+        const int offset=(y+dy)*displaySide+x;
+        std::transform(source+offset,source+offset+tile,texture_.data()+offset,premultiply);
+      }
     }
   }
 
@@ -49,9 +52,10 @@ class PixelMeltRaster {
         const double progress=std::max(0.0,std::min(1.0,age/220));
         if (progress<1) {
           const auto* source=texture_.data()+py*displaySide+x;
+          const double opacity=std::lround((1-progress)*255)/255.0;
           for (int dy=0;dy<tile;++dy) for (int sx=0;sx<tile;++sx) {
             const int i=dy*displaySide+sx;
-            over(output[py*displaySide+x+i],source[i],1-progress);
+            over(output[py*displaySide+x+i],source[i],opacity,source[i].a*opacity/255);
           }
         }
         const int landing=std::max(py,int(std::floor(floor/tile))*tile);
@@ -80,16 +84,22 @@ class PixelMeltRaster {
   std::array<Cell,columns*columns> cells_{};
   std::array<Rgba,pixels> texture_;
 
-  static void over(Rgba& dest,Rgba colour,double opacity) {
-    const double coverage=colour.a*opacity/255,rest=1-coverage;
+  static uint8_t round255(unsigned product) { return uint8_t((product+127)/255); }
+
+  static Rgba premultiply(Rgba colour) {
+    return {round255(colour.r*colour.a),round255(colour.g*colour.a),round255(colour.b*colour.a),colour.a};
+  }
+
+  static void over(Rgba& dest,Rgba source,double colourScale,double coverage) {
     if (!coverage) return;
-    dest={clampByte(colour.r*coverage+dest.r*rest),clampByte(colour.g*coverage+dest.g*rest),
-          clampByte(colour.b*coverage+dest.b*rest),clampByte(255*coverage+dest.a*rest)};
+    const double rest=1-coverage;
+    dest={clampByte(source.r*colourScale+dest.r*rest),clampByte(source.g*colourScale+dest.g*rest),
+          clampByte(source.b*colourScale+dest.b*rest),clampByte(255*coverage+dest.a*rest)};
   }
 
   static void paint(Rgba* output,int x,int y,Rgba colour,double opacity) {
     for (int dy=0;dy<tile;++dy) for (int dx=0;dx<tile;++dx)
-      over(output[(y+dy)*displaySide+x+dx],colour,opacity);
+      over(output[(y+dy)*displaySide+x+dx],colour,opacity,opacity);
   }
 };
 

@@ -511,7 +511,22 @@ static int inkFields() {
   return 0;
 }
 
+static int meltPigment(int argc, char** argv) {
+  constexpr int side=wook::displaySide, pixels=side*side;
+  std::vector<wook::Rgba> source(pixels),output(pixels);
+  if (fread(source.data(),sizeof(wook::Rgba),pixels,stdin)!=pixels) return 2;
+  for (auto& pixel : source) pixel=wook::throughCanvas(pixel);
+  auto raster=std::unique_ptr<wook::PixelMeltRaster>(new wook::PixelMeltRaster);
+  raster->sample(source.data(),60u<<18|60u<<12,0);
+  for (int i=2;i<argc;++i) {
+    raster->draw(output.data(),std::strtoul(argv[i],nullptr,10),true);
+    if (fwrite(output.data(),sizeof(wook::Rgba),pixels,stdout)!=pixels) return 2;
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc>=3 && std::strcmp(argv[1],"melt-pigment")==0) return meltPigment(argc,argv);
   if (argc==2 && std::strcmp(argv[1],"path-winding")==0) return WindingProbe().run();
   if (argc==10 && std::strcmp(argv[1],"iris-pigment")==0) return irisPigment(std::atoi(argv[2]),argv+3);
   if (argc==2 && std::strcmp(argv[1],"ink-fields")==0) return inkFields();

@@ -1528,6 +1528,40 @@ def check_prism_bloom(browser,url,executable):
               f"maximum/mean RGB errors {peak}/{mean:.3f}")
 
 
+def check_melt_raster(page,executable):
+    side = 240
+    source = bytearray(side*side*4)
+    for y in range(68,116):
+        for x in range(102,138):
+            offset = (y*side+x)*4
+            source[offset:offset+4] = bytes(((x*13+y*3)%256,(y*17+x*2)%256,
+                                            (x*7+y*19)%256,(x*11+y*31)%256))
+    times = [0,47025,51963,67212,79820,98476,126044,166695,223815,287990]
+    studio = page.evaluate("""async ({source,times})=>{
+      const {makePixelMelt}=await import('./pixel-melt.js');
+      const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240});
+      const texture=surface(),ctx=surface().getContext('2d',{willReadFrequently:true});
+      texture.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(atob(source),c=>c.charCodeAt(0)),240,240),0,0);
+      const melt=makePixelMelt();
+      melt.deposit(120,120,120,0);
+      return times.map(time=>{
+        ctx.fillStyle='#000';ctx.fillRect(0,0,240,240);
+        melt.draw(ctx,texture,time/100);
+        const view=ctx.getImageData(0,0,240,240).data;
+        let binary='';
+        for(let i=0;i<view.length;i+=8192)binary+=String.fromCharCode(...view.subarray(i,i+8192));
+        return btoa(binary);
+      });
+    }""", {"source":base64.b64encode(source).decode(),"times":times})
+    native = native_output(executable,source,["melt-pigment",*map(str,times)])
+    assert native.returncode == 0
+    expected = b"".join(map(base64.b64decode,studio))
+    assert len(native.stdout) == len(expected)
+    errors = [abs(a-b) for a,b in zip(native.stdout,expected) if a!=b]
+    assert max(errors,default=0) <= 1 and len(errors) <= 350, (max(errors,default=0),len(errors))
+    print(f"PASS Pixel Melt texture, falling tiles, trails and stacks, {len(errors)} one-level channel differences")
+
+
 def check_pixel_melt(browser,url,executable):
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -2187,6 +2221,7 @@ def main():
                     check_simulator_handoff(browser,url,executable)
                     check_fade_checkpoint(page,executable)
                     check_authored_fades(browser,url,executable)
+                    check_melt_raster(page,executable)
                     check_pixel_melt(browser,url,executable)
                     check_prism_bloom(browser,url,executable)
                     check_material_download(browser,url,executable,"Ink drop")

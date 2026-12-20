@@ -148,5 +148,6 @@ export function makeWater(){
       context.putImageData(image,0,0);c.fillStyle='#080e17';c.fillRect(0,0,240,240);c.imageSmoothingQuality='high';c.drawImage(surface,0,0,240,240);
     }
   }
-  return {enter,touch,step,sample,push,draw,get mode(){return mode;}};
+  function vortexState(){return [coreX,coreY,spin,drive,pulling,Number(moveCore)];}
+  return {enter,touch,step,sample,push,draw,vortexState,get mode(){return mode;}};
 }

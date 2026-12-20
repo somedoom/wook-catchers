@@ -84,7 +84,7 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36 };
 
 function makeClipCapture() {
  const clips=[];
@@ -159,7 +159,7 @@ export function makeLoopRecording(initial,{timed=false}={}) {
   if((dx|dy|dp)&255)traceCue('brushFine',dx&255,dy&255,dp&255);
   traceCue(type,x,y,p);
  }
- function brush(point,pressure,from,rim,size=brushSize) {
+ function brush(point,pressure,from,rim,size=brushSize,vortexHold=false) {
   if(size!==brushSize){add('size',size);brushSize=size;}
   pressure=Math.max(0,Math.min(1,pressure));
   const [x,y]=position(point);
@@ -173,6 +173,7 @@ export function makeLoopRecording(initial,{timed=false}={}) {
   const type=from?'line':'stamp';
   legacy.add(type,x,y,Math.round(255*pressure));
   if(trace){
+   if(vortexHold)traceCue('vortexHold');
    tracePosition(type,point,pressure);
    tracePrevious={x:point.x,y:point.y};
   }

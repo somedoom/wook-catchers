@@ -801,7 +801,7 @@ function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
    const phase=Math.round(((tint.offset+palette.elapsed)%n+n)%n*65536);
    recording.add('phase',phase&255,phase>>8&255,phase>>16&255);
   }
-  recording.brush(p,pressure,previous,rim,materialSize);
+  recording.brush(p,pressure,previous,rim,materialSize,mode===3&&!previous&&!fresh);
  }
  const motion={dx,dy,scale,tint,speed:distance*1000/Math.max(6,now-lastBrushTime),held:!previous||distance<.15};
  if(mode===4){
@@ -1054,7 +1054,8 @@ $('clearLoop').onclick=()=>{
 function exportCheckpoint(){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
-  origin:recording.origin,seed,phase,flowTime,brushDistance,palette:recordedPalette
+  origin:recording.origin,seed,phase,flowTime,brushDistance,palette:recordedPalette,
+  vortex:mode===3?water.vortexState():null
  });
 }
 function record(now){

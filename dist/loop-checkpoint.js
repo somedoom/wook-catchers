@@ -2,7 +2,7 @@ import {packColour} from './colour.js';
 import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
-const supportedMode=value=>[0,6,7,13,14,20].includes(value);
+const supportedMode=value=>[0,3,6,7,13,14,20].includes(value);
 const supportedMaterial=value=>value===2||value===4||value===6;
 
 const filmFields=['x','y','r','vx','vy','age','phase','rate','life','rimTime','rimLife','squash','axis'];
@@ -11,8 +11,8 @@ const flakeFields=['x','y','r','vx','vy','angle','spin','phase','age'];
 const lavaFields=['x','y','r','vx','vy','phase','warmth','travelX','travelY'];
 
 export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,origin,seed,
-                                         phase,flowTime,brushDistance,palette}) {
- if(!state||!supportedMode(mode)||!supportedMaterial(material))return null;
+                                         phase,flowTime,brushDistance,palette,vortex}) {
+ if(!state||!supportedMode(mode)||!supportedMaterial(material)||(mode===3&&!vortex))return null;
  const {bubbles,bursts,particles,wake,time}=state;
  const tagged=particles.some(body=>body.mat===6);
  const tracks=new Map();
@@ -61,17 +61,23 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
   bodyState(body,body.mat===6?lavaFields:flakeFields);
  }
  if(wake)for(const value of wake){view.setFloat32(offset,value,true);offset+=4;}
+ if(mode===3){
+  for(const value of vortex.slice(0,5))number(value);
+  byte(vortex[5]);
+ }
  return {bytes:data.slice(0,offset),tagged};
 }
 
 export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,timedClips},style,finish) {
  if(timedClips===null)return null;
+ const vortex=initial.mode===3||timedClips?.some(({bytes})=>
+  bytes.some((op,i)=>i%4===0&&op===5&&bytes[i+1]===3));
  let fades=false;
  if(timedClips){
   fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
   clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
    const at=i-i%4;
-   return clip.bytes[at]!==35||(fades&&(clip.bytes[at+3]&3));
+   return clip.bytes[at]!==35||((fades||vortex)&&(clip.bytes[at+3]&3));
   })}));
  }
  if(fades&&armedCheckpoint)checkpoint=armedCheckpoint;
@@ -94,7 +100,7 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
     return null;
   }
  }
- if(lava&&!timedClips)return null;
+ if((lava||vortex)&&!timedClips)return null;
  const legacy=encodeLoop({initial,clips},style,finish);
  const gradeBytes=legacy[4]===1?6:0;
  const size=legacy.length+gradeBytes+checkpoint.bytes.length+8;
@@ -103,8 +109,8 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,t
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=fades?14:lava?13:timedClips?12:11;
- if(fades&&!armedCheckpoint)data[11]=1;
+ data[4]=vortex?15:fades?14:lava?13:timedClips?12:11;
+ if((vortex||fades)&&!(fades&&armedCheckpoint))data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

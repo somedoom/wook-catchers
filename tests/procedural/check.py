@@ -431,11 +431,11 @@ def check_projections(page, executable):
     visible = [i+c for i in range(0,240*240*4,4)
                if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2
                for c in range(3)]
-    for mode,label in ((6,"lava"),(13,"crystal"),(14,"solar")):
+    for mode,label in ((3,"vortex"),(6,"lava"),(13,"crystal"),(14,"solar")):
         capture = page.evaluate(code, {"effect":mode,"checkpoint":True,"timed":True,
                                        "mixed":True,"extended":True,"glitter":True})
         data = base64.b64decode(capture["file"])
-        assert data[4] == 12 and data[7] == mode and compare_events(executable,data) == 10
+        assert data[4] == (15 if mode==3 else 12) and data[7] == mode and compare_events(executable,data) == 10
         check_motion(executable,data,capture["telemetry"])
         worst, mean = 0, 0
         for sample in capture["snapshots"]:
@@ -471,6 +471,17 @@ def check_projections(page, executable):
         for i, image in enumerate(ref):
             target = base64.b64decode(image)
             assert all(abs(target[p]-response.stdout[i*stride+p]) <= 1 for p in visible), (mode,i)
+
+        if mode==3:
+            _, count = struct.unpack_from("<II",data,28)
+            hold = next(i for i in range(36,36+count*4,4) if data[i]==36)
+            bad_hold = data[:hold+1]+b"\x01"+data[hold+2:]
+            assert native_output(executable,bad_hold).returncode != 0
+            size, = struct.unpack_from("<I",data,len(data)-8)
+            movement = len(data)-8-1
+            assert size>41 and data[movement] in (0,1)
+            bad_checkpoint = data[:movement]+b"\x02"+data[movement+1:]
+            assert native_output(executable,bad_checkpoint,["material-state"]).returncode != 0
 
         if mode in (6,13):
             op=26 if mode==6 else 30
@@ -514,11 +525,11 @@ def check_lava(page, executable):
     assert not any(before.stdout[i] for i in range(len(before.stdout)) if i%4!=3)
     assert any(after.stdout[i] for i in range(len(after.stdout)) if i%4!=3)
 
-    for mode,mixed in ((6,False),(20,False),(6,True),(20,True)):
+    for mode,mixed in ((6,False),(20,False),(3,False),(6,True),(20,True),(3,True)):
         take = page.evaluate(code, {"effect":mode,"checkpoint":True,"timed":True,"lava":True,
                                     "mixed":mixed,"extended":True})
         data = base64.b64decode(take["file"])
-        assert data[4]==13 and data[-4:]==b"SNP2" and compare_events(executable,data)==10
+        assert data[4]==(15 if mode==3 else 13) and data[-4:]==b"SNP2" and compare_events(executable,data)==10
         assert any(row[0]=="l" for row in take["telemetry"])
         if mixed:
             assert any(row[0]=="g" for row in take["telemetry"])
@@ -533,13 +544,15 @@ def check_lava(page, executable):
             errors = [abs(expected[i]-actual.stdout[i]) for i in visible]
             largest = max(largest,max(errors))
             mean = max(mean,sum(errors)/len(errors))
+            if mode==3:
+                assert max(errors)<=(50 if frame["hasBurst"] else 3), (mode,mixed,frame["tick"],max(errors))
             if frame["profile"]:
                 ref = base64.b64decode(frame["profile"])
                 response = native_output(executable,data,["material-profile",str(frame["tick"])])
                 assert response.returncode==0 and len(response.stdout)==len(ref)
                 assert sum(abs(a-b) for a,b in zip(ref,response.stdout))/len(ref)<=.04
-        assert largest <= (42 if mixed else 3) and mean <= (.30 if mixed else .04), (
-            mode,mixed,largest,mean)
+        assert largest <= (50 if mode==3 and mixed else 42 if mixed else 3)
+        assert mean <= (.30 if mixed else .04), (mode,mixed,largest,mean)
         print(f"PASS Lava motion and display in mode {mode}, mixed={mixed}, "
               f"maximum/mean RGB errors {largest}/{mean:.3f}")
 
@@ -559,6 +572,8 @@ def check_lava(page, executable):
             ):
                 assert native_output(executable,malformed,["material-state"]).returncode==11
 
+        if mode in (3,6) and not mixed:
+            label="vortex" if mode==3 else "lava"
             events = [["s",30,104,108],["e",95],["p",135,40],["s",280,109,110],
                       ["f",610,40],["p",810,38],["m",845,139,124],["p",870,25],
                       ["e",885],["p",995,38],["p",1200,40]]
@@ -586,14 +601,14 @@ def check_lava(page, executable):
               return {base,frames};
             }""", {"file":take["file"],"events":events})
             expected = page.evaluate(Path(__file__).with_name("touch-fixture.js").read_text(),
-                                     {"mode":"lava","grid":1,"frames":[sampled["base"]]*2,
+                                     {"mode":label,"grid":1,"frames":[sampled["base"]]*2,
                                       "events":events,"profile":[.63,.57,.21]})
             assert len(sampled["frames"])==len(expected)
             assert any(frame!=sampled["base"] for frame in sampled["frames"])
             for wasm,studio in zip(sampled["frames"],expected):
                 raw,ref=base64.b64decode(wasm),base64.b64decode(studio)
                 assert max(abs(raw[i]-ref[i]) for i in visible)<=2
-            print("PASS Lava tap, hold, drag and release in the browser firmware simulator")
+            print(f"PASS Lava tap, hold, drag and release in the browser firmware simulator in {label}")
 
 
 def record_capture_pixels(page):
@@ -619,7 +634,7 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
         page.goto(url)
         screen = page.locator("#screen")
         if mode!=20:
-            bank = "Motion" if mode==6 else "Studio"
+            bank = "Motion" if mode in (3,6) else "Studio"
             page.locator("#modeBanks").get_by_role("button",name=bank,exact=True).click()
             page.get_by_role("button",name=name,exact=True).click()
         box = screen.bounding_box()
@@ -641,11 +656,12 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
         page.locator("#play").click()
         screen.scroll_into_view_if_needed()
         box = screen.bounding_box()
-        x, y = box["x"]+box["width"]*.26, box["y"]+box["height"]*.32
+        start = (.5,.5) if mode==3 else (.26,.32)
+        x, y = box["x"]+box["width"]*start[0], box["y"]+box["height"]*start[1]
         page.mouse.move(x,y)
         page.mouse.down()
         for i in range(1,9):
-            page.mouse.move(x+i*box["width"]*.059,y+i*box["height"]*.041)
+            page.mouse.move(x+i*box["width"]*(.039 if mode==3 else .059),y+i*box["height"]*.041)
         page.wait_for_timeout(135)
         page.mouse.up()
         page.wait_for_timeout(180)
@@ -658,7 +674,7 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
             button.click()
         data = download.value.path().read_bytes()
         assert download.value.suggested_filename == "wook_procedural.bin"
-        assert data[4] == (13 if lava else 12) and data[7] == mode
+        assert data[4] == (15 if mode==3 else 13 if lava else 12) and data[7] == mode
         state = native_output(executable, data, ["material-state"])
         assert state.returncode == 0
         first_frame = state.stdout.decode().splitlines()
@@ -895,6 +911,9 @@ def capture_authored_fades(browser,url,width,reduced):
     page.wait_for_timeout(120)
     page.locator("#mirrorGrid").select_option("5")
     page.wait_for_timeout(100)
+    if reduced:
+        page.get_by_role("button",name="Vortex",exact=True).click()
+        page.wait_for_timeout(165)
     page.locator("#freeMode").click()
     page.wait_for_timeout(740)
     page.locator("#stop").click()
@@ -912,7 +931,7 @@ def check_authored_fades(browser,url,executable):
              for c in range(3)]
     for width,reduced in ((1220,False),(390,True)):
         studio,data,refs=capture_authored_fades(browser,url,width,reduced)
-        assert data[4]==14 and data[11]==0
+        assert data[4]==(15 if reduced else 14) and data[11]==0
         assert compare_events(executable,data)==len(refs) and len(refs)>=10
         trace=native_output(executable,data).stdout.decode().split("end\n")[0]
         display=[list(map(int,row.split())) for row in trace.splitlines()[1:]
@@ -947,7 +966,7 @@ def check_authored_fades(browser,url,executable):
             wasm=canvas_rgba(page)
             assert max(abs(a-b) for a,b in zip(wasm,native.stdout[i*stride:(i+1)*stride]))<=2
         page.close()
-        print(f"PASS Studio mode and mirror-grid fades at {width}px, {len(refs)} captured frames; "
+        print(f"PASS Studio mode and mirror-grid fades at {width}px, WOOK {data[4]}, {len(refs)} captured frames; "
               f"maximum/mean RGB errors {peak}/{mean:.3f}")
         if reduced:
             check_preset_pack(browser,studio,url,executable,data)
@@ -1171,7 +1190,7 @@ def main():
                     check_timing(page, executable)
                     check_projections(page, executable)
                     check_lava(page, executable)
-                    for mode,name in ((20,"Free play"),(6,"Lava lamp"),(13,"Crystal cave"),(14,"Solar flare")):
+                    for mode,name in ((20,"Free play"),(3,"Vortex"),(6,"Lava lamp"),(13,"Crystal cave"),(14,"Solar flare")):
                         check_checkpoint_download(browser, url, executable, mode, name)
                     check_checkpoint_download(browser, url, executable, 6, "Lava lamp", lava=True)
                     check_mirror(page, executable)

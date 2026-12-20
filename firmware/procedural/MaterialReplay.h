@@ -52,6 +52,8 @@ class MaterialReplay {
     clock_ = batchTime_ = 0;
     focusX_ = focusY_ = 120;
     grip_ = {};
+    vortex_ = {};
+    vortexHold_=false;
     palettes_.clear();
     display_ = {};
     const bool hasCheckpoint = loop_.checkpointSize() != 0;
@@ -117,6 +119,8 @@ class MaterialReplay {
   uint32_t tint_ = 0;
   double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
   FlowGrip grip_;
+  Vortex vortex_;
+  bool vortexHold_=false;
   PaintFootprint footprint_;
   DisplayFade display_;
   int left_=240,right_=-1,top_=240,bottom_=-1;
@@ -160,7 +164,8 @@ class MaterialReplay {
     }
     palettes_.activate(active);
     return soap_.restore(reader, time, films, bursts) &&
-           particles_.restore(reader, time, particleCount, wet, loop_.taggedCheckpoint()) && reader.done();
+           particles_.restore(reader, time, particleCount, wet, loop_.taggedCheckpoint()) &&
+           (mode_!=3 || vortex_.restore(reader)) && reader.done();
   }
 
   static bool isFrameGeometry(Op op) {
@@ -169,10 +174,10 @@ class MaterialReplay {
   }
 
   static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
-  static bool supportedMode(uint8_t mode) {
-    return mode == 0 || mode == 6 || mode == 7 || mode == 13 || mode == 14 || mode == 20;
+  bool supportedMode(uint8_t mode) const {
+    return mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || mode == 13 || mode == 14 || mode == 20;
   }
-  static bool supportedCue(Cue cue) {
+  bool supportedCue(Cue cue) const {
     switch (cue.op) {
       case Op::Mode: return supportedMode(cue.a);
       case Op::Material: return supportedMaterial(cue.a);
@@ -182,7 +187,7 @@ class MaterialReplay {
       case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine:
       case Op::GripX: case Op::GripY: case Op::GripDx: case Op::GripDy:
       case Op::FocusX: case Op::FocusY:
-      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: return true;
+      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: case Op::VortexHold: return true;
       default: return false;
     }
   }
@@ -198,9 +203,11 @@ class MaterialReplay {
   static uint32_t rgb(Cue cue) { return uint32_t(cue.a) << 16 | uint32_t(cue.b) << 8 | cue.c; }
 
   void step() {
+    const auto* vortex=mode_==3?&vortex_:nullptr;
+    if (vortex) vortex_.step();
     soap_.step(mode_,flowTime_,folds_,
-               [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_);},
-               [&](const SoapFilm& film){particles_.recoil(film);},grip_);
+               [&](SoapFilm* films,size_t count){particles_.step(work_,mode_,flowTime_,folds_,films,count,grip_,vortex);},
+               [&](const SoapFilm& film){particles_.recoil(film);},grip_,vortex);
   }
 
   void apply(Cue cue) {
@@ -227,7 +234,11 @@ class MaterialReplay {
         for (uint8_t i = 0; i < cue.a; ++i) step();
         if (cue.b) flowTime_ += batchTime_;
         return;
-      case Op::Mode: mode_ = cue.a; break;
+      case Op::Mode:
+        if (mode_!=cue.a && cue.a==3) vortex_={};
+        mode_ = cue.a;
+        break;
+      case Op::VortexHold: vortexHold_=true; return;
       case Op::Grid: grid_ = cue.a; break;
       case Op::Fold: folds_ = cue.a; break;
       case Op::Tint: tint_ = 0x1000000u | rgb(cue); palettes_.natural(); break;
@@ -251,10 +262,15 @@ class MaterialReplay {
       default: break;
     }
     brush_.apply(cue, [&](Deposit d) {
+      if (mode_==3 && cue.op==Op::Stamp) {
+        if (!vortexHold_) vortex_.begin(d.x,d.y);
+        vortexHold_=false;
+      }
       const auto tint=palettes_.deposit(d.paletteAlongStroke,clock_,tint_);
       if (d.material==2) soap_.emit(d,tint,recoil);
       else particles_.emit(d,tint);
     }, [&](double x,double y,double dx,double dy,double size) {
+      if (mode_==3) vortex_.drag(x,y,dx,dy);
       particles_.stir(work_,x,y,dx,dy,size);
       soap_.stir(x,y,dx,dy,size);
     });

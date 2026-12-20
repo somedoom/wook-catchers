@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Vortex, version 15
+
+Takes that use Vortex (mode 3) use version 15. Every captured tick includes a display cue as in version 14, including takes with no live fade. The checkpoint uses the same footer and particle layouts. If its saved mode is Vortex, append five little-endian binary64 values after the shared current data, in order: center X, center Y, spin, target spin and inward pull. Append one byte indicating whether the current stroke moves the center. Check that the center is within 78 pixels of the display center, both spin values are within ±2.7, the pull is between 0 and 1, and the last byte is 0 or 1.
+
+Opcode 36 reserves three zero bytes and precedes the optional brush coordinate residuals and a Vortex stamp. It marks a stationary dab during an existing contact so that the stamp leaves the drag behavior intact. An ordinary stamp chooses between moving the center or spinning the current based on the contact position. Line cues move the center or change the target spin. Advance the current before the material solver at each recorded physics substep. Entering Vortex from another mode resets its current.
+
 ## Live effect fades, version 14
 
 A procedural take with a live effect or mirror-grid fade uses version 14. Render the earlier displayed scene from the recorded physics and display cues, then use it as the outgoing source for Studio’s fade. A second change during a fade freezes the composite already on the display. Apply this live fade before the selected clip overlap and playback touchback.

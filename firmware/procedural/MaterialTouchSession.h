@@ -17,6 +17,7 @@ struct TouchView {
     using Mode=MaterialTouch::Mode;
     switch (id) {
       case 0: return {Mode::Kaleidoscope,grid,folds};
+      case 3: return {Mode::Vortex,grid,folds};
       case 6: return {Mode::Lava,grid,folds};
       case 7: return {Mode::Mirror,grid,folds};
       case 13: return {Mode::Crystal,grid,folds,phase};

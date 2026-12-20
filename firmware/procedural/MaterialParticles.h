@@ -122,7 +122,7 @@ class MaterialParticles {
     }
   }
 
-  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}) {
+  void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
     if (count_&&(filmCount||(lavaCount_&&lavaCount_!=count_))) {
       for (size_t i=0; i<count_; ++i) wake_.collect(work.wake,bodies_[i],1);
@@ -142,7 +142,8 @@ class MaterialParticles {
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
       const bool lava=b.material==6;
-      modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foilGain,grip);
+      if (vortex) vortex->push(b,lava?4.5:7.6);
+      else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foilGain,grip);
       if (lava) moveLava(b,time_,mode==6);
       else moveFoil(b);
       const int gx=cell(b.x),gy=cell(b.y);

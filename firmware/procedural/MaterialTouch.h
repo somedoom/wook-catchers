@@ -145,7 +145,7 @@ class MaterialSpring {
 // state belongs to the screen, independently of WOOK's recorded gestures.
 class MaterialTouch {
  public:
-  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar };
+  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex };
 
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
@@ -263,6 +263,12 @@ class MaterialTouch {
       const double slideY=direction(aim_.y)*dy_*std::min(90.0,26/scale);
       sx-=direction(x)*lens*(mx*mag+slideX);
       sy-=direction(y)*lens*(my*mag+slideY);
+    } else if (mode_==Mode::Vortex) {
+      const double w=x-aim_.x,h=y-aim_.y;
+      const double near=std::exp(-(w*w+h*h)/3100);
+      const double spin=near*(pulse_*1.6+hold_*(1.9+.32*std::sin(time_*4))+dx_*1.6-dy_);
+      sx=aim_.x+w*std::cos(spin)-h*std::sin(spin);
+      sy=aim_.y+w*std::sin(spin)+h*std::cos(spin);
     } else if (mode_==Mode::Lava) {
       const double w=x-aim_.x,h=y-aim_.y+hold_*22;
       const double buoyancy=std::exp(-(w*w+h*h)/1500);

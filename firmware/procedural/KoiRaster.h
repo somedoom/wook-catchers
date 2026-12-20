@@ -79,7 +79,7 @@ class KoiRaster : public PathRaster {
       mark.quad(points[i],(points[i]+points[(i+1)%points.size()])*.5,4);
     --mark.size;
     fill(mark,frame,rgba(colour));
-    if (outline) stroke(mark,frame,.44,rgba(0,0x38),true);
+    if (outline) detailStroke(mark,frame,.44,rgba(0,0x38),true);
   }
 
   template<class Bend>
@@ -118,7 +118,7 @@ class KoiRaster : public PathRaster {
       else {
         Path scale;
         scale.add({x,y-1.16});scale.quad({x-2.18,y},{x,y+1.16});
-        stroke(scale,frame,coat.net?.57:.36,coat.net?rgba(coat.net):rgba(0xffffff,0x42));
+        detailStroke(scale,frame,coat.net?.57:.36,coat.net?rgba(coat.net):rgba(0xffffff,0x42));
       }
     }
     const double ridge=.4+.095*std::sin(gleam+fish.beat*.37);
@@ -153,14 +153,14 @@ class KoiRaster : public PathRaster {
       lobe.quad({-15,fan+side*4},{-23,fan+side*(7+sweep)});
       lobe.quad({-21,fan+side*2},{-17,fan});
       fill(lobe,frame,rgba(fin,0xbf));
-      stroke(lobe,frame,.6,rgba(0xffffff,0x75),true);
+      detailStroke(lobe,frame,.6,rgba(0xffffff,0x75),true);
       for (int i=1;i<=3;++i)
         ray({-10,tail},{-17-1.5*i,fan+side*(1.6*i+sweep)},frame,.6,rgba(line,0xbb));
       const Frame paddle(frame.place({4,side*3.3}),fish.angle+side*.22*std::cos(fish.beat*.54),fish.size);
       Path wing;
       wing.add({2,0});wing.quad({-1,side*9.0},{-8,side*6.0});wing.add({-3,0});
       fill(wing,paddle,rgba(fin,0xbf));
-      stroke(wing,paddle,.47,rgba(0xffffff,0x78));
+      detailStroke(wing,paddle,.47,rgba(0xffffff,0x78));
       for (int i=0;i<3;++i)
         ray({1,0},{-1.0-i*2,side*(4+.9*i)},paddle,.47,rgba(0xffffff,0x78));
     }
@@ -172,14 +172,14 @@ class KoiRaster : public PathRaster {
     hull.quad({-8,bend(.83)+2},{-3,bend(.62)+3.8});
     hull.cubic({3,7},{12,7},{13,0});
     --hull.size;
-    stroke(hull,frame,.7,rgba(0xffffff,0x65),true);
+    detailStroke(hull,frame,.7,rgba(0xffffff,0x65),true);
     if (!beginClip(hull,frame)) return;
     drawCoat(frame,fish,coat,colours,custom,bend);
     endClip(hull,frame);
     for (const int side : {-1,1}) {
       Path gill;
       gill.add({6,side*2.4});gill.quad({4.6,side*3.4},{5.2,side*4.8});
-      stroke(gill,frame,.5,rgba(0,0x56));
+      detailStroke(gill,frame,.5,rgba(0,0x56));
       oval({9,side*3.4},1.15,1.04,frame,rgba(0x141414));
       oval({9.4,side*3.1},.4,.4,frame,rgba(0xffffff));
     }

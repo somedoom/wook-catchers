@@ -84,7 +84,7 @@ class AnemoneRaster : public PathRaster {
       Path ray;
       ray.add(polar(2,a));
       ray.quad(polar(.56*r,a+.12),polar(r*(i%3==0?1.15:.8),a),6);
-      stroke(ray,frame,spokes&&i%3==0?1.9:.72,i%2?opacity(root,0xc8):opacity(tip,0xcc),false,true);
+      detailStroke(ray,frame,spokes&&i%3==0?1.9:.72,i%2?opacity(root,0xc8):opacity(tip,0xcc),false,true);
       if (spokes) dot(polar(.79*r,a),.68,frame,tip);
     }
     endClip(outline,frame);
@@ -133,9 +133,9 @@ class AnemoneRaster : public PathRaster {
     const auto c1=base+polar(length*.26,a-curl),c2=middle+polar(length*.21,mid);
     Path path;
     path.add(base);path.cubic(c1,c2,terminal,12);
-    stroke(path,frame,w*1.23,opacity(root,0xcb),false,true);
-    stroke(path,frame,w*.92,arm.row<.42?tip:body,false,true);
-    stroke(path,frame,w*.29,rgba(0xffffff,0x66),false,true);
+    detailStroke(path,frame,w*1.23,opacity(root,0xcb),false,true);
+    detailStroke(path,frame,w*.92,arm.row<.42?tip:body,false,true);
+    detailStroke(path,frame,w*.29,rgba(0xffffff,0x66),false,true);
     if (f.shape==Form::Bands||f.shape==Form::Beads||f.shape==Form::Plume) {
       const bool plume=f.shape==Form::Plume,bands=f.shape==Form::Bands;
       const int count=plume?4:5;
@@ -151,7 +151,7 @@ class AnemoneRaster : public PathRaster {
           Path band;
           band.add(p+forward+lateral);
           band.quad(p,p+forward-lateral,6);
-          stroke(band,frame,bands?1.35:.78,(j%2&&bands)?root:tip,false,true);
+          detailStroke(band,frame,bands?1.35:.78,(j%2&&bands)?root:tip,false,true);
         }
       }
     }
@@ -162,7 +162,7 @@ class AnemoneRaster : public PathRaster {
       const auto centre=terminal-polar(r,angle);
       Path curlPath;
       for (int i=0;i<=18;++i) curlPath.add(centre+polar(r,angle+i*sweep/18));
-      stroke(curlPath,frame,w*.61,tip,false,true);
+      detailStroke(curlPath,frame,w*.61,tip,false,true);
     } else {
       const double radius=w*(f.shape==Form::Bulb?1.03:f.shape==Form::Plume?.68:f.shape==Form::Green?.53:.39);
       dot(terminal,radius*(1+.36*draw),frame,tip);

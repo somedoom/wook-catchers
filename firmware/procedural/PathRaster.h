@@ -240,6 +240,18 @@ class PathRaster {
     fill(strokeOutline(line,width,closed,round),frame,colour);
   }
 
+  void detailStroke(const Path& path,const Frame& frame,double width,Rgba colour,bool closed=false,bool round=false) {
+    // Very thin Canvas strokes distribute opacity across a device pixel.
+    // The geometric mean keeps the ink weight under the flattened crown transform.
+    const double deviceWidth=width*std::sqrt(frame.scale*frame.scaleY);
+    constexpr double diagonalPixel=.7071067811865475;
+    if (deviceWidth<diagonalPixel) {
+      colour.a=clampByte(colour.a*deviceWidth);
+      width/=deviceWidth;
+    }
+    stroke(path,frame,width,colour,closed,round);
+  }
+
   void ray(Point from,Point to,const Frame& frame,double width,Rgba colour) {
     Path path;path.add(from);path.add(to);stroke(path,frame,width,colour);
   }

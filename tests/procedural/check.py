@@ -1836,6 +1836,24 @@ def check_jelly_motion(page,executable):
     print("PASS Moon Jelly checkpoint, swimming, Verlet arms, stir, Glitter wake, phase and deferred school retirement.")
 
 
+def check_reef_raster(page,executable):
+    fixture=Path(__file__).with_name("reef-raster-fixture.js").read_text()
+    visible=[i+c for i in range(0,240*240*4,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+    for material,limit in ((19,3500),(20,7400)):
+        test=page.evaluate(fixture,material)
+        raw=base64.b64decode(test["file"])
+        frames=list(map(base64.b64decode,test["frames"]))
+        stride=240*240*4
+        native=native_output(executable,raw,["material-screens"])
+        assert native.returncode==0 and len(native.stdout)==stride*len(frames)
+        errors=sum(abs(frame[i]-native.stdout[tick*stride+i])>20
+                   for tick,frame in enumerate(frames) for i in visible)
+        assert errors<limit,(material,errors)
+    print("PASS fine Koi markings and Anemone tentacles through six procedural frames.")
+
+
 def check_anemone_motion(page,executable):
     fixture=Path(__file__).with_name("anemone-fixture.js").read_text()
     for dense in (False,True):
@@ -2120,6 +2138,7 @@ def main():
                     check_iris_raster(page,executable)
                     check_koi_motion(page, executable)
                     check_anemone_motion(page, executable)
+                    check_reef_raster(page, executable)
                     check_jelly_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))

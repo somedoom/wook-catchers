@@ -1009,8 +1009,55 @@ def check_feline_pop(page,executable):
     print("PASS Feline Iris pop targets the recorded site and preserves the burst")
 
 
+def check_iris_touch(page,executable,data,visible):
+    geometry=native_output(executable,data,["material-iris-touch-frame"])
+    assert geometry.returncode==0
+    text,profile=geometry.stdout.split(b"end\n",1)
+    center,*grains=text.decode().splitlines()
+    x,y,radius=map(float,center.split())
+    assert len(grains)>100 and len(profile)==4800
+    shapes=[float(value) for row in grains for value in row.split()]
+    events=[["p",0,0],["s",32,x-22,y-8],["e",104],["p",140,36],["p",174,34],
+            ["f",420,40],["s",542,x+19,y],["p",855,40],["f",921,40],["p",992,40],
+            ["m",1010,x+34,y+20],["p",1043,33],["e",1068],["p",1160,40],
+            ["p",1204,40],["p",1360,40]]
+    files={"file":base64.b64encode(data).decode(),"events":events}
+    actual=page.evaluate("""async ({file,events})=>{
+      const bytes=Uint8Array.from(atob(file),c=>c.charCodeAt(0));
+      const {instance}=await WebAssembly.instantiate(await (await fetch('./firmware-sim.wasm')).arrayBuffer(),{});
+      const api=instance.exports;api._initialize();
+      new Uint8Array(api.memory.buffer,api.wook_input(),bytes.length).set(bytes);
+      if(api.wook_open(bytes.length)!==0)throw Error('Open failed');
+      const outputs=[];
+      for(const [op,now,x,y] of events){
+       if(op==='p'||op==='f'){
+        if(!api.wook_render(0,now,x))throw Error('Render failed');
+        if(op==='p'){
+         let binary='';
+         const buffer=new Uint8Array(api.memory.buffer,api.wook_pixels(),240*240*4);
+         for(let i=0;i<buffer.length;i+=8192)binary+=String.fromCharCode(...buffer.subarray(i,i+8192));
+         outputs.push(btoa(binary));
+        }
+       }else api.wook_touch(op==='s'?0:op==='m'?1:2,x??120,y??120,now);
+      }
+      return outputs;
+    }""",files)
+    code=Path(__file__).with_name("touch-fixture.js").read_text()
+    expected=page.evaluate(code,{"mode":"iris","grid":1,"frames":[actual[0]]*2,"events":events,
+        "profile":base64.b64encode(profile).decode(),"particleFrame":{"eye":{"x":x,"y":y,"r":radius},"shapes":shapes}})
+    assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
+    peak=0
+    for i,(sample,reference) in enumerate(zip(actual,expected)):
+        render,ref=base64.b64decode(sample),base64.b64decode(reference)
+        errors=[abs(render[j]-ref[j]) for j in visible]
+        peak=max(peak,max(errors))
+        assert max(errors)<=2,(i,max(errors),sum(errors)/len(errors))
+    print(f"PASS Particle Iris scatter, hold, drag and release against Studio touchback, maximum RGB error {peak}")
+
+
 def check_painted_eye(browser,url,executable,mode,name):
     feline=mode==16
+    particles=mode==5
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
              for c in range(3)]
@@ -1022,7 +1069,7 @@ def check_painted_eye(browser,url,executable,mode,name):
         page.goto(url)
         page.locator("#modeBanks").get_by_role("button",name="Eyes",exact=True).click()
         eye=page.get_by_role("button",name=name,exact=True)
-        warm=not feline or width==390
+        warm=mode==15 or width==390
         if warm:
             eye.click()
         page.get_by_role("button",name="Glitter",exact=True).click()
@@ -1051,6 +1098,8 @@ def check_painted_eye(browser,url,executable,mode,name):
         page.wait_for_timeout(400)
         page.mouse.up()
         page.wait_for_timeout(260)
+        if particles:
+            page.locator("#irisScatter").evaluate("(input)=>{input.value=185;input.dispatchEvent(new Event('input'));}")
         screen.click(position={"x":box["width"]*.31,"y":box["height"]*.40})
         page.wait_for_timeout(240)
         if width==1220:
@@ -1062,7 +1111,7 @@ def check_painted_eye(browser,url,executable,mode,name):
             page.locator("#downloadProceduralLoop").click()
         data=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        assert data[4]==(18 if feline else 17) and data[7]==(mode if warm else 20) and data[11]==0
+        assert data[4]==(19 if particles else 18 if feline else 17) and data[7]==(mode if warm else 20) and data[11]==0
         assert compare_events(executable,data)==len(refs) and len(refs)>=12
         peak=mean=0
         for tick,raw in enumerate(refs):
@@ -1078,7 +1127,7 @@ def check_painted_eye(browser,url,executable,mode,name):
         if width==390:
             _,count=struct.unpack_from("<II",data,28)
             gaze=next(i for i in range(36,36+count*4,4) if data[i]==40)
-            if feline:
+            if feline or particles:
                 assert data[-4:]==b"SNP2"
                 site=len(data)-8-17
                 invalid=data[:site]+b"\xff"+data[site+1:]
@@ -1088,6 +1137,9 @@ def check_painted_eye(browser,url,executable,mode,name):
             for malformed in (data[:gaze+1]+b"\xff\xff\xff"+data[gaze+4:],
                               data[:gaze+4]+bytes([15,0,0,0])+data[gaze+8:]):
                 assert native_output(executable,malformed).returncode!=0
+        if particles and width==390:
+            check_iris_touch(page,executable,data,visible)
+        if not particles and width==390:
             tick=len(refs)//2
             image=base64.b64decode(refs[tick])
             properties=native_output(executable,data,["material-profile",str(tick)])
@@ -1483,6 +1535,7 @@ def main():
                     check_pixel_melt(browser,url,executable)
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
+                    check_painted_eye(browser,url,executable,5,"Particle iris")
                     check_feline_pop(page,executable)
                     browser.close()
             finally:

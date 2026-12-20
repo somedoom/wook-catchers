@@ -19,11 +19,12 @@ class IrisRaster {
       else optics.materialRow(y,row);
       for (int x=0;x<displaySide;++x) row[x]=throughCanvas(row[x]);
     }
-    surround(scratch,!eye.slit);
+    surround(scratch,!eye.slit&&!eye.grains);
     const bool lit=!properties&&gather();
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
+    double lidTravel=0,lastHeight=0,lastX=-eye.width;
     for (int x=0;x<displaySide;++x) {
       const double u=x+.5-120;
       if (std::abs(u)>eye.width+3) continue;
@@ -31,6 +32,10 @@ class IrisRaster {
       const double t=lidParameter(x0,eye.width),h=lidHeight(eye,t);
       const double dh=eye.height*3.96*(1-2*t)/lidSlope(t,eye.width);
       const double normal=1/std::hypot(1.0,dh);
+      lidTravel+=std::hypot(h-lastHeight,x0-lastX);
+      lastHeight=h;lastX=x0;
+      const double dash=std::fmod(lidTravel,3.65);
+      const double dashDistance=dash<.25?0:std::min(dash-.25,3.65-dash);
       for (int y=0;y<displaySide;++y) {
         if (!properties&&!inDisplay(x,y)) continue;
         const double vx=x+.5-eye.x,vy=y+.5-eye.y,v=y+.5-120;
@@ -38,8 +43,14 @@ class IrisRaster {
         if (lit) {
           const double d=std::hypot((std::abs(v)-h)*normal,u-x0);
           const auto tint=average();
-          over(dest,tint,.16*unit(3-d));
-          over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
+          if (eye.grains) {
+            const double dotted=std::hypot(d,dashDistance);
+            over(dest,tint,.16*unit(2.5-dotted));
+            over(dest,tint,.85*unit(1.275-dotted));
+          } else {
+            over(dest,tint,.16*unit(3-d));
+            over(dest,tint,(eye.slit?.48:.85)*unit(1.025-d));
+          }
         }
         const double r=std::hypot(vx,vy);
         if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>h+std::abs(dh)+1) continue;
@@ -48,9 +59,10 @@ class IrisRaster {
         const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
         const double scale=120.0/eye.radius;
         over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
-        if (lit) reflections(dest,eye,x+.5-eye.x-(120-eye.x)*.45,y+.5-eye.y-(120-eye.y)*.45,coverage);
+        if (lit&&!eye.grains) reflections(dest,eye,x+.5-eye.x-(120-eye.x)*.45,y+.5-eye.y-(120-eye.y)*.45,coverage);
       }
     }
+    if (lit&&eye.grains) grains(eye,output);
   }
 
  private:
@@ -135,11 +147,11 @@ class IrisRaster {
       const double caustic=std::max(0.0,s*.75+c*.54);
       const double arc=std::max(0.0,1-22*std::abs(q-.87+.045*c));
       const double tufts=std::sin(16*u+fibre*2.6+angle*.65);
-      const double base=eye.slit ? (.55+.34*fibre+.13*tufts)*(1-.65*std::pow(q,6))+
+      const double base=eye.grains?.08+.055*fibre:eye.slit ? (.55+.34*fibre+.13*tufts)*(1-.65*std::pow(q,6))+
                                    std::max(0.0,1-12*u)*.75 : .19+.1*fibre+.31*u*u+.45*caustic+arc*caustic;
-      const double shine=eye.slit?0:caustic*caustic*arc*87+std::max(0.0,1-25*u)*65;
+      const double shine=eye.slit||eye.grains?0:caustic*caustic*arc*87+std::max(0.0,1-25*u)*65;
       const double film=pigment.a/255.0,light=(1-.64*std::pow(q,14))*(.96-.18*s);
-      const double texture=film*(eye.slit?1.04+.3*fibre:1.19);
+      const double texture=film*(eye.grains?1.14:eye.slit?1.04+.3*fibre:1.19);
       const int bin=int(angle)%bins;
       const double blend=angle-std::floor(angle);
       const auto channel=[&](int i,int value) {
@@ -186,6 +198,41 @@ class IrisRaster {
       }
     }
     return count/16.0;
+  }
+
+  void grains(const EyeGeometry& eye,Rgba* output) const {
+    for (int band=0;band<6;++band) {
+      const int count=52+band*13;
+      const double turn=eye.time*(band%2?-.14:.19)+band*1.43;
+      for (int i=0;i<count;++i) {
+        const double a=turn+i*tau/count,seed=std::sin(i*78.31+band*11.41);
+        const double wave=std::sin(a*7+band+eye.time*1.6);
+        const double d=eye.hole+3+(eye.radius-eye.hole-7)*band/5+2*wave+seed*2+eye.scatter*seed*23;
+        if (d<eye.hole||d>eye.radius) continue;
+        const double x=eye.x+d*std::cos(a),y=eye.y+d*std::sin(a),radius=.72+.47*seed;
+        const int bin=(int(std::floor((a/tau+.5)*bins))%bins+bins)%bins;
+        const auto& light=sectors_[bin];
+        const Rgba colour={clampByte(light[0]),clampByte(light[1]),clampByte(light[2]),255};
+        const double strength=unit(.62+.48*seed+.18*wave);
+        for (int py=std::max(0,int(std::floor(y-radius)));py<std::min(displaySide,int(std::ceil(y+radius)));++py) {
+          for (int px=std::max(0,int(std::floor(x-radius)));px<std::min(displaySide,int(std::ceil(x+radius)));++px) {
+            const double u=px+.5-120,v=py+.5-120;
+            if (!inDisplay(px,py)||std::abs(u)>=eye.width) continue;
+            const double slope=lidParameter(u,eye.width);
+            const double h=lidHeight(eye,slope);
+            const double boundary=eye.height*3.96*(1-2*slope)/lidSlope(slope,eye.width);
+            const double coverage=clip(eye,u,v,std::hypot(120+u-eye.x,120+v-eye.y),h,boundary);
+            if (!coverage) continue;
+            int hits=0;
+            for (int row=0;row<4;++row) for (int col=0;col<4;++col) {
+              const double dx=px+(col+.5)*.25-x,dy=py+(row+.5)*.25-y;
+              if (dx*dx+dy*dy<radius*radius) ++hits;
+            }
+            lighter(output[py*displaySide+px],colour,strength*hits/16*coverage);
+          }
+        }
+      }
+    }
   }
 
   static void reflections(Rgba& out,const EyeGeometry& eye,double x,double y,double clip) {

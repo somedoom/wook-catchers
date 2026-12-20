@@ -2,6 +2,7 @@
 
 #include "Mixer.h"
 #include "MaterialTouch.h"
+#include "IrisTouch.h"
 
 namespace wook {
 
@@ -10,6 +11,7 @@ struct TouchView {
   uint8_t grid, folds;
   double phase;
   TouchPoint pupil{120,120};
+  const IrisFrame* irisFrame=nullptr;
 
   TouchView(MaterialTouch::Mode mode,uint8_t grid,uint8_t folds,double phase=0)
       : mode(mode),grid(grid),folds(folds),phase(phase) {}
@@ -19,6 +21,7 @@ struct TouchView {
     switch (id) {
       case 0: return {Mode::Kaleidoscope,grid,folds};
       case 3: return {Mode::Vortex,grid,folds};
+      case 5: return {Mode::ParticleIris,grid,folds};
       case 6: return {Mode::Lava,grid,folds};
       case 7: return {Mode::Mirror,grid,folds};
       case 9: return {Mode::Melt,grid,folds};
@@ -35,10 +38,15 @@ struct TouchView {
 // the same current footage, and the original contact time survives the seam.
 class MaterialTouchSession {
  public:
+  MaterialTouchSession(IrisTouch* first=nullptr,IrisTouch* second=nullptr) : iris_{first,second} {}
+
   void follow(TouchView view,double now) {
     const auto prior = view_;
     view_ = view;
-    if (initialized_ && prior.mode==view.mode) return;
+    if (initialized_ && prior.mode==view.mode) {
+      if (isIris(current_,view_)) iris_[current_]->remember(view_.irisFrame);
+      return;
+    }
     previous_ = initialized_ && (pressed_ || now-lastRelease_<900);
     if (previous_) {
       current_ ^= 1;
@@ -46,10 +54,13 @@ class MaterialTouchSession {
       handoff_ = now;
     }
     initialized_ = true;
-    touch_[current_].reset(view.mode);
+    if (isIris(current_,view_)) {
+      iris_[current_]->reset();
+      iris_[current_]->remember(view_.irisFrame);
+    } else touch_[current_].reset(view.mode);
     if (pressed_) {
-      touch_[current_].start(origin_,since_,true);
-      if (point_.x!=origin_.x || point_.y!=origin_.y) touch_[current_].move(point_,now);
+      begin(current_,view_,origin_,since_,true);
+      if (point_.x!=origin_.x || point_.y!=origin_.y) moveOn(current_,view_,point_,now);
     }
   }
 
@@ -58,7 +69,7 @@ class MaterialTouchSession {
     pressed_=true;
     origin_=point_=p;
     since_=now;
-    touch_[current_].start(p,now);
+    begin(current_,view_,p,now,false);
   }
 
   void move(TouchPoint p,double now) {
@@ -67,13 +78,13 @@ class MaterialTouchSession {
     if (r>120) p={120+(p.x-120)*120/r,120+(p.y-120)*120/r};
     if (p.x==point_.x&&p.y==point_.y) return;
     point_=p;
-    touch_[current_].move(p,now);
-    if (previous_) touch_[current_^1].move(p,now);
+    moveOn(current_,view_,p,now);
+    if (previous_) moveOn(current_^1,old_,p,now);
   }
 
   void end(double now,bool cancel=false) {
-    touch_[current_].end(now,cancel);
-    if (previous_) touch_[current_^1].end(now,cancel);
+    endOn(current_,view_,now,cancel);
+    if (previous_) endOn(current_^1,old_,now,cancel);
     lastRelease_=cancel?-10000:now;
     pressed_=false;
   }
@@ -81,8 +92,8 @@ class MaterialTouchSession {
   void advance(double now,double elapsed,const TouchResponse& current={},const TouchResponse& outgoing={}) {
     blend_=binding((now-handoff_)/180,0,1);
     if (blend_>=1) previous_=false;
-    if (previous_) touch_[current_^1].advance(now,elapsed,old_.grid,outgoing);
-    touch_[current_].advance(now,elapsed,view_.grid,current);
+    if (previous_) advanceOn(current_^1,old_,now,elapsed,outgoing);
+    advanceOn(current_,view_,now,elapsed,current);
   }
 
   template <class Read>
@@ -93,8 +104,57 @@ class MaterialTouchSession {
     return crossfade(outgoing,current,blend_*blend_*(3-2*blend_));
   }
 
+  bool needsIrisRaster() const {
+    return isIris(current_,view_) || (previous_ && isIris(current_^1,old_));
+  }
+
+  void draw(const Rgba* source,Rgba* output,Rgba* previous,IrisTouch::Workspace& work,
+            const TouchResponse& current,const TouchResponse& outgoing) const {
+    drawOn(current_,view_,source,output,work,current);
+    if (!previous_) return;
+    drawOn(current_^1,old_,source,previous,work,outgoing);
+    const double eased=blend_*blend_*(3-2*blend_);
+    for (int i=0;i<displaySide*displaySide;++i) output[i]=crossfade(previous[i],output[i],eased);
+  }
+
  private:
+  bool isIris(uint8_t slot,const TouchView& view) const {
+    return iris_[slot] && view.mode==MaterialTouch::Mode::ParticleIris;
+  }
+
+  void begin(uint8_t slot,const TouchView& view,TouchPoint point,double now,bool continuing) {
+    if (isIris(slot,view)) iris_[slot]->start(point,now);
+    else touch_[slot].start(point,now,continuing);
+  }
+
+  void moveOn(uint8_t slot,const TouchView& view,TouchPoint point,double now) {
+    if (isIris(slot,view)) iris_[slot]->move(point,now);
+    else touch_[slot].move(point,now);
+  }
+
+  void endOn(uint8_t slot,const TouchView& view,double now,bool cancel) {
+    if (isIris(slot,view)) iris_[slot]->end(now,cancel);
+    else touch_[slot].end(now,cancel);
+  }
+
+  void advanceOn(uint8_t slot,const TouchView& view,double now,double dt,const TouchResponse& response) {
+    if (isIris(slot,view)) iris_[slot]->advance(now);
+    else touch_[slot].advance(now,dt,view.grid,response);
+  }
+
+  void drawOn(uint8_t slot,const TouchView& view,const Rgba* source,Rgba* output,
+              IrisTouch::Workspace& work,const TouchResponse& response) const {
+    if (isIris(slot,view)) {
+      iris_[slot]->draw(source,output,response,work);
+      return;
+    }
+    const auto read=[&](int x,int y){return source[y*displaySide+x];};
+    for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x)
+      output[y*displaySide+x]=touch_[slot].sample(read,x,y,view.folds,view.folds,false,view.phase,view.pupil);
+  }
+
   MaterialTouch touch_[2];
+  IrisTouch* iris_[2];
   TouchView view_{MaterialTouch::Mode::Free,1,10},old_=view_;
   TouchPoint origin_{},point_{};
   double since_=0,handoff_=0,lastRelease_=-10000,blend_=1;

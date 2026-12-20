@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Particle Iris, version 19
+
+Takes that use Particle Iris (mode 5) use the tagged iris checkpoint and site commands from version 18. An opening Particle Iris pose uses the four eye fields from version 17. Opcode 47 follows the eye-focus cue inside a physics batch. It stores the live scatter strength after applying the selected scatter setting. Opcode 48 carries the same quantity at draw time, so a change to the setting can affect the rendered grains without shifting a prior simulation step. Both fields are unsigned little-endian 24-bit values at 1,048,576 units per whole value and may range from zero to two.
+
+The renderer rebuilds the illuminated grain rings and the current field from those inputs. In playback, group the generated films and foil by their projected shapes before displacing their light under a tap, hold, or drag. Preset packs contain particle recipes and recorded inputs without storing rendered pixels or the playback touch field.
+
 ## Feline Gaze, version 18
 
 Takes using Feline Gaze (mode 16) use the tagged `SNP2` checkpoint. An opening Feline pose uses the four fields from version 17. All version 18 checkpoints also append the iris state. Byte 0 means no sites, 1 means seeded sites awaiting their first draw, and 2 means seeded sites with a running particle bed.

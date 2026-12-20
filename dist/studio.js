@@ -138,7 +138,7 @@ gesture.eye=eye.pose;
 const modeFlow=makeModeFlow();
 const water=makeWater();gesture.water=water;
 const irisView=makeIrisView(),irisParticles=makeIrisParticles(()=>{
- if(mode===16&&state==='recording')recording.irisStart();
+ if((mode===5||mode===16)&&state==='recording')recording.irisStart();
 });
 function geometry(){return irisGeometry(mode,eye.pose,flowTime+phase,activePointer!==null);}
 function eyeStir(x,y,dx,dy,size){
@@ -179,7 +179,7 @@ function popFilm({sim,b},p){
  activity();settleUntil=Math.max(settleUntil,performance.now()+650);
  if(state==='recording'){
   const xyz=[Math.round(b.x),Math.round(b.y),Math.round(b.r)];
-  if(mode===16&&b.site)recording.irisPop(...xyz,b.site.index);
+  if((mode===5||mode===16)&&b.site)recording.irisPop(...xyz,b.site.index);
   else recording.add('pop',...xyz);
  }
  if(mode===2)water.touch(p,null,.85,materialSize/100,true);
@@ -1002,7 +1002,10 @@ function drawLive(){
  const since=(performance.now()-lastActivity)/1000;
  gesture.held=activePointer!==null;gesture.pulse=Math.exp(-since*2);
  gesture.now=performance.now();
- if(mode===5)gesture.scatter=$('irisScatter').valueAsNumber/100;
+ if(mode===5){
+  gesture.scatter=$('irisScatter').valueAsNumber/100;
+  if(state==='recording')recording.irisScatter('irisGlow',eye.pose.scatter*gesture.scatter);
+ }
  drawMaterial();
  grade(ctx,canvasGrade);
  const progress=Math.min(1,(performance.now()-transitionStart)/TRANSITION_MS);
@@ -1089,7 +1092,7 @@ function exportCheckpoint(take=recording,includeIris=false){
  return captureCheckpoint(physics.checkpoint(),{
   mode,material:mat,size:materialSize,fold,grid:gesture.grid,colour:canvasGrade,
   origin:take.origin,seed,phase,flowTime,brushDistance,palette:take.palette,
-  vortex:mode===3?water.vortexState():null,eye:mode===15||mode===16?eye.pose:null,
+  vortex:mode===3?water.vortexState():null,eye:mode===5||mode===15||mode===16?eye.pose:null,
   iris:includeIris?irisParticles.checkpoint()??false:undefined
  });
 }
@@ -1216,13 +1219,16 @@ function tick(now){
  gesture.focusY+=((held?gesture.y:120)-gesture.focusY)*follow;
  if(isEye(mode)&&hasPaint){
   eye.step(dt,activePointer!==null,reduced,eyeStir,mode);
-  if((mode===15||mode===16)&&state==='recording')recording.eyeState(eye.pose);
+  if((mode===5||mode===15||mode===16)&&state==='recording'){
+   recording.eyeState(eye.pose);
+   if(mode===5)recording.irisScatter('irisKick',eye.pose.scatter*(gesture.scatter??1));
+  }
  }
  gesture.held=activePointer!==null;
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
  if(hasPaint&&isParticleEye(mode)){
   const steps=irisParticles.advance(dt,current);
-  if(mode===16&&state==='recording'&&steps!==undefined)recording.irisStep(steps);
+  if((mode===5||mode===16)&&state==='recording'&&steps!==undefined)recording.irisStep(steps);
  }
  const steps=physics.advance(dt,current);
  if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);

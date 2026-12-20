@@ -145,7 +145,7 @@ class MaterialSpring {
 // state belongs to the screen, independently of WOOK's recorded gestures.
 class MaterialTouch {
  public:
-  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass, Feline };
+  enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass, Feline, ParticleIris };
 
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
@@ -269,7 +269,7 @@ class MaterialTouch {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
     if (usesGaze()) return gazeSample(displaced,x,y,pupil);
     if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
-    if (mode_==Mode::Free || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
+    if (mode_==Mode::Free || mode_==Mode::ParticleIris || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
       return displaced(x,y);
     const int u=x-120,v=y-120,squared=u*u+v*v;
     if (squared>=120*120) return displaced(x,y);

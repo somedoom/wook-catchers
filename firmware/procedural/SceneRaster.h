@@ -52,7 +52,7 @@ class SceneRaster {
 
   TouchResponse response(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* scratch,
                          MaterialResponseMap& map,bool allowUniform=false) {
-    if (scene.mode()==15||scene.mode()==16) {
+    if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
       auto* plane=iris_.responsePlane();
       iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),plane,scratch,true);
       map.record([&](int x,int y){return plane[y*displaySide+x];});
@@ -68,7 +68,7 @@ class SceneRaster {
 
  private:
   void layer(const MaterialReplay& scene,MaterialDisplay& optics,Rgba* output,Rgba* scratch) {
-    if (scene.mode()==15||scene.mode()==16) {
+    if (scene.mode()==5||scene.mode()==15||scene.mode()==16) {
       iris_.draw(optics,EyeGeometry(scene.eye(),scene.artTime(),scene.mode()),output,scratch);
     } else if (scene.mode()==9) {
       enter(scene);

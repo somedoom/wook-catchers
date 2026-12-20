@@ -18,6 +18,11 @@ std::array<SceneRaster,2> surfaces;
 std::array<IrisBed,2> beds;
 MaterialResponseMap profile;
 TouchResponse response;
+IrisFrame irisFrame;
+using IrisTouches=std::array<IrisTouch,2>;
+alignas(IrisTouches) uint8_t irisTouchStorage[sizeof(IrisTouches)];
+IrisTouches* irisTouches=nullptr;
+IrisTouch::Workspace irisTouchScratch;
 MaterialTouchSession gesture;
 TouchView view{MaterialTouch::Mode::Free,1,10};
 alignas(MaterialTake) uint8_t takeStorage[sizeof(MaterialTake)];
@@ -45,10 +50,17 @@ bool renderFrame(uint16_t frame) {
   response=surfaces[0].response(primary,optics,scratch.data(),profile,true);
   view=TouchView::recorded(primary.mode(),primary.grid(),primary.folds(),optics.projectionPhase());
   view.pupil={primary.eye().x,primary.eye().y};
+  const auto* viewed=&primary;
   blended=mix.second!=MixFrame::noFrame;
   if (blended) {
     MaterialDisplay incoming(take->incoming());
     surfaces[1].draw(take->incoming(),incoming,second.data(),scratch.data());
+    if (mix.mix>.5 && (primary.mode()==5||take->incoming().mode()==5)) {
+      viewed=&take->incoming();
+      response=surfaces[1].response(*viewed,incoming,scratch.data(),profile,true);
+      view=TouchView::recorded(viewed->mode(),viewed->grid(),viewed->folds(),incoming.projectionPhase());
+      view.pupil={viewed->eye().x,viewed->eye().y};
+    }
     const auto a=[](int x,int y){return first[y*side+x];};
     const auto b=[](int x,int y){return second[y*side+x];};
     if ((primary.mode()==15||primary.mode()==16) && take->incoming().mode()==primary.mode()) {
@@ -59,6 +71,10 @@ bool renderFrame(uint16_t frame) {
     const uint8_t blend=primary.settings().blend;
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
       combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
+  }
+  if (viewed->mode()==5) {
+    irisFrame.capture(*viewed);
+    view.irisFrame=&irisFrame;
   }
   current=frame;
   return true;
@@ -74,7 +90,10 @@ const Rgba* wook_pixels() { return output.data(); }
 const char* wook_source() { return WOOK_SOURCE_DIGEST; }
 
 void wook_reset_touch() {
-  gesture=MaterialTouchSession{};
+  if (irisTouches) {
+    for (auto& touch : *irisTouches) touch.reset();
+    gesture=MaterialTouchSession{&(*irisTouches)[0],&(*irisTouches)[1]};
+  } else gesture=MaterialTouchSession{};
   gestureUntil=-1;
 }
 
@@ -82,6 +101,8 @@ int wook_open(uint32_t size) {
   if (take) take->~MaterialTake();
   take=nullptr;
   current=MixFrame::noFrame;
+  if (!irisTouches && size>=5 && size<=input.size() && input[4]>=19)
+    irisTouches=new(irisTouchStorage) IrisTouches;
   wook_reset_touch();
   for (auto& surface : surfaces) surface.clear();
   if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
@@ -118,6 +139,11 @@ int wook_render(uint32_t position,double now,double dt) {
   }
   gesture.follow(view,now);
   gesture.advance(now,std::min(100.0,dt),response,response);
+  if (gesture.needsIrisRaster()) {
+    gesture.draw(base.data(),output.data(),scratch.data(),irisTouchScratch,response,response);
+    for (auto& pixel : output) pixel=finish.apply(pixel);
+    return 1;
+  }
   const auto read=[&](int x,int y){return base[y*side+x];};
   for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
     output[y*side+x]=finish.apply(gesture.sample(read,x,y));

@@ -148,6 +148,31 @@ static int materialProfile(wook::Source source,unsigned at) {
   return 2;
 }
 
+static int irisTouchFrame(wook::Source source) {
+  auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
+  wook::MaterialTake take(source,&beds[0],&beds[1]);
+  wook::MixFrame mix{};
+  if (take.open()!=wook::MaterialReplay::Result::Ok || !take.frame(0,mix)) return 2;
+  const auto& current=take.outgoing();
+  const auto& frame=mix.second!=wook::MixFrame::noFrame&&mix.mix>.5?take.incoming():current;
+  if (frame.mode()!=5) return 2;
+  wook::IrisFrame iris;
+  iris.capture(frame);
+  printf("%.17g %.17g %.17g\n",iris.x,iris.y,iris.radius);
+  for (size_t i=0;i<iris.count;++i) {
+    const auto& s=iris.shapes[i];
+    printf("%.9g %.9g %.9g %.9g %u\n",s.x,s.y,s.rx,s.ry,s.material);
+  }
+  puts("end");
+  auto surface=std::unique_ptr<wook::SceneRaster>(new wook::SceneRaster);
+  std::vector<wook::Rgba> scratch(wook::displaySide*wook::displaySide);
+  wook::MaterialResponseMap profile;
+  wook::MaterialDisplay optics(frame);
+  surface->response(frame,optics,scratch.data(),profile);
+  const auto& bytes=profile.bytes();
+  return fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size()?0:2;
+}
+
 static int materialMix(wook::Source source, int argc, char** argv) {
   auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
   wook::MaterialTake take(source,&beds[0],&beds[1]);
@@ -307,6 +332,7 @@ int main(int argc, char** argv) {
   std::vector<uint8_t> file(std::istreambuf_iterator<char>{std::cin}, {});
   const wook::Source source{file.data(), static_cast<uint32_t>(file.size()), fromMemory};
   if (materialOnly && argc==3 && std::strcmp(argv[1], "material-profile")==0) return materialProfile(source,std::strtoul(argv[2],nullptr,10));
+  if (materialOnly && std::strcmp(argv[1], "material-iris-touch-frame") == 0) return irisTouchFrame(source);
   if (materialOnly && std::strcmp(argv[1], "material-mix") == 0) return materialMix(source, argc, argv);
   if (materialOnly) return (argc == 2 || argc == 3) ?
                       material(source, argc == 3 ? argv[2] : argv[1], std::strcmp(argv[1], "material-screen") == 0) : 2;

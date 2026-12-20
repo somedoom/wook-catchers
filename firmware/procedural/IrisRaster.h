@@ -128,17 +128,27 @@ class IrisRaster {
     if (!rotate) return;
     const auto read=[&](int x,int y){return pigment[y*displaySide+x];};
     constexpr double sine=.86602540378443864676;
+    const double sourceEdge=std::nextafter(displaySide-1.0,0.0);
     for (int y=0;y<displaySide;++y) for (int x=0;x<displaySide;++x) {
       const double u=x+.5-120,v=y+.5-120;
       if (u*u+v*v>121*121) continue;
       auto& out=spokes_[y*displaySide+x];
       for (const double sin : {sine,-sine}) {
         const double sx=119.5-u*.5+v*sin,sy=119.5-v*.5-u*sin;
+        // Canvas clamps the bilinear taps to the image and applies a
+        // one-pixel coverage ramp at its rotated rectangle boundary.
+        double area=1,tx=sx,ty=sy;
+        if (sx<0||sy<0||sx>=displaySide-1||sy>=displaySide-1) {
+          area=unit(sx+1)*unit(displaySide-sx)*unit(sy+1)*unit(displaySide-sy);
+          if (!area) continue;
+          tx=std::max(0.0,std::min(sourceEdge,sx));
+          ty=std::max(0.0,std::min(sourceEdge,sy));
+        }
         if (properties) {
-          const auto p=sampleResponse(read,sx,sy,1);
+          const auto p=sampleResponse(read,tx,ty,area);
           out=overPremultiplied(out,{clampByte(p.r*p.a/255.0),clampByte(p.g*p.a/255.0),
                                     clampByte(p.b*p.a/255.0),p.a});
-        } else over(out,samplePigment(read,sx,sy));
+        } else over(out,samplePigment(read,tx,ty),area);
       }
     }
   }

@@ -1261,6 +1261,18 @@ def check_iris_raster(page,executable):
             # mean otherwise hides errors where the two lids meet at a blink.
             assert bright_lid_errors < (400 if mode==15 else 25), (mode,bright_lid_errors)
     print("PASS fixed-source eye projection, corneal highlights and eyelids through six poses.")
+    # Colour at the source boundary changes sector lighting inside the iris.
+    neutral=(120,120,0,0,0,.65)
+    rim=page.evaluate(fixture,dict(pose=dict(zip(fields,neutral)),time=neutral[-1],mode=15,rimPaint=True))
+    options=["iris-pigment","15",*map(str,neutral),str(int(rim["sampled"]))]
+    result=native_output(executable,base64.b64decode(rim["input"]),options)
+    expected=base64.b64decode(rim["output"])
+    assert result.returncode==0 and len(result.stdout)==len(expected)
+    core=[offset+c for offset in range(0,len(expected),4)
+          if (offset//4%240+.5-120)**2+(offset//4//240+.5-120)**2<70**2 for c in range(3)]
+    mean=sum(abs(result.stdout[i]-expected[i]) for i in core)/len(core)
+    assert mean<1.6,(rim["sampled"],mean)
+    print(f"PASS rotated Glass Eye source edge, mean iris color error {mean:.3f}.")
 
 
 def check_painted_eye(browser,url,executable,mode,name):

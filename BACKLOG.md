@@ -40,7 +40,7 @@ The procedural path rasterizer now reuses the edges that cross each display row.
 
 Studio and new Moon Jelly exports now round each completed physics step to the same fine grid. The crowded full-minute regression stays aligned without adding saved poses. Versions 29 and 30 retain the existing command and checkpoint layout.
 
-Glass Eye replay now uses Studio’s fine-brush magnification for Moss Gel, Plasma and Sea Foam. The iris renderer shades only texture rows that the moving lids can reveal.
+Glass Eye replay now uses Studio’s fine-brush magnification for Moss Gel, Plasma and Sea Foam. The iris renderer shades only texture rows that the moving lids can reveal. Glass Eye replay also preserves paint along the edge of the rotated source copies that colour the iris.
 
 ## December 15, 2026
 

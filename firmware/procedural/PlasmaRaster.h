@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Hairline.h"
 #include "MaterialParticles.h"
 #include "Pixels.h"
 
@@ -144,9 +145,7 @@ class PlasmaRaster {
                 double opacity,Rgba root,Rgba tip,bool forks=false) {
     const double dx=end.x-origin.x,dy=end.y-origin.y,length=dx*dx+dy*dy;
     const bool gradient=root.r!=tip.r||root.g!=tip.g||root.b!=tip.b;
-    const auto subpixel=[](double value){return std::trunc(value*64)/64;};
-    // Each segment of a Canvas hairline shares its ink between two pixels
-    // along the minor axis. Separate segments can add light at a crossing.
+    // Separate hairline segments can add light at a crossing.
     for (size_t i=1;i<count;++i) {
       if (forks&&i%7==0) continue;
       auto a=points[i-1],b=points[i];
@@ -160,31 +159,14 @@ class PlasmaRaster {
         if (starts) a={a.x-lx*cap,a.y-ly*cap};
         if (ends) b={b.x+lx*cap,b.y+ly*cap};
       }
-      a={subpixel(a.x),subpixel(a.y)};
-      b={subpixel(b.x),subpixel(b.y)};
-      const bool horizontal=std::abs(b.x-a.x)>std::abs(b.y-a.y);
-      if (!horizontal) {std::swap(a.x,a.y);std::swap(b.x,b.y);}
-      if (a.x>b.x) std::swap(a,b);
-      if (a.x==b.x) continue;
-      const double slope=(b.y-a.y)/(b.x-a.x);
-      const int firstMajor=std::max(0,int(std::floor(a.x)));
-      const int lastMajor=std::min(displaySide,int(std::ceil(b.x)));
-      for (int major=firstMajor;major<lastMajor;++major) {
-        const double along=std::min(b.x,major+1.)-std::max(a.x,double(major));
-        const double minor=a.y+slope*(major+.5-a.x)-.5;
-        const int first=int(std::floor(minor));
-        for (int sample=0;sample<2;++sample) {
-          const int x=horizontal?major:first+sample,y=horizontal?first+sample:major;
-          if (x<0||x>=displaySide||y<0||y>=displaySide) continue;
-          const double coverage=along*(sample?minor-first:first+1-minor);
-          auto colour=root;
-          if (gradient) {
-            const double t=((x+.5-origin.x)*dx+(y+.5-origin.y)*dy)/length;
-            colour=mix(root,tip,unit((t-.36)/.54));
-          }
-          add(x,y,colour,opacity*coverage);
+      rasterHairlineSegment(a,b,[&](int x,int y,double coverage) {
+        auto colour=root;
+        if (gradient) {
+          const double t=((x+.5-origin.x)*dx+(y+.5-origin.y)*dy)/length;
+          colour=mix(root,tip,unit((t-.36)/.54));
         }
-      }
+        add(x,y,colour,opacity*coverage);
+      });
     }
   }
 

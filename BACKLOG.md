@@ -14,6 +14,8 @@ Pixel Melt retains the quantized alpha and premultiplied colour of the source te
 
 Plasma's thin channels and forks use the same directional ink coverage as Studio's hairlines. Crossing segments retain their additive light.
 
+Moss Gel rebuilds thin curved stems and leaf veins with the shared hairline coverage, using ordinary paint blending at their joins. The broader stems, leaf silhouettes and dew continue to come from the saved growth state.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

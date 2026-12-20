@@ -2080,6 +2080,19 @@ def check_moss_spring(page,executable):
     squash_column=9
     compression=[max(body[squash_column] for body in frame[:5]) for frame in native]
     assert compression[5]>.02 and compression[9]<compression[5] and compression[13]>compression[9]
+    rendered=native_output(executable,raw,["material-screens"])
+    stride=240*240*4
+    assert rendered.returncode==0 and len(rendered.stdout)==stride*len(native)
+    visible=[i+c for i in range(0,stride,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+    count=0
+    for shot in test["frames"]:
+        start=shot["tick"]*stride
+        reference=base64.b64decode(shot["rgba"])
+        count+=sum(abs(reference[j]-rendered.stdout[start+j])>20 for j in visible)
+    assert len(test["frames"])==6 and count<350,count
+    print(f"PASS Moss Gel stems, leaves and dew against Studio, {count} RGB differences above 20 levels.")
     print("PASS Moss Gel checkpoint, planted taps, compression and recovery, and a new rim planting.")
 
 

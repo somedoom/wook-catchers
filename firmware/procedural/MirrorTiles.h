@@ -1,15 +1,9 @@
 #pragma once
 
 #include <cmath>
-#include <cstdint>
+#include "Pixels.h"
 
 namespace wook {
-
-constexpr int displaySide = 240;
-
-struct Rgba {
-  uint8_t r, g, b, a;
-};
 
 // Mirror Tiles uses the same half-pixel centers and sampling order as
 // material-effects.js. The source coordinates only depend on the grid count.
@@ -26,11 +20,12 @@ class MirrorTiles {
     }
   }
 
+  int sourceRow(int y) const { return std::floor(axis_[y]); }
+
   // The caller can supply pixels from a buffer, tile cache or its renderer.
   template <class PixelReader>
   Rgba sample(PixelReader read, int x, int y) const {
-    const int dx = 2 * x + 1 - displaySide, dy = 2 * y + 1 - displaySide;
-    if (dx * dx + dy * dy >= displaySide * displaySide) return {};
+    if (!inDisplay(x, y)) return {};
     const double sx = axis_[x], sy = axis_[y];
     const int ix = std::floor(sx), iy = std::floor(sy);
     if (ix < 0 || iy < 0 || ix >= displaySide - 1 || iy >= displaySide - 1) return {};
@@ -49,14 +44,6 @@ class MirrorTiles {
 
  private:
   double axis_[displaySide];
-  // Match the rounding of Studio's Uint8ClampedArray.
-  static uint8_t clampByte(double value) {
-    if (value >= 255) return 255;
-    if (value <= 0) return 0;
-    const auto whole = static_cast<uint8_t>(value);
-    const double fraction = value - whole;
-    return whole + (fraction > .5 || (fraction == .5 && (whole & 1)));
-  }
   static uint8_t channel(const Rgba* p, const double (&w)[4], double alpha,
                          uint8_t Rgba::*member) {
     const double sum = (p[0].*member) * w[0] + (p[1].*member) * w[1] +

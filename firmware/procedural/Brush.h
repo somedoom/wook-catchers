@@ -29,6 +29,11 @@ class Brush {
 
   template <class Emit>
   void apply(Cue cue, Emit emit) {
+    apply(cue, emit, [](double, double, double, double, double) {});
+  }
+
+  template <class Emit, class Stir>
+  void apply(Cue cue, Emit emit, Stir stir) {
     switch (cue.op) {
       case Op::Material:
         material_ = cue.a;
@@ -57,6 +62,7 @@ class Brush {
         phase_ += .006;
         break;
       case Op::Line:
+        stir(cue.a, cue.b, cue.a - x_, cue.b - y_, size_ / 100.0);
         line(cue, emit);
         break;
       default:

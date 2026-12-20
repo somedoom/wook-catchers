@@ -201,6 +201,111 @@ def check_brush(page, executable):
     print("PASS native brush spacing, seed wrap, material changes, pressure, rim motion and resizing against Studio")
 
 
+def check_soap(page, executable, live_download):
+    assert live_download[8] == 2
+    assert native_output(executable, live_download, ["soap-state"]).returncode == 0
+    fixture = page.evaluate(Path(__file__).with_name("soap-fixture.js").read_text())
+    file = base64.b64decode(fixture["file"])
+    state = native_output(executable, file, ["soap-state"])
+    assert state.returncode == 0, state.stderr
+    rows = state.stdout.decode().splitlines()
+    assert len(rows) == len(fixture["telemetry"])
+    for got, expected in zip(rows, fixture["telemetry"]):
+        actual = got.split()
+        if isinstance(expected[0], str):
+            assert actual[0] == expected[0]
+            actual, expected = actual[1:], expected[1:]
+        assert len(actual) == len(expected)
+        assert all(abs(float(a)-b) < 2e-10 for a,b in zip(actual, expected)), (got, expected)
+
+    worst = 0
+    for sample in fixture["snapshots"]:
+        expected = base64.b64decode(sample["raw"])
+        result = native_output(executable, file, ["soap-film", str(sample["tick"])])
+        assert result.returncode == 0 and len(result.stdout) == len(expected)
+        largest = max(abs(actual-reference) for actual,reference in zip(result.stdout, expected))
+        assert largest <= 1, (sample["tick"], largest)
+        worst = max(worst, largest)
+
+    print(f"PASS native soap solver, 96 ticks of Studio positions, pop and recoil; raw film maximum error {worst}/255")
+    visible = [(y*240+x)*4 for y in range(240) for x in range(240)
+               if (2*x+1-240)**2+(2*y+1-240)**2 < 240**2]
+    reports = []
+    for sample in fixture["snapshots"]:
+        expected = base64.b64decode(sample["screen"])
+        result = native_output(executable, file, ["soap-screen", str(sample["tick"])])
+        assert result.returncode == 0 and len(result.stdout) == len(expected)
+        painted = [i for i in visible if any(result.stdout[i:i+3]) or any(expected[i:i+3])]
+        errors = [abs(result.stdout[i+c]-expected[i+c]) for i in painted for c in range(3)]
+        mean = sum(errors) / max(1, len(errors))
+        reports.append((sample["tick"], len(painted), round(mean, 2), max(errors, default=0)))
+        has_burst = sample["hasBurst"]
+        assert mean <= (1.0 if has_burst else .03), reports[-1]
+        assert max(errors, default=0) <= (40 if has_burst else 1), reports[-1]
+    print(f"PASS native display (tick, painted pixels, mean and worst RGB error): {reports}")
+    return fixture
+
+def check_mixer(page, executable, frames):
+    code = Path(__file__).with_name("mixer-fixture.js").read_text()
+    fixtures = [
+        ([1], []),
+        ([27], []),
+        ([1, 6, 4, 27, 40], []),
+        ([25, 23, 51], [((i % 37)*.051) % 1 if i % 6 else -1 for i in range(99)]),
+    ]
+    for i,(lengths, phases) in enumerate(fixtures):
+        result = page.evaluate(code, {"lengths": lengths, "phases": phases,
+                                     "a": frames[0] if i == 0 else None,
+                                     "b": frames[1] if i == 0 else None})
+        inputs = [len(lengths), *lengths, *phases]
+        actual = native_output(executable, " ".join(map(str, inputs)).encode(), ["timeline"])
+        assert actual.returncode == 0
+        entries = [line.split() for line in actual.stdout.decode().splitlines()]
+        assert len(entries) == len(result["timeline"])
+        for (first,second,mix),(expect_a,expect_b,expect_mix) in zip(entries,result["timeline"]):
+            assert (int(first),int(second)) == (expect_a,expect_b)
+            assert abs(float(mix)-expect_mix) < 1e-12
+        if "blends" not in result:
+            continue
+        panels = b"".join(map(base64.b64decode, frames))
+        for blend in result["blends"]:
+            style, amount = blend["style"], blend["amount"]
+            native = native_output(executable, panels, ["mix",str(style),str(amount)])
+            reference = base64.b64decode(blend["rgba"])
+            assert native.returncode == 0 and len(native.stdout) == len(reference)
+            errors = [abs(a-b) for a,b in zip(native.stdout,reference)]
+            mean, worst = sum(errors) / len(errors), max(errors)
+            assert mean <= .4 and worst <= (12 if style==2 else 2), (style,amount,mean,worst)
+    print("PASS native clip overlap and wrap including glow phases, and all three Studio blends")
+
+
+def check_soap_mixed_take(page, executable, fixture):
+    code = Path(__file__).with_name("mixer-fixture.js").read_text()
+    scenes = {item["tick"]:item["screen"] for item in fixture["snapshots"]}
+    timeline = page.evaluate(code, {"lengths": [8,55,33], "phases": []})["timeline"]
+    seam_ticks = [(6,8), (57,63), (94,0), (6,8)]
+    frame_indices = []
+    for a,b in seam_ticks:
+        frame_indices.append(next(i for i,entry in enumerate(timeline) if entry[:2] == [a,b]))
+    result = native_output(executable, base64.b64decode(fixture["file"]),
+                           ["soap-mix", *map(str,frame_indices)])
+    stride = 240*240*4
+    assert result.returncode == 0 and len(result.stdout) == len(frame_indices)*stride
+    assert result.stdout[:stride] == result.stdout[-stride:]
+    for j, at in enumerate(frame_indices):
+        a,b,t = timeline[at]
+        expected = page.evaluate(code, {"lengths":[1],"phases":[],"a":scenes[a],"b":scenes[b],
+                                         "levels":[t],"styles":[0]})["blends"][0]["rgba"]
+        reference = base64.b64decode(expected)
+        actual = result.stdout[j*stride:(j+1)*stride]
+        errors = [abs(actual[i+c]-reference[i+c])
+                  for i in range(0,stride,4) if any(actual[i:i+3]) or any(reference[i:i+3])
+                  for c in range(3)
+                  if (2*((i//4)%240)+1-240)**2 + (2*((i//4)//240)+1-240)**2 < 240**2]
+        assert errors and sum(errors)/len(errors) <= 1.0 and max(errors) <= 40
+    print("PASS native WOOK-to-display soap takes across both authored seams, wrap and rewind")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         executable = Path(directory) / "native"
@@ -229,10 +334,15 @@ def main():
                     page.locator("#export").click()
                     with page.expect_download() as download:
                         page.locator("#downloadLoop").click()
-                    assert compare_events(executable, download.value.path().read_bytes()) > 0
+                    live_download = download.value.path().read_bytes()
+                    assert compare_events(executable, live_download) > 0
                     print("PASS native scheduling on WOOK v1–v10 and a Studio download, including rejection and rewind")
                     check_mirror(page, executable)
                     check_brush(page, executable)
+                    fixture = check_soap(page, executable, live_download)
+                    scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
+                    check_mixer(page, executable, (scenes[0],scenes[8]))
+                    check_soap_mixed_take(page, executable, fixture)
                     browser.close()
             finally:
                 server.shutdown()

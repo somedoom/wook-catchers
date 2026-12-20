@@ -8,21 +8,24 @@ The firmware simulator runs the portable C++ built for the ESP32-S3. Chrome runs
 
 - WookLoop.h validates and schedules WOOK v1–v10. It reads from an immutable caller-supplied source and allocates no heap memory. The prototype limits files to 256 KiB and up to 60 seconds of recorded ticks.
 - Brush.h generates seeded deposits from WOOK brush commands using Studio’s spacing, pressure, sizing and rim motion. The recorded coordinates retain their existing quantization.
+- SoapReplay.h runs seeded Soap Bubbles in Free play and Mirror Tiles. The solver advances five 60 Hz steps for every recorded tick. Paint, motion, pops and their spray come from the commands.
+- SoapDisplay.h shades the film and spray and composes the round display in scanlines.
+- SoapTake.h holds the two procedural simulation states at a clip seam. Mixer.h implements Studio's overlap schedule and the Crossfade, Vortex Wipe and Echo Trails kernels.
 - MirrorTiles.h remaps the material layer for all six Mirror Tiles grid sizes. The sampler uses the Studio pixel centers, round display boundary, colour and coverage interpolation. It reads source pixels through the renderer without allocating a second full frame.
 
-The host tests run the reader against an actual Studio export and encoder fixtures for all ten file versions. The graphics test feeds the native sampler the same paint layer as Studio and compares colour and coverage at each pixel. The brush test compares emitted deposits against Studio’s real paint functions. The ESP32-S3 compile probe includes the same portable headers and exercises their interfaces.
+The host tests run the reader against an actual Studio export and encoder fixtures for all ten file versions. The brush test compares emitted deposits against Studio’s paint functions. A separate native replay generates Soap Bubbles from the encoded commands over 96 ticks, with a full comparison of film and burst state. It checks overlapping clips, a reset, loop wrap and a backward seek. The compositor checks all three mixer styles against Studio, including glow-phase overlap timing. The ESP32-S3 compile probe builds the portable code and exercises the replay seam API.
 
 ```sh
 python3.12 -B tests/procedural/check.py
 python3.12 -B tests/procedural/check_esp.py
 ```
 
-The first command needs Clang, Chrome and Python Playwright. The second needs Arduino CLI 1.3.1 and ESP32 core 2.0.17. The compile probe creates a temporary sketch and only compiles it.
+The first command needs Clang, Chrome and Python Playwright. The second needs Arduino CLI 1.3.1 and ESP32 core 2.0.17. The compile probe creates a temporary sketch and only compiles it. The Studio GitHub workflow runs the host comparison suite.
 
 ## Remaining fidelity work
 
-Connect the recorded strokes and modes to the portable versions of Studio's material simulation, renderer, mixer transitions and touchback. Mirror Tiles currently receives the same pigment input from the comparison fixture. The native player still needs to generate that paint from the commands.
+The current Soap Bubbles path accepts the natural and fixed tint cues. Continue with animated palettes, the other material solvers and modes, the live mode-change fade baked into Studio captures, and interactive touchback. The display path uses portable spray coverage. On the compared film-only frames the largest display error was 1 RGB level out of 255. On the compared spray frames the maximum mean error across painted pixels was 0.73 per RGB channel and the largest edge error was 32. Finish antialiasing parity before claiming a pixel-exact full loop.
 
 WOOK v1–v10 store quantized commands at 12 Hz and start from an empty paint layer. Studio can begin recording over existing paint and advances the live scene between samples. Full fidelity requires procedural capture data for the starting simulation state and the timing of input between samples, alongside compatibility with old files. Keep those details as state and commands so exports stay procedural. Verify a new capture by comparing Studio and firmware simulation through the complete loop before putting it in a preset kit.
 
-Verified against GitHub main `32354fad058394d35eb130e4c98bb0fec8c0d728` and Sites v42 source `9ac56a73cb1e767eacca25cc8592bc56c5b0a090`. Their Studio distributions matched byte for byte. The Chrome release suite and the compile probe passed. The prototype has no hardware or release integration yet.
+Verified against GitHub main `32354fad058394d35eb130e4c98bb0fec8c0d728` and Sites v42 source `9ac56a73cb1e767eacca25cc8592bc56c5b0a090`. Their Studio distributions matched byte for byte. The Chrome release suite and the ESP32-S3 compile probe passed. The compile probe used 295,573 bytes of app space and 47,524 bytes of static RAM including the Arduino runtime and scanline scratch. This measures an isolated build. Pendant frame pacing, touch latency, and memory alongside the installed firmware remain to be verified.

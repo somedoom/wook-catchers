@@ -7,6 +7,12 @@
 
 namespace wook {
 
+struct DisplayFade {
+  double progress=1;
+  bool expand=false;
+  bool frozenHere=false;
+};
+
 class MaterialReplay {
  public:
   enum class Result { Ok, InvalidLoop, UnsupportedScene };
@@ -47,16 +53,28 @@ class MaterialReplay {
     focusX_ = focusY_ = 120;
     grip_ = {};
     palettes_.clear();
-    first_ = loop_.checkpointSize() != 0;
-    if (available_ && first_ && !restoreCheckpoint()) available_ = false;
+    display_ = {};
+    const bool hasCheckpoint = loop_.checkpointSize() != 0;
+    first_ = hasCheckpoint && loop_.settings().checkpointIsDisplay;
+    if (available_ && hasCheckpoint && !restoreCheckpoint()) available_ = false;
   }
 
   bool next(Tick& tick) {
+    return next(tick, [](const MaterialReplay&){});
+  }
+
+  template<class Remember>
+  bool next(Tick& tick,const Remember& remember) {
     // Both clip cursors share scratch, while each owns its velocity history.
     work_.wake.clearFeed();
     hasFootprint_=false;
     if (!available_ || !loop_.next(tick, [&](Cue cue) {
-      if (!first_ || isFrameGeometry(cue.op)) apply(cue);
+      if (cue.op==Op::Display) {
+        display_.progress=(uint16_t(cue.a)|(uint16_t(cue.b)<<8))/65535.0;
+        display_.expand=(cue.c&4)!=0;
+        display_.frozenHere=(cue.c&1)!=0;
+        if (display_.frozenHere) remember(*this);
+      } else if (!first_ || isFrameGeometry(cue.op)) apply(cue);
     }))
       return false;
     if (first_) {
@@ -85,6 +103,7 @@ class MaterialReplay {
   const PaintFootprint* footprint() const { return hasFootprint_?&footprint_:nullptr; }
   uint32_t tintAt(PaintTint tint) const { return palettes_.colour(tint, clock_); }
   Grade colour() const { return grade_; }
+  DisplayFade displayFade() const { return display_; }
   const Settings& settings() const { return loop_.settings(); }
 
  private:
@@ -99,6 +118,7 @@ class MaterialReplay {
   double flowTime_ = 0, clock_ = 0, batchTime_ = 0, focusX_ = 120, focusY_ = 120;
   FlowGrip grip_;
   PaintFootprint footprint_;
+  DisplayFade display_;
   int left_=240,right_=-1,top_=240,bottom_=-1;
   bool hasFootprint_=false;
   uint8_t mode_ = 20, grid_ = 2, folds_ = 10;
@@ -162,7 +182,7 @@ class MaterialReplay {
       case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine:
       case Op::GripX: case Op::GripY: case Op::GripDx: case Op::GripDy:
       case Op::FocusX: case Op::FocusY:
-      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: return true;
+      case Op::FootprintX: case Op::FootprintY: case Op::FootprintArea: case Op::Display: return true;
       default: return false;
     }
   }

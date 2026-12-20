@@ -27,8 +27,17 @@ class MaterialTake {
   }
 
   bool frame(uint16_t position, MixFrame& mix) {
-    if (!ready_ || !timeline_.get(position, mix) || !first_.seek(mix.first)) return false;
-    return mix.second == MixFrame::noFrame || second_.seek(mix.second);
+    return frame(position,mix,[](size_t,const MaterialReplay*){});
+  }
+
+  // The caller owns transition surfaces, so the loop reader remains usable
+  // on a target which supplies pixels differently from the browser viewer.
+  template<class Present>
+  bool frame(uint16_t position,MixFrame& mix,const Present& present) {
+    if (!ready_ || !timeline_.get(position,mix) ||
+        !first_.seek(mix.first,[&](const MaterialReplay* scene){present(0,scene);})) return false;
+    return mix.second==MixFrame::noFrame ||
+           second_.seek(mix.second,[&](const MaterialReplay* scene){present(1,scene);});
   }
 
   uint16_t frames() const { return ready_ ? timeline_.frames() : 0; }
@@ -41,14 +50,16 @@ class MaterialTake {
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 
-    bool seek(uint16_t target) {
+    template<class Present>
+    bool seek(uint16_t target,const Present& present) {
       if (current != MixFrame::noFrame && target < current) {
         player.rewind();
         current = MixFrame::noFrame;
+        present(nullptr);
       }
       Tick tick{};
       while (current != target) {
-        if (!player.next(tick)) return false;
+        if (!player.next(tick,[&](const MaterialReplay& scene){present(&scene);})) return false;
         current = tick.index;
       }
       return true;

@@ -64,9 +64,25 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
  return {bytes:data.slice(0,offset),tagged};
 }
 
-export function encodeCheckpointLoop({initial,clips,checkpoint,timedClips},style,finish) {
+export function encodeCheckpointLoop({initial,clips,checkpoint,armedCheckpoint,timedClips},style,finish) {
  if(timedClips===null)return null;
- if(timedClips)clips=timedClips;
+ let fades=false;
+ if(timedClips){
+  fades=timedClips.some(({bytes})=>bytes.some((op,i)=>i%4===0&&op===35&&(bytes[i+3]&1)));
+  clips=timedClips.map(clip=>({...clip,bytes:clip.bytes.filter((_,i)=>{
+   const at=i-i%4;
+   return clip.bytes[at]!==35||(fades&&(clip.bytes[at+3]&3));
+  })}));
+ }
+ if(fades&&armedCheckpoint)checkpoint=armedCheckpoint;
+ else if(fades){
+  // A pending stir can prevent the arming checkpoint. The first captured
+  // state still works if its visible frame has no earlier fade to replay.
+  const first=clips[0].bytes;
+  for(let i=0;i<first.length&&first[i]!==0;i+=4){
+   if(first[i]===35&&(first[i+1]!==255||first[i+2]!==255||!(first[i+3]&2)))return null;
+  }
+ }
  if(!checkpoint||!supportedMode(initial.mode)||!supportedMaterial(initial.material))return null;
  let ticks=0,lava=checkpoint.tagged||initial.material===6;
  for(const clip of clips){
@@ -87,7 +103,8 @@ export function encodeCheckpointLoop({initial,clips,checkpoint,timedClips},style
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=lava?13:timedClips?12:11;
+ data[4]=fades?14:lava?13:timedClips?12:11;
+ if(fades&&!armedCheckpoint)data[11]=1;
  data.set(checkpoint.bytes,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.bytes.length,true);
  data.set([83,78,80,checkpoint.tagged?50:49],size-4); // SNP2 or SNP1

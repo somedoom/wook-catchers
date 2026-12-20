@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine, GripX, GripY, GripDx, GripDy, FocusX, FocusY, FootprintX, FootprintY, FootprintArea, Display
 };
 
 struct Cue {
@@ -39,6 +39,7 @@ struct Settings {
   uint32_t seed;
   float phase, flowTime;
   Grade initialGrade, finishGrade;
+  bool checkpointIsDisplay;
 };
 
 struct Tick {
@@ -77,11 +78,12 @@ class Loop {
     s = {};
     s.version = h[4]; s.blend = h[6]; s.mode = h[7]; s.material = h[8];
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
+    s.checkpointIsDisplay = s.version<14 || h[11]==1;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 13 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 14 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
-        !fold(s.folds) || s.size < 25 || s.size > 250 || h[11] ||
+        !fold(s.folds) || s.size < 25 || s.size > 250 || h[11]>(s.version>=14?1:0) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
         !std::isfinite(s.flowTime) || s.flowTime < 0) return Error::Header;
     uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
@@ -103,7 +105,7 @@ class Loop {
 
     uint32_t offset = headerSize;
     uint16_t total = 0;
-    bool hasOrigin = false, hasPalette = false;
+    bool hasOrigin = false, hasPalette = false, hasFrozen = false;
     for (uint32_t i = 0; i < clipCount; ++i) {
       uint8_t clip[8];
       if (end - offset < sizeof clip) return Error::Clip;
@@ -114,7 +116,8 @@ class Loop {
           count > (end - offset) / 4) return Error::Clip;
       total += length;
 
-      uint32_t at = 0;
+      uint32_t at = 0, displayCount = 0;
+      bool capturedDisplay = false;
       uint8_t swatches = 0;
       Op pendingGesture = Op::Wait;
       uint32_t footprintWidth=0,footprintHeight=0;
@@ -132,7 +135,8 @@ class Loop {
         if (!detailCue) rim = false;
         brushDetail = detailCue;
         brushFine = cue.op == Op::BrushFine;
-        if (!validCue(cue) || (pendingGesture != Op::Wait && cue.op != pendingGesture))
+        if (!validCue(cue) || (capturedDisplay&&cue.op!=Op::Wait) ||
+            (pendingGesture != Op::Wait && cue.op != pendingGesture))
           return Error::Command;
         const bool continuation = cue.op == Op::GripY || cue.op == Op::GripDx ||
                                   cue.op == Op::GripDy || cue.op == Op::FocusY ||
@@ -141,6 +145,7 @@ class Loop {
         pendingGesture = Op::Wait;
         switch (cue.op) {
           case Op::Wait:
+            capturedDisplay = false;
             at += cue.wide();
             if (clockPending || !cue.wide() || at >= length || j + 1 == count)
               return Error::Command;
@@ -174,6 +179,15 @@ class Loop {
             if ((footprintWidth==0)!=(footprintHeight==0) ||
                 cue.wide()>footprintWidth*footprintHeight*255u) return Error::Command;
             break;
+          case Op::Display:
+            if (clockPending || ((cue.a!=255||cue.b!=255)&&!hasFrozen) ||
+                (i==0 && at==0 && s.checkpointIsDisplay && !(cue.c&2))) return Error::Command;
+            if (cue.c&1) hasFrozen = true;
+            if (cue.c&2) {
+              capturedDisplay = true;
+              ++displayCount;
+            }
+            break;
           case Op::Line:
             if (!hasOrigin) return Error::Command;
             break;
@@ -191,7 +205,8 @@ class Loop {
           default: break;
         }
       }
-      if (rim || swatches || clockPending || brushDetail || pendingGesture != Op::Wait) return Error::Command;
+      if (rim || swatches || clockPending || brushDetail || pendingGesture != Op::Wait ||
+          (s.version>=14 && displayCount!=length)) return Error::Command;
     }
     if (offset != end) return Error::Trailing;
     if (s.version >= 2) {
@@ -294,7 +309,7 @@ class Loop {
     return value < 240 || (settings_.version >= 12 && value == 240);
   }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12,12,12,12,12,12,12,12,12,12,14};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
@@ -323,6 +338,7 @@ class Loop {
       case Op::GripDx: case Op::GripDy: return cue.wide() <= 28u * 65536;
       case Op::FootprintX: case Op::FootprintY: return !c && (b<240 ? a<=b : a==240&&b==240);
       case Op::FootprintArea: return cue.wide() <= 240u*240*255;
+      case Op::Display: return c<=7 && (c&3);
     }
     return false;
   }

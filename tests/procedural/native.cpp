@@ -1,6 +1,6 @@
 #include "../../firmware/procedural/MirrorTiles.h"
 #include "../../firmware/procedural/MaterialTake.h"
-#include "../../firmware/procedural/MaterialRaster.h"
+#include "../../firmware/procedural/LiveFadeRaster.h"
 #include "../../firmware/procedural/MaterialTouchSession.h"
 
 #include <cassert>
@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <vector>
 
 static bool fromMemory(const void* buffer, uint32_t offset, uint8_t* out, size_t size) {
@@ -84,11 +85,21 @@ static int material(wook::Source source, const char* command, bool display = fal
   }
   const unsigned at = std::strtoul(command, nullptr, 10);
   wook::Tick tick{};
-  while (player.next(tick)) {
+  std::unique_ptr<wook::LiveFadeRaster> fade;
+  std::vector<wook::Rgba> buffer,scratch;
+  if (display && player.settings().version>=14) {
+    fade.reset(new wook::LiveFadeRaster);
+    buffer.resize(wook::displaySide*wook::displaySide);
+    scratch.resize(buffer.size());
+  }
+  while (player.next(tick,[&](const wook::MaterialReplay& scene) {
+    if (fade) fade->remember(&scene,buffer.data(),scratch.data());
+  })) {
     if (tick.index != at) continue;
     if (display) {
       std::vector<wook::Rgba> pixels(wook::displaySide * wook::displaySide);
       paintSoap(player, pixels.data());
+      if (fade) fade->blend(player.displayFade(),pixels.data());
       return fwrite(pixels.data(), sizeof(wook::Rgba), pixels.size(), stdout) == pixels.size() ? 0 : 2;
     }
     const wook::MaterialDisplay flat(player);
@@ -131,14 +142,21 @@ static int materialMix(wook::Source source, int argc, char** argv) {
   const auto result = take.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   constexpr size_t pixels = wook::displaySide * wook::displaySide;
-  std::vector<wook::Rgba> a(pixels), b(pixels);
+  std::vector<wook::Rgba> a(pixels), b(pixels), staging(pixels), scratch(pixels);
+  std::vector<wook::LiveFadeRaster> fades(2);
   for (int arg = 2; arg < argc; ++arg) {
     const unsigned at = std::strtoul(argv[arg], nullptr, 10);
     if (at >= take.frames()) return 2;
     wook::MixFrame blend{};
-    if (!take.frame(at, blend)) return 2;
+    if (!take.frame(at,blend,[&](size_t cursor,const wook::MaterialReplay* scene) {
+      fades[cursor].remember(scene,staging.data(),scratch.data());
+    })) return 2;
     paintSoap(take.outgoing(), a.data());
-    if (blend.second != wook::MixFrame::noFrame) paintSoap(take.incoming(), b.data());
+    fades[0].blend(take.outgoing().displayFade(),a.data());
+    if (blend.second != wook::MixFrame::noFrame) {
+      paintSoap(take.incoming(),b.data());
+      fades[1].blend(take.incoming().displayFade(),b.data());
+    }
     const auto first = [&](int x,int y) { return a[y*wook::displaySide+x]; };
     const auto second = [&](int x,int y) { return b[y*wook::displaySide+x]; };
     const auto& settings = take.outgoing().settings();

@@ -2,6 +2,14 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Live effect fades, version 14
+
+A procedural take with a live effect or mirror-grid fade uses version 14. Render the earlier displayed scene from the recorded physics and display cues, then use it as the outgoing source for Studio’s fade. A second change during a fade freezes the composite already on the display. Apply this live fade before the selected clip overlap and playback touchback.
+
+Opcode 35 carries the eased fade progress as an unsigned little-endian 16-bit value. A value of 65,535 shows the new scene alone. Bit 0 of the remaining byte freezes this display for later fades. Bit 1 marks a captured frame. Bit 2 enables Studio’s expansion of the fading source by up to 2.4 pixels per side. Reduced-motion captures leave bit 2 clear. Each recorded tick ends with exactly one captured display cue. A cue with both bits 0 and 1 serves as both the captured frame and the next fade’s source. A cue with incomplete progress requires a prior frozen display.
+
+Version 14 keeps the version 13 checkpoint and timing layouts. Header byte 11 is zero for a checkpoint taken when capture is armed, before any recorded cues are applied. A value of one uses the first captured display as the checkpoint when the arming state was unavailable. In that case the first display must have no active fade, and its simulation cues are consumed without stepping the restored state. The renderer rebuilds the frozen displays during rewind. The file contains no frame images.
+
 ## Lava particles, version 13
 
 The firmware-simulator download uses version 13 when a take contains Lava. It preserves version 12 timing and brush inputs. A first-frame checkpoint containing Lava uses the `SNP2` footer magic to identify the tagged particle layout. A take that introduces Lava after its starting frame may still use an `SNP1` checkpoint.

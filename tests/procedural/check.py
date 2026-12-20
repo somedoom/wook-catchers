@@ -595,6 +595,22 @@ def check_lava(page, executable):
             print("PASS Lava tap, hold, drag and release in the browser firmware simulator")
 
 
+def record_capture_pixels(page):
+    page.evaluate("""() => {
+      const original=HTMLCanvasElement.prototype.toBlob;
+      window.checkpointFrames=[];
+      HTMLCanvasElement.prototype.toBlob=function(...args){
+        if(this.id==='screen'&&args[1]==='image/webp'){
+          const rgba=this.getContext('2d').getImageData(0,0,240,240).data;
+          let binary='';
+          for(let i=0;i<rgba.length;i+=8192)binary+=String.fromCharCode(...rgba.subarray(i,i+8192));
+          window.checkpointFrames.push(btoa(binary));
+        }
+        return original.apply(this,args);
+      };
+    }""")
+
+
 def check_checkpoint_download(browser, url, executable, mode=20, name="Free play", lava=False):
     reports = []
     for width in (390, 1220):
@@ -620,19 +636,7 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
                     screen.press("ArrowRight")
             else:
                 screen.click(position={"x":box["width"]*.69,"y":box["height"]*.49})
-        page.evaluate("""() => {
-          const original=HTMLCanvasElement.prototype.toBlob;
-          window.checkpointFrames=[];
-          HTMLCanvasElement.prototype.toBlob=function(...args){
-            if(this.id==='screen'&&args[1]==='image/webp'){
-              const rgba=this.getContext('2d').getImageData(0,0,240,240).data;
-              let binary='';
-              for(let i=0;i<rgba.length;i+=8192)binary+=String.fromCharCode(...rgba.subarray(i,i+8192));
-              window.checkpointFrames.push(btoa(binary));
-            }
-            return original.apply(this,args);
-          };
-        }""")
+        record_capture_pixels(page)
         page.locator("#play").click()
         screen.scroll_into_view_if_needed()
         box = screen.bounding_box()
@@ -841,6 +845,111 @@ def canvas_rgba(page):
     }"""))
 
 
+def check_fade_checkpoint(page, executable):
+    data = base64.b64decode(page.evaluate("""async ()=>{
+      const {makeMaterialPhysics}=await import('./material-physics.js');
+      const {makeLoopRecording}=await import('./loops.js');
+      const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
+      const {naturalColour}=await import('./colour.js');
+      const initial={mode:20,material:4,phase:.65,flowTime:0,seed:10,fold:10,size:100,grid:2,
+                     colour:naturalColour(),brushDistance:0};
+      const record=makeLoopRecording(initial,{timed:true}), physics=makeMaterialPhysics();
+      physics.emit(4,90,109,.5,15,{dx:0,dy:0,scale:1,held:true,tint:0});
+      record.checkpoint=captureCheckpoint(physics.checkpoint(),initial);
+      record.draw(1,true);record.capture(true);
+      record.freezeDraw();
+      record.add('mode',7);record.draw(0,true);record.capture(false);
+      record.draw(1,true);record.capture(false);
+      return btoa(String.fromCharCode(...encodeCheckpointLoop(record,0)));
+    }"""))
+    assert data[4]==14 and data[11]==1 and compare_events(executable,data)==3
+    frames=[native_output(executable,data,["material-screen",str(i)]) for i in range(3)]
+    assert all(frame.returncode==0 for frame in frames)
+    assert frames[0].stdout==frames[1].stdout!=frames[2].stdout
+    # A first-frame checkpoint cannot refer to an earlier displayed surface.
+    invalid=data[:36]+bytes([35,100,100,3])+data[40:]
+    assert native_output(executable,invalid).returncode!=0
+    print("PASS live fade from a first-frame checkpoint when arming state was unavailable")
+
+
+def capture_authored_fades(browser,url,width,reduced):
+    page = browser.new_page(viewport={"width":width,"height":850},
+                            reduced_motion="reduce" if reduced else "no-preference")
+    page.goto(url)
+    page.get_by_role("button",name="Glitter",exact=True).click()
+    screen=page.locator("#screen")
+    box=screen.bounding_box()
+    for x,y in ((.36,.37),(.51,.44),(.67,.60),(.56,.7),(.38,.55)):
+        screen.click(position={"x":box["width"]*x,"y":box["height"]*y})
+    record_capture_pixels(page)
+    page.evaluate("""()=>{
+      document.getElementById('play').click();
+      Array.from(document.querySelectorAll('#modes button'))
+        .find(button=>button.textContent.includes('Kaleidoscope')).click();
+    }""")
+    page.wait_for_timeout(150)
+    page.locator("#modeBanks").get_by_role("button",name="Motion",exact=True).click()
+    page.get_by_role("button",name="Mirror tiles",exact=True).click()
+    page.wait_for_timeout(120)
+    page.locator("#mirrorGrid").select_option("5")
+    page.wait_for_timeout(100)
+    page.locator("#freeMode").click()
+    page.wait_for_timeout(740)
+    page.locator("#stop").click()
+    page.locator("#export").click()
+    with page.expect_download() as download:
+        page.locator("#downloadProceduralLoop").click()
+    data=download.value.path().read_bytes()
+    refs=page.evaluate("window.checkpointFrames")
+    page.close()
+    return data,refs
+
+
+def check_authored_fades(browser,url,executable):
+    visible=[i+c for i in range(0,240*240*4,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+    for width,reduced in ((1220,False),(390,True)):
+        data,refs=capture_authored_fades(browser,url,width,reduced)
+        assert data[4]==14 and data[11]==0
+        assert compare_events(executable,data)==len(refs) and len(refs)>=10
+        trace=native_output(executable,data).stdout.decode().split("end\n")[0]
+        display=[list(map(int,row.split())) for row in trace.splitlines()[1:]
+                 if len(row.split())==5 and row.split()[1]=="35"]
+        assert display[0][0]==0 and display[0][-1]&1
+        assert any(flags&1 and a+b*256<65535 for _,_,a,b,flags in display)
+        assert all(bool(flags&4)!=reduced for _,_,_,_,flags in display)
+        peak=mean=0
+        for tick,item in enumerate(refs):
+            ref=base64.b64decode(item)
+            frame=native_output(executable,data,["material-screen",str(tick)])
+            assert frame.returncode==0 and len(frame.stdout)==len(ref)
+            errors=[abs(frame.stdout[i]-ref[i]) for i in visible]
+            peak=max(peak,max(errors));mean=max(mean,sum(errors)/len(errors))
+        assert peak<=6 and mean<=.28, (width,peak,mean)
+
+        # Render the exported file across the actual seam and then seek backwards.
+        page=browser.new_page(viewport={"width":width,"height":850})
+        page.goto(url+"firmware-sim.html")
+        page.locator("#loopFile").set_input_files(
+            {"name":"fades.bin","mimeType":"application/octet-stream","buffer":data})
+        page.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        slider=page.locator("#position")
+        count=int(slider.get_attribute("max"))+1
+        frames=[0,count//2,count-1,0]
+        native=native_output(executable,data,["material-mix",*map(str,frames)])
+        stride=240*240*4
+        assert native.returncode==0 and len(native.stdout)==len(frames)*stride
+        for i,frame in enumerate(frames):
+            slider.evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input',{bubbles:true}));}",frame)
+            page.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=frame)
+            wasm=canvas_rgba(page)
+            assert max(abs(a-b) for a,b in zip(wasm,native.stdout[i*stride:(i+1)*stride]))<=2
+        page.close()
+        print(f"PASS Studio mode and mirror-grid fades at {width}px, {len(refs)} captured frames; "
+              f"maximum/mean RGB errors {peak}/{mean:.3f}")
+
+
 def check_browser_simulator(browser, url, executable, seam_file, unsupported):
     for width in (390,1220):
         page=browser.new_page(viewport={"width":width,"height":850})
@@ -978,6 +1087,8 @@ def main():
                     check_touchback(page, executable, (scenes[4],scenes[8],reflected))
                     check_browser_simulator(browser,url,executable,base64.b64decode(fixture["file"]),fixtures[-1])
                     check_simulator_handoff(browser,url,executable)
+                    check_fade_checkpoint(page,executable)
+                    check_authored_fades(browser,url,executable)
                     browser.close()
             finally:
                 server.shutdown()

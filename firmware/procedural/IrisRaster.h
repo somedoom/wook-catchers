@@ -48,6 +48,7 @@ class IrisRaster {
     const bool sampledGrains=sampledLens&&eye.grains;
     const auto read=[&](int sx,int sy){return iris_[sy*displaySide+sx];};
     const double scale=120.0/eye.radius;
+    const double sourceEdge=std::nextafter(displaySide-1.0,0.0);
     for (int y=0;y<displaySide;++y) {
       const auto mask=sampledLens?lens_.at(y):IrisClip::Row{};
       for (int x=first;x<last;++x) {
@@ -62,8 +63,17 @@ class IrisRaster {
         const double r=std::hypot(vx,vy);
         if (r>eye.radius+1||(!eye.slit&&r<eye.hole-1)||std::abs(v)>lid.h+std::abs(lid.slope)+1) continue;
         const double coverage=sampledLens?IrisClip::Row::coverageOf(samples):clip(eye,u,v,r,lid.h,lid.slope);
-        if (coverage)
-          over(dest,samplePigment(read,119.5+vx*scale,119.5+vy*scale),coverage);
+        if (coverage) {
+          const double sx=119.5+vx*scale,sy=119.5+vy*scale;
+          if (sampledLens) {
+            if (std::abs(vx)>=eye.radius||std::abs(vy)>=eye.radius) continue;
+            // The transformed image clamps its source texels and applies
+            // coverage from the destination rectangle over the lens mask.
+            const double area=unit(eye.radius+.5-std::abs(vx))*unit(eye.radius+.5-std::abs(vy));
+            over(dest,samplePigment(read,std::max(0.0,std::min(sourceEdge,sx)),
+                                   std::max(0.0,std::min(sourceEdge,sy))),coverage*area);
+          } else over(dest,samplePigment(read,sx,sy),coverage);
+        }
       }
     }
     if (lit) {

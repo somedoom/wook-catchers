@@ -1097,7 +1097,7 @@ def check_iris_raster(page,executable):
         if len(sampled_inner_errors)==len(cases):
             # Thin arcs and grains occupy too few pixels to move the frame
             # mean far when the blend and sample coverage are out of order.
-            limit={5:440,15:1300,16:325}[mode]
+            limit={5:440,15:980,16:325}[mode]
             assert sum(sampled_inner_errors)<limit, (mode,sampled_inner_errors)
         if mode!=5:
             # Count only the visible stroke outside the lens. The full-frame

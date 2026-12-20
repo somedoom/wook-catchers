@@ -45,9 +45,9 @@ class IrisHighlights {
       arc(eye,output,sampled,center,.96*r,.12,1.51,2.1,.66);
       arc(eye,output,sampled,center,.73*r,3.67,4.18,6,.4);
     }
-    ellipse({center.x-.33*r,center.y-.43*r},.115*r,.053*r,-.63);
+    ellipse({center.x-.33*r,center.y-.43*r},.115*r,.053*r,-.63,sampled?8:0);
     white(eye,output,sampled);
-    ellipse({center.x-.16*r,center.y-.52*r},.028*r,.028*r,0);
+    ellipse({center.x-.16*r,center.y-.52*r},.028*r,.028*r,0,sampled?4:0);
     white(eye,output,sampled);
   }
 
@@ -77,11 +77,17 @@ class IrisHighlights {
     return {center.x+r*std::cos(angle),center.y+r*std::sin(angle)};
   }
 
-  void ellipse(Point center,double rx,double ry,double angle) {
+  void ellipse(Point center,double rx,double ry,double angle,int conicSegments=0) {
     const double c=std::cos(angle),s=std::sin(angle);
-    count_=64;
+    count_=conicSegments?4*conicSegments:64;
     for (size_t i=0;i<count_;++i) {
-      const double phase=tau*i/count_,x=rx*std::cos(phase),y=ry*std::sin(phase);
+      double phase=tau*i/count_;
+      if (conicSegments) {
+        const double t=double(i%conicSegments)/conicSegments,u=1-t;
+        const double middle=1.4142135623730950488*u*t;
+        phase=std::atan2(t*t+middle,u*u+middle)+(tau/4)*(i/conicSegments);
+      }
+      const double x=rx*std::cos(phase),y=ry*std::sin(phase);
       points_[i]={center.x+c*x-s*y,center.y+s*x+c*y};
     }
   }
@@ -103,9 +109,36 @@ class IrisHighlights {
     for (int i=curve;i>=0;--i) points_[count_++]=polar(center,radius-half,start+(end-start)*i/curve);
     const auto root=polar(center,radius,start);
     for (int i=1;i<cap;++i) points_[count_++]=polar(root,half,start+tau*.5*(1+double(i)/cap));
+    if (sampled) {
+      sampledArc(output,*sampled,center,radius,start,end,half,alpha);
+      return;
+    }
     raster(output,&eye,sampled,[&](int,int,Rgba& pixel,double coverage) {
       addLight(pixel,{236,251,255,255},alpha,coverage,sampled!=nullptr);
     });
+  }
+
+  void sampledArc(Rgba* output,const IrisClip& clip,Point center,double radius,
+                  double start,double end,double half,double alpha) {
+    const auto bounds=shapeBounds(.5);
+    const auto first=polar({0,0},radius,start),last=polar({0,0},radius,end);
+    for (int y=bounds.top;y<bounds.bottom;++y) {
+      const auto mask=clip.at(y);
+      const double dy=y+.5-center.y;
+      for (int x=bounds.left;x<bounds.right;++x) {
+        if (!inDisplay(x,y)) continue;
+        const double coverage=mask.coverage(x);
+        if (!coverage) continue;
+        const double dx=x+.5-center.x;
+        // These arcs span less than half a turn. Two cross products choose
+        // between the radial distance and the round endpoint caps.
+        const double distance=first.x*dy>=first.y*dx && dx*last.y>=dy*last.x
+            ?std::abs(std::hypot(dx,dy)-radius)
+            :std::min(std::hypot(dx-first.x,dy-first.y),std::hypot(dx-last.x,dy-last.y));
+        const double ramp=unit(half+.5-distance);
+        if (ramp) addLight(output[y*displaySide+x],{236,251,255,255},alpha,ramp*coverage,true);
+      }
+    }
   }
 
   void lid(const EyeGeometry& eye,Rgba* output,Rgba ink,int side,double width,double alpha) {
@@ -172,18 +205,26 @@ class IrisHighlights {
       if (clip.contains(sample,x+offset)) coverage_[x]+=1;
   }
 
-  template<class Paint>
-  void raster(Rgba* output,const EyeGeometry* eye,const IrisClip* sampled,const Paint& paint) {
+  struct Bounds { int left,top,right,bottom; };
+
+  Bounds shapeBounds(double pad=0) const {
     double left=displaySide,top=displaySide,right=0,bottom=0;
     for (size_t i=0;i<count_;++i) {
       const auto p=points_[i];
       left=std::min(left,p.x);right=std::max(right,p.x);
       top=std::min(top,p.y);bottom=std::max(bottom,p.y);
     }
-    const int first=std::max(0,int(std::floor(left))),last=std::min(displaySide,int(std::ceil(right)));
+    return {std::max(0,int(std::floor(left-pad))),std::max(0,int(std::floor(top-pad))),
+            std::min(displaySide,int(std::ceil(right+pad))),std::min(displaySide,int(std::ceil(bottom+pad)))};
+  }
+
+  template<class Paint>
+  void raster(Rgba* output,const EyeGeometry* eye,const IrisClip* sampled,const Paint& paint) {
+    const auto bounds=shapeBounds();
+    const int first=bounds.left,last=bounds.right;
     if (first>=last) return;
     const int samples=sampled?4:16;
-    for (int y=std::max(0,int(std::floor(top)));y<std::min(displaySide,int(std::ceil(bottom)));++y) {
+    for (int y=bounds.top;y<bounds.bottom;++y) {
       std::fill(coverage_.begin()+first,coverage_.begin()+last,0);
       const auto mask=sampled?sampled->at(y):IrisClip::Row{};
       for (int sub=0;sub<samples;++sub) {

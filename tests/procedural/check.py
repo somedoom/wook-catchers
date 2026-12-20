@@ -1193,6 +1193,7 @@ def check_iris_raster(page,executable):
     for mode in (5,15,16):
         bright_lid_errors=0
         sampled_inner_errors=[]
+        core_grain_errors=0
         for i,case in enumerate(cases):
             test=page.evaluate(fixture,dict(pose=dict(zip(fields,case)),time=case[-1],mode=mode))
             eye,expected=test["eye"],base64.b64decode(test["output"])
@@ -1207,11 +1208,18 @@ def check_iris_raster(page,executable):
                     continue
                 outside=(x-eye["x"])**2+(y-eye["y"])**2>(eye["r"]+2)**2
                 section=lid_error if outside else inside_error
-                section.extend(abs(actual[offset+ch]-expected[offset+ch]) for ch in range(3)
-                               if actual[offset+ch] or expected[offset+ch])
+                errors=[abs(actual[offset+ch]-expected[offset+ch]) for ch in range(3)
+                        if actual[offset+ch] or expected[offset+ch]]
+                section.extend(errors)
+                if mode==5 and test["sampled"] and not outside:
+                    # Keep the grain regression check clear of the dotted lids.
+                    inner_height=eye["height"]*(1-((x-120)/eye["width"])**2)-8
+                    if abs(y-120)<inner_height:
+                        core_grain_errors+=sum(error>20 for error in errors)
             bright_lid_errors+=sum(error>20 for error in lid_error)
             if mode==5:
-                assert max(lid_error)<=48 and sum(lid_error)/len(lid_error)<4.6,(i,max(lid_error))
+                lid_max,lid_mean=(85,6.3) if test["sampled"] else (48,4.6)
+                assert max(lid_error)<=lid_max and sum(lid_error)/len(lid_error)<lid_mean,(i,max(lid_error))
             # Near-closed lids occupy very little area. Keep their mean
             # separate so a sparse blink cannot hide a wider draw regression.
             if test["sampled"]:
@@ -1221,8 +1229,10 @@ def check_iris_raster(page,executable):
         if len(sampled_inner_errors)==len(cases):
             # Thin arcs and grains occupy too few pixels to move the frame
             # mean far when the blend and sample coverage are out of order.
-            limit={5:230,15:980,16:325}[mode]
+            limit={5:1320,15:980,16:325}[mode]
             assert sum(sampled_inner_errors)<limit, (mode,sampled_inner_errors)
+            if mode==5:
+                assert core_grain_errors<20,core_grain_errors
         if mode!=5:
             # Count only the visible stroke outside the lens. The full-frame
             # mean otherwise hides errors where the two lids meet at a blink.

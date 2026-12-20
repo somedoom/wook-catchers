@@ -16,13 +16,19 @@ async ({pose,time,mode})=>{
     source.fill();
   }
   const eye=irisGeometry(mode,pose,time,Boolean(pose.pressure));
-  target.fillStyle='#000';target.fillRect(0,0,size,size);
-  makeIrisView()(target,source.canvas,mode,eye,false,{eye:pose,scatter:1});
+  const sampled=samplesIrisClip(),draw=makeIrisView();
+  // Prime the destination with an iris draw so sampled dashes use the
+  // same persistent canvas path as live Studio.
+  const warmup=mode===5&&sampled?3:0;
+  for(let frame=0;frame<=warmup;frame++){
+    target.fillStyle='#000';target.fillRect(0,0,size,size);
+    draw(target,source.canvas,mode,eye,false,{eye:pose,scatter:1});
+  }
   function data(ctx){
     const pixels=ctx.getImageData(0,0,size,size).data;
     let text='';
     for(let j=0;j<pixels.length;j+=8192)text+=String.fromCharCode(...pixels.subarray(j,j+8192));
     return btoa(text);
   }
-  return {input:data(source),output:data(target),eye,sampled:samplesIrisClip()};
+  return {input:data(source),output:data(target),eye,sampled};
 }

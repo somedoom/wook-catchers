@@ -31,7 +31,7 @@ class IrisRaster {
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
     if (lit) {
-      if (eye.grains) dottedLids(eye,output,average());
+      if (eye.grains) dottedLids(eye,output,average(),sampled);
       else highlights_.lids(eye,output,average());
     }
     const int first=std::max(0,int(std::floor(120-eye.width-3)));
@@ -250,6 +250,42 @@ class IrisRaster {
     return std::min(1.0,to);
   }
 
+  // Canvas places dashes using chord lengths from a half-pixel flatness
+  // test. Interpolate the curve parameter inside each measured interval.
+  struct LidMeasure {
+    struct Knot { double t,d; };
+    std::array<Knot,33> knots{};
+    size_t size=1;
+    const EyeGeometry& eye;
+    LidMeasure(const EyeGeometry& eye):eye(eye) { split(0,1,5); }
+
+    double ordinate(double t) const { return -lidHeight(eye,t); }
+    double slope(double t) const { return -eye.height*3.96*(1-2*t); }
+
+    void split(double from,double to,int depth) {
+      const double x=lidX(from,eye.width),y=ordinate(from),u=lidX(to,eye.width),v=ordinate(to);
+      const double dx=u-x,dy=v-y,step=to-from;
+      const double bend=std::max({std::abs(step*lidSlope(from,eye.width)-dx),
+                                  std::abs(step*lidSlope(to,eye.width)-dx),
+                                  std::abs(step*slope(from)-dy),std::abs(step*slope(to)-dy)});
+      if (depth&&bend>1.5) {
+        const double mid=(from+to)*.5;
+        split(from,mid,depth-1);
+        split(mid,to,depth-1);
+      } else {
+        knots[size]={to,knots[size-1].d+std::hypot(dx,dy)};
+        ++size;
+      }
+    }
+
+    double at(double distance,size_t& cursor) const {
+      while (cursor+1<size&&knots[cursor].d<distance) ++cursor;
+      const auto& a=knots[cursor-1];
+      const auto& b=knots[cursor];
+      return std::min(1.0,a.t+(b.t-a.t)*(distance-a.d)/(b.d-a.d));
+    }
+  };
+
   static Span capsuleSpan(const LidDash& dash,double scan,double r) {
     Span span{displaySide,0};
     const auto add=[&](double x){span.begin=std::min(span.begin,x);span.end=std::max(span.end,x);};
@@ -273,27 +309,60 @@ class IrisRaster {
     for (int x=first;x<last;++x) coverage[x]+=std::min(span.end,x+1.0)-std::max(span.begin,double(x));
   }
 
-  void dottedLids(const EyeGeometry& eye,Rgba* output,Rgba tint) {
+  void dottedLids(const EyeGeometry& eye,Rgba* output,Rgba tint,bool sampled) {
     // The dash distance is measured from the left corner of each lid.
     // At the outer stroke width adjacent round caps can overlap.
     std::array<LidDash,112> dashes;
     size_t count=0;
-    for (double start=0;start<1 && count<dashes.size();start=lidAdvance(eye,start,3.65)) {
-      const double end=lidAdvance(eye,start,.25);
+    const LidMeasure measure(eye);
+    size_t cursor=1;
+    double start=0;
+    for (double distance=0;start<1 && count<dashes.size();distance+=3.65) {
+      if (sampled) start=measure.at(distance,cursor);
+      if (start==1) break;
+      const double end=sampled?measure.at(distance+.25,cursor):lidAdvance(eye,start,.25);
       const double x0=120+lidX(start,eye.width),y0=120-lidHeight(eye,start);
       const double x1=120+lidX(end,eye.width),y1=120-lidHeight(eye,end);
       const double dx=x1-x0,dy=y1-y0,length=std::hypot(dx,dy);
       if (length>0) dashes[count++]={{float(x0),float(y0)},{float(x1),float(y1)},{float(-dy/length),float(dx/length)}};
+      if (!sampled) start=lidAdvance(eye,start,3.65);
     }
-    shadeDashes(dashes.data(),count,eye.height,2,.16,false,tint,output);
-    shadeDashes(dashes.data(),count,eye.height,.775,.85,false,tint,output);
-    shadeDashes(dashes.data(),count,eye.height,2,.16,true,tint,output);
-    shadeDashes(dashes.data(),count,eye.height,.775,.85,true,tint,output);
+    shadeDashes(dashes.data(),count,eye.height,2,.16,false,tint,output,sampled);
+    shadeDashes(dashes.data(),count,eye.height,.775,.85,false,tint,output,sampled);
+    shadeDashes(dashes.data(),count,eye.height,2,.16,true,tint,output,sampled);
+    shadeDashes(dashes.data(),count,eye.height,.775,.85,true,tint,output,sampled);
+  }
+
+  static Span octagonalSpan(const LidDash& dash,double scan,double r) {
+    Span span{displaySide,0};
+    const double diag=.7071067811865475;
+    const double nx=dash.normal.x,ny=dash.normal.y;
+    const LidPoint ends[]={dash.first,dash.last};
+    double lastX=dash.first.x-r*nx,lastY=dash.first.y-r*ny;
+    const auto push=[&](double x,double y) {
+      if ((lastY>scan)!=(y>scan)) {
+        const double hit=lastX+(x-lastX)*(scan-lastY)/(y-lastY);
+        span.begin=std::min(span.begin,hit);
+        span.end=std::max(span.end,hit);
+      }
+      lastX=x;lastY=y;
+    };
+    for (int end=0;end<2;++end) {
+      const double sign=end?-1:1;
+      const auto p=ends[end];
+      push(p.x-r*nx*sign,p.y-r*ny*sign);
+      push(p.x-r*(nx+ny)*diag*sign,p.y-r*(ny-nx)*diag*sign);
+      push(p.x-r*ny*sign,p.y+r*nx*sign);
+      push(p.x+r*(nx-ny)*diag*sign,p.y+r*(ny+nx)*diag*sign);
+      push(p.x+r*nx*sign,p.y+r*ny*sign);
+    }
+    push(dash.first.x-r*nx,dash.first.y-r*ny);
+    return span;
   }
 
   static void shadeDashes(const LidDash* dashes,size_t count,double height,double r,double opacity,
-                          bool mirror,Rgba tint,Rgba* output) {
-    constexpr int samples=16;
+                          bool mirror,Rgba tint,Rgba* output,bool sampled) {
+    const int samples=sampled?4:16;
     std::array<Span,112> spans;
     std::array<float,displaySide> coverage;
     std::array<const LidDash*,112> active;
@@ -309,21 +378,31 @@ class IrisRaster {
       if (!candidates) continue;
       coverage.fill(0);
       for (int j=0;j<samples;++j) {
-        const double scan=y+(j+.5)/samples;
+        const double scan=y+(sampled?IrisClip::Row::sampleY(mirror?3-j:j):(j+.5)/samples);
+        const auto accumulate=[&](Span span) {
+          if (!sampled) {
+            addSpan(span,coverage.data());
+            return;
+          }
+          const double sampleX=IrisClip::Row::sampleX(j);
+          const int start=std::max(0,int(std::ceil(span.begin-sampleX)));
+          const int end=std::min(displaySide,int(std::ceil(span.end-sampleX)));
+          for (int x=start;x<end;++x) ++coverage[x];
+        };
         size_t used=0;
         for (size_t i=0;i<candidates;++i) {
-          const auto span=capsuleSpan(*active[i],scan,r);
+          const auto span=sampled?octagonalSpan(*active[i],scan,r):capsuleSpan(*active[i],scan,r);
           if (span.end>span.begin) spans[used++]=span;
         }
         std::sort(spans.begin(),spans.begin()+used,[](Span a,Span b){return a.begin<b.begin;});
         Span combined{displaySide,0};
         for (size_t i=0;i<used;++i) {
           if (spans[i].begin>combined.end) {
-            addSpan(combined,coverage.data());
+            accumulate(combined);
             combined=spans[i];
           } else combined.end=std::max(combined.end,spans[i].end);
         }
-        addSpan(combined,coverage.data());
+        accumulate(combined);
       }
       const int row=mirror?displaySide-1-y:y;
       for (int x=0;x<displaySide;++x) if (coverage[x]>0&&inDisplay(x,row))

@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Koi, version 25
+
+Koi use material ID 19. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, angle, size, tail beat, cruise speed, bank rate and the two components of the schooling impulse in that order as sixteen little-endian binary64 values. Append the 32-bit generator state at the start of the markings, an eight-bit coat index (0–15 in Studio’s natural ordering or 255 for a tinted fish), and a flag byte. Bit 0 records a tinted fish’s wrap pattern and bit 1 marks pending retirement. Then write the standard tagged tint. Particle Iris sites accept one koi per site and use the same position records as other anchored materials.
+
+At the end of the checkpoint, append the main dish’s coat deck followed by the iris deck if its live surface was saved. Each deck starts with the eight-bit count of remaining coats and the last dealt coat, or 255 if none was dealt. Write each remaining coat as one byte in deck order, with the next coat at the end. End with the two-byte ordinal of the current koi brush tip in the population, or 65,535 after release. Opcode 55 releases the Koi stroke in the same way it releases a Plasma stroke. The replay generates each fish’s fins, scalloped markings, scales and reflected light from its state and live palette.
+
 ## Plasma, version 24
 
 Plasma uses material ID 13. Its tagged `SNP2` particle record stores position X and Y, radius, velocity X and Y, phase, anchor X and Y, age, size, power, focus X and Y, local density, warmth and the last discharge endpoint X and Y as seventeen little-endian binary64 values. Append the earlier linked pole’s zero-based 16-bit index among the Plasma poles in the same population. Use 65,535 for an unlinked pole. In the following byte, bit 0 marks a present discharge and bit 1 marks a pole awaiting retirement. Then write the standard tagged tint.

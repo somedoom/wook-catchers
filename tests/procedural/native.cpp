@@ -99,6 +99,12 @@ static int material(wook::Source source, const char* command, bool display = fal
           const auto& moss=particles.moss(b);
           printf("m %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,moss.ax,moss.ay,moss.age,moss.press,moss.squash,moss.rate,moss.charge);
+        } else if (b.material==19) {
+          const auto& fish=particles.koi(b);
+          printf("k %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u\n",
+                 b.x,b.y,b.r,b.vx,b.vy,b.phase,fish.age,fish.angle,fish.size,fish.beat,fish.speed,fish.turn,
+                 fish.schoolX,fish.schoolY,static_cast<unsigned long>(fish.markings),unsigned(fish.coat),
+                 unsigned(fish.wrap));
         } else if (b.material==17)
           printf("s %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.foam.age,b.foam.warmth,b.foam.angle,b.foam.aspect);

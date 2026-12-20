@@ -1213,9 +1213,10 @@ def check_material_download(browser,url,executable,name):
         "Sea foam":(22,[.91,.77,.28]),
         "Moss gel":(23,[.71,.08,.23]),
         "Plasma":(24,[1.28,.22,.52]),
+        "Koi":(25,[1.23,.07,.76]),
     }[name]
-    second_page = name!="Ink drop"
-    fine_geometry = name in ("Moss gel","Plasma")
+    second_page = name in ("Sea foam","Moss gel","Plasma")
+    fine_geometry = name in ("Moss gel","Plasma","Koi")
     stride=240*240*4
     visible=[i+c for i in range(0,stride,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1232,7 +1233,7 @@ def check_material_download(browser,url,executable,name):
         def stroke(x,y):
             screen.scroll_into_view_if_needed()
             box=screen.bounding_box()
-            if second_page:
+            if second_page or name=="Koi":
                 screen.click(position={"x":x*box["width"],"y":y*box["height"]})
                 box=screen.bounding_box()
             page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
@@ -1268,7 +1269,7 @@ def check_material_download(browser,url,executable,name):
             page.locator("#downloadProceduralLoop").click()
         raw=download.value.path().read_bytes()
         refs=page.evaluate("window.checkpointFrames")
-        prelude=warm and not second_page
+        prelude=warm and name=="Ink drop"
         assert raw[4]==version and raw[11]==2*prelude and len(raw)<8192
         assert compare_events(executable,raw)==len(refs)+prelude and len(refs)>=9
         assert native_output(executable,raw[:4]+bytes([version-1])+raw[5:],["material-mix","0"]).returncode!=0
@@ -1723,6 +1724,36 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_koi_motion(page,executable):
+    test=page.evaluate(Path(__file__).with_name("koi-fixture.js").read_text())
+    raw=base64.b64decode(test["file"])
+    assert raw[4]==25 and raw[-4:]==b"SNP2"
+    assert native_output(executable,raw[:4]+bytes([24])+raw[5:],["material-state"]).returncode!=0
+    # A warm checkpoint ends with the deck and the ordinal of its held fish.
+    assert raw[-10:-8]==b"\x02\x00"
+    assert native_output(executable,raw[:-10]+b"\xfe\xff"+raw[-8:],["material-state"]).returncode!=0
+    assert sorted(test["dealt"][:16])==list(range(16)) and test["dealt"][15]!=test["dealt"][16]
+    assert [len(fish) for fish in test["states"]]==[3,3,4]+[24]*19
+    output=native_output(executable,raw,["material-state"])
+    assert output.returncode==0
+    native=[]
+    for line in output.stdout.decode().splitlines():
+        kind,*values=line.split()
+        if kind.isdigit():
+            native.append([])
+        elif kind=="k":
+            native[-1].append(list(map(float,values)))
+    assert len(native)==len(test["states"])
+    for i,(actual,expected) in enumerate(zip(native,test["states"])):
+        assert len(actual)==len(expected)
+        for j,(a,b) in enumerate(zip(actual,expected)):
+            # Natural wrap lives in the coat table. Custom wrap is seeded.
+            assert a[14:16]==b[14:16],(i,j,a,b)
+            assert a[15]<16 or a[16]==b[16],(i,j,a,b)
+            assert max(abs(x-y) for x,y in zip(a[:14],b[:14]))<.00005,(i,j,a,b)
+    print("PASS Koi checkpoint, held stroke, coat deck, markings, schooling and 24-fish limit.")
+
+
 def check_plasma_motion(page,executable):
     fixture=Path(__file__).with_name("plasma-fixture.js").read_text()
     test=page.evaluate(fixture)
@@ -1934,6 +1965,7 @@ def main():
                     check_foam_drainage(page, executable)
                     check_moss_spring(page, executable)
                     check_plasma_motion(page, executable)
+                    check_koi_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)
@@ -1949,6 +1981,7 @@ def main():
                     check_material_download(browser,url,executable,"Sea foam")
                     check_material_download(browser,url,executable,"Moss gel")
                     check_material_download(browser,url,executable,"Plasma")
+                    check_material_download(browser,url,executable,"Koi")
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

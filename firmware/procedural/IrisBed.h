@@ -97,6 +97,8 @@ class IrisBed {
     for (size_t i=0;i<particles_.size();++i) use(particles_.bodies()[i].tint());
   }
 
+  bool restoreKoiStroke(CheckpointReader& reader) { return !ready_||particles_.restoreKoiStroke(reader); }
+
   bool restore(CheckpointReader& reader,uint8_t version) {
     clear();
     const auto state=reader.byte();
@@ -157,7 +159,7 @@ class IrisBed {
   bool populated_=false,ready_=false;
 
   static bool validMaterial(uint8_t id,uint8_t version) {
-    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10)||(version>=24&&id==13);
+    return id==2||id==4||id==6||(version>=22&&id==17)||(version>=23&&id==10)||(version>=24&&id==13)||(version>=25&&id==19);
   }
 
   static Point position(unsigned i) {

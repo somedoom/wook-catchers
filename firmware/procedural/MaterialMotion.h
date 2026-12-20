@@ -12,6 +12,7 @@ constexpr double tau = 6.28318530717958647692;
 class MaterialRandom {
  public:
   explicit MaterialRandom(uint32_t seed) : seed_(seed) {}
+  uint32_t state() const { return seed_; }
   double next() {
     seed_ += 0x6d2b79f5u;
     uint32_t bits = (seed_ ^ (seed_ >> 15)) * (seed_ | 1u);

@@ -6,12 +6,14 @@ const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function generator(seed) {
-  return () => {
+  const next=() => {
     seed = (seed + 0x6d2b79f5) | 0;
     let bits = Math.imul(seed ^ seed >>> 15, seed | 1);
     bits ^= bits + Math.imul(bits ^ bits >>> 7, bits | 61);
     return ((bits ^ bits >>> 14) >>> 0) / 4294967296;
   };
+  next.state=()=>seed>>>0;
+  return next;
 }
 
 function contain(body, bounce) {

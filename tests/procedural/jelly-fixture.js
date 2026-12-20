@@ -1,4 +1,4 @@
-async (dense=false)=>{
+async ({dense=false,count=18}={})=>{
   const {makeMaterialPhysics}=await import('./material-physics.js');
   const {makeLoopRecording,makeTimeline}=await import('./loops.js');
   const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
@@ -18,7 +18,7 @@ async (dense=false)=>{
   const stamp=(x,y)=>{take.brush({x,y},pressure,null,false);deposit(x,y);};
   const release=()=>{scene.release();take.releasePaint(1);};
   const states=[],clips=[[],[]],phases=new Map();
-  for(let frame=0;frame<18;frame++){
+  for(let frame=0;frame<count;frame++){
     if(frame===1)stamp(158,98);
     if(frame===2){release();stamp(167,98);}
     if(dense&&frame===4)for(let i=0;i<22;i++){

@@ -174,7 +174,7 @@ static int material(wook::Source source, const char* command, bool display = fal
                  b.x,b.y,b.r,b.vx,b.vy,b.phase,jelly.age,jelly.size,jelly.angle,jelly.turn,jelly.spin,
                  jelly.swim,jelly.period,jelly.pitch,jelly.hue,player.jellyGlow());
           for (int j=0;j<jelly.count;++j) for (auto n : jelly.arms[j].nodes)
-            printf("n %.12g %.12g %.12g %.12g\n",n.x,n.y,n.px,n.py);
+            printf("n %.12g %.12g %.12g %.12g\n",double(n.x),double(n.y),double(n.px),double(n.py));
         } else if (b.material==20) {
           const auto& polyp=particles.anemone(b);
           printf("a %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u %u\n",

@@ -2,6 +2,7 @@
 
 #include "MaterialMotion.h"
 #include <array>
+#include <limits>
 #include <memory>
 #include <new>
 
@@ -11,7 +12,25 @@ inline double jellyUnit(double n) { return std::max(0.0,std::min(n,1.0)); }
 
 struct JellyState {
   static constexpr int segments=12,fullArms=9,irisArms=5;
-  struct Node { float x,y,px,py; };
+  // Store uniform subpixel precision across the dish. Rounding four
+  // absolute floats at each step can add momentum to a trailing arm.
+  class Coordinate {
+   public:
+    Coordinate() = default;
+    Coordinate(double value) {
+      const double rounded=std::round(value*unitsPerPixel);
+      units_=static_cast<int32_t>(std::max(double(std::numeric_limits<int32_t>::min()),
+                                         std::min(double(std::numeric_limits<int32_t>::max()),rounded)));
+    }
+    operator double() const { return units_/unitsPerPixel; }
+    void operator-=(double value) { *this=Coordinate(double(*this)-value); }
+
+   private:
+    static constexpr double unitsPerPixel=2097152.0;
+    int32_t units_=0;
+  };
+  struct Node { Coordinate x,y,px,py; };
+  static_assert(sizeof(Node)==16,"Keep the tentacle node storage budget");
   struct Arm {
     double phase,step,side;
     std::array<Node,segments+1> nodes;

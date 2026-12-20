@@ -32,6 +32,8 @@ Koi coat, Anemone disc and Moon Jelly bell details now apply clipping to each pa
 
 Moon Jelly keeps the gradient precision through screen blending and draws its bell rim and diameter as one path. Narrow stroke differences still vary with the Studio Canvas backend.
 
+Moon Jelly stores each tentacle coordinate at uniform subpixel precision in the same four bytes. This keeps more of the small changes in motion that move the glowing tips and nearby Glitter.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

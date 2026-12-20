@@ -2023,8 +2023,8 @@ def check_simulator_handoff(browser,url,executable):
 
 def check_jelly_motion(page,executable):
     fixture=Path(__file__).with_name("jelly-fixture.js").read_text()
-    for dense in (False,True):
-        test=page.evaluate(fixture,dense)
+    for dense,count in ((False,120),(True,18)):
+        test=page.evaluate(fixture,dict(dense=dense,count=count))
         raw=base64.b64decode(test["file"])
         assert raw[4]==27 and raw[-4:]==b"SNP2"
         assert raw[36]==57 and raw[37]<2
@@ -2063,8 +2063,8 @@ def check_jelly_motion(page,executable):
                 assert max(abs(x-y) for x,y in zip(a["fields"],b["fields"]))<.0005,(frame,j,a["fields"],b["fields"])
                 assert len(a["nodes"])==len(b["nodes"])
                 worst=max(worst,max(abs(x-y) for n,m in zip(a["nodes"],b["nodes"]) for x,y in zip(n,m)))
-        assert worst<.025,worst
-    print("PASS Moon Jelly checkpoint, swimming, Verlet arms, stir, Glitter wake, phase and deferred school retirement.")
+        assert worst<.01,(dense,worst)
+        print(f"PASS Moon Jelly motion over {count} frames, maximum arm error {worst:.4f} pixels.")
 
 
 def check_screen_gradient(page,executable):

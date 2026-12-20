@@ -1,0 +1,252 @@
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+namespace wook {
+
+// The stream is read in place from flash or a caller-owned buffer. The reader
+// allocates no heap memory and completes validation before issuing any cues.
+// Keep the source immutable from open() through playback.
+struct Source {
+  using Read = bool (*)(const void*, uint32_t, uint8_t*, size_t);
+  const void* context;
+  uint32_t size;
+  Read read;
+};
+
+enum class Op : uint8_t {
+  Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid
+};
+
+struct Cue {
+  Op op;
+  uint8_t a, b, c;
+  uint32_t wide() const { return uint32_t(a) | uint32_t(b) << 8 | uint32_t(c) << 16; }
+};
+
+struct Grade {
+  uint8_t hue, saturation, brightness;
+  constexpr Grade(uint8_t h = 0, uint8_t s = 100, uint8_t v = 100)
+      : hue(h), saturation(s), brightness(v) {}
+};
+
+struct Settings {
+  uint8_t version, blend, mode, material, folds, size;
+  uint32_t seed;
+  float phase, flowTime;
+  Grade initialGrade, finishGrade;
+};
+
+struct Tick {
+  uint16_t index, clip, inClip, clipLength;
+};
+
+enum class Error : uint8_t { Ok, Read, Length, Header, Clip, Command, Trailing };
+
+class Loop {
+ public:
+  static constexpr uint8_t fps = 12;
+  static constexpr uint16_t maxTicks = 720;
+  static constexpr uint32_t maxBytes = 256 * 1024;
+
+  explicit Loop(Source source) : source_(source) {}
+
+  const Settings& settings() const { return settings_; }
+  uint16_t ticks() const { return ticks_; }
+
+  Error open() {
+    ready_ = false;
+    ticks_ = 0;
+    if (source_.size < headerSize + 8 || source_.size > maxBytes) return Error::Length;
+    uint8_t h[headerSize];
+    if (!read(0, h)) return Error::Read;
+    auto& s = settings_;
+    s = {};
+    s.version = h[4]; s.blend = h[6]; s.mode = h[7]; s.material = h[8];
+    s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
+    s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
+    const uint32_t clipCount = le32(h + 24);
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 10 ||
+        h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
+        !fold(s.folds) || s.size < 25 || s.size > 250 || h[11] ||
+        (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
+        !std::isfinite(s.flowTime) || s.flowTime < 0) return Error::Header;
+    const uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
+    if (!clipCount || clipCount > maxTicks || clipCount > (end - headerSize) / 8)
+      return Error::Clip;
+
+    uint32_t offset = headerSize;
+    uint16_t total = 0;
+    bool hasOrigin = false, hasPalette = false;
+    for (uint32_t i = 0; i < clipCount; ++i) {
+      uint8_t clip[8];
+      if (end - offset < sizeof clip) return Error::Clip;
+      if (!read(offset, clip)) return Error::Read;
+      offset += sizeof clip;
+      const uint32_t length = le32(clip), count = le32(clip + 4);
+      if (!length || length > maxTicks || total + length > maxTicks ||
+          count > (end - offset) / 4) return Error::Clip;
+      total += length;
+
+      uint32_t at = 0;
+      uint8_t swatches = 0;
+      bool rim = false;
+      for (uint32_t j = 0; j < count; ++j, offset += 4) {
+        Cue cue{};
+        if (!readCue(offset, cue)) return Error::Read;
+        if ((rim && cue.op != Op::Line) || (swatches && cue.op != Op::Swatch))
+          return Error::Command;
+        rim = false;
+        if (!validCue(cue)) return Error::Command;
+        switch (cue.op) {
+          case Op::Wait:
+            at += cue.wide();
+            if (!cue.wide() || at >= length || j + 1 == count) return Error::Command;
+            break;
+          case Op::Line:
+            if (!hasOrigin) return Error::Command;
+            break;
+          case Op::Origin: case Op::Stamp: hasOrigin = true; break;
+          case Op::Rim: rim = true; break;
+          case Op::Palette: swatches = cue.a; hasPalette = true; break;
+          case Op::Swatch:
+            if (!swatches) return Error::Command;
+            --swatches;
+            break;
+          case Op::Reset: case Op::NaturalTint: hasPalette = false; break;
+          case Op::Phase:
+            if (!hasPalette) return Error::Command;
+            break;
+          default: break;
+        }
+      }
+      if (rim || swatches) return Error::Command;
+    }
+    if (offset != end) return Error::Trailing;
+    if (s.version >= 2) {
+      uint8_t colours[6];
+      if (!read(offset, colours)) return Error::Read;
+      if (!grade(colours[1], colours[2]) || !grade(colours[4], colours[5]))
+        return Error::Command;
+      s.initialGrade = {colours[0], colours[1], colours[2]};
+      s.finishGrade = {colours[3], colours[4], colours[5]};
+    }
+    ticks_ = total;
+    ready_ = true;
+    rewind();
+    return Error::Ok;
+  }
+
+  // The renderer is responsible for resetting its seeded state at loop start.
+  void rewind() {
+    offset_ = headerSize;
+    index_ = clip_ = inClip_ = length_ = commandTick_ = 0;
+    remaining_ = 0;
+  }
+
+  // Call once per recording tick. The callback receives commands in file order
+  // before the visual step and before the caller blends clips.
+  template <class Apply>
+  bool next(Tick& tick, Apply apply) {
+    if (!ready_ || index_ >= ticks_) return false;
+    if (inClip_ == length_) {
+      uint8_t clip[8];
+      if (!read(offset_, clip)) return invalidate();
+      offset_ += sizeof clip;
+      if (index_) ++clip_;
+      inClip_ = commandTick_ = 0;
+      const uint32_t length = le32(clip);
+      remaining_ = le32(clip + 4);
+      if (!length || length > uint32_t(ticks_ - index_) ||
+          remaining_ > (source_.size - offset_) / 4) return invalidate();
+      length_ = length;
+    }
+    tick = {index_, clip_, inClip_, length_};
+    while (remaining_ && commandTick_ == inClip_) {
+      Cue cue{};
+      if (!readCue(offset_, cue) || !validCue(cue)) return invalidate();
+      offset_ += 4;
+      --remaining_;
+      if (cue.op == Op::Wait) {
+        if (!cue.wide() || cue.wide() >= uint32_t(length_ - commandTick_))
+          return invalidate();
+        commandTick_ += cue.wide();
+      } else {
+        apply(cue);
+      }
+    }
+    ++index_;
+    ++inClip_;
+    return true;
+  }
+
+ private:
+  static constexpr uint32_t headerSize = 28;
+  Source source_;
+  Settings settings_{};
+  uint32_t offset_ = 0, remaining_ = 0;
+  uint16_t ticks_ = 0, index_ = 0, clip_ = 0, inClip_ = 0, length_ = 0, commandTick_ = 0;
+  bool ready_ = false;
+
+  bool invalidate() { ready_ = false; return false; }
+
+  template <size_t N>
+  bool read(uint32_t offset, uint8_t (&out)[N]) const {
+    return offset <= source_.size && N <= source_.size - offset &&
+           source_.read && source_.read(source_.context, offset, out, N);
+  }
+  bool readCue(uint32_t offset, Cue& cue) const {
+    uint8_t raw[4];
+    if (!read(offset, raw)) return false;
+    cue = {static_cast<Op>(raw[0]), raw[1], raw[2], raw[3]};
+    return true;
+  }
+  static uint32_t le32(const uint8_t* p) {
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+  }
+  static float asFloat(const uint8_t* p) {
+    static_assert(sizeof(float) == sizeof(uint32_t), "WOOK uses 32-bit float");
+    const uint32_t bits = le32(p);
+    float result;
+    std::memcpy(&result, &bits, sizeof result);
+    return result;
+  }
+  static bool grade(uint8_t s, uint8_t v) { return s <= 200 && v >= 35 && v <= 180; }
+  static bool fold(uint8_t value) {
+    return value == 4 || value == 6 || value == 8 || value == 10 || value == 12 || value == 16;
+  }
+  bool material(uint8_t value) const {
+    return value <= (settings_.version >= 10 ? 20 : settings_.version >= 8 ? 18 : 17);
+  }
+  bool validCue(Cue cue) const {
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9};
+    const auto code = static_cast<uint8_t>(cue.op);
+    if (code >= sizeof since || since[code] > settings_.version) return false;
+    const auto a = cue.a, b = cue.b, c = cue.c;
+    switch (cue.op) {
+      case Op::Wait: case Op::Tint: case Op::Swatch: case Op::Phase: return true;
+      case Op::Origin: return a < 240 && b < 240 && !c;
+      case Op::Stamp: case Op::Line: return a < 240 && b < 240;
+      case Op::Material: return material(a) && !b && !c;
+      case Op::Mode: return a <= 20 && !b && !c;
+      case Op::Reset: case Op::Rim: case Op::NaturalTint: return !a && !b && !c;
+      case Op::Fold: return fold(a) && !b && !c;
+      case Op::Colour: return grade(b, c);
+      case Op::Size: return a >= 25 && a <= 250 && !b && !c;
+      case Op::Gaze: return a >= 77 && a <= 163 && b >= 91 && b <= 149 && c;
+      case Op::EyePose: return a >= 77 && a <= 163 && b >= 91 && b <= 149 && !c;
+      case Op::Blink: return b != 0;
+      case Op::Palette: return a >= 2 && a <= 8 && b && !c;
+      case Op::Pop: return a < 240 && b < 240 && c;
+      case Op::Tempo: return a >= 40 && a <= 220 && !c;
+      case Op::Grid: return a && a <= 6 && !b && !c;
+    }
+    return false;
+  }
+};
+
+}  // namespace wook

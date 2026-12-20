@@ -1,3 +1,5 @@
+#include "../../firmware/procedural/InkOptics.h"
+#include "../../firmware/procedural/InkPlume.h"
 #include "../../firmware/procedural/MirrorTiles.h"
 #include "../../firmware/procedural/MaterialTake.h"
 #include "../../firmware/procedural/SceneRaster.h"
@@ -351,7 +353,73 @@ static int touch(int mode,int grid,bool mixed,double phase=0) {
   return 0;
 }
 
+static int inkFields() {
+  auto ink=std::unique_ptr<wook::InkPlume>(new wook::InkPlume);
+  constexpr int side=wook::displaySide, count=side*side;
+  std::vector<float> height(count);
+  std::vector<uint8_t> ids(count);
+  std::vector<uint32_t> tints(count);
+  std::vector<wook::Rgba> pixels(count);
+  struct Tracer { double x=111,y=115,r=3.25,vx=11,vy=-7; } tracer;
+  const auto flow=[](double x,double y) { return wook::InkPlume::Point{(120-y)*.45,(x-120)*.45}; };
+  const auto current=[](double x,double y) { return wook::InkPlume::Point{(y-120)*.19,(120-x)*.27}; };
+  double elapsed=0;
+  const auto colour=[&](wook::PaintTint tint) {
+    if (!tint.track) return tint.solid;
+    const int at=int(std::floor((tint.offset+elapsed)*256+.5));
+    const int phase=(at%512+512)%512;
+    return phase<256?0x1ca41fbU:0x155f2a1U;
+  };
+  char action;
+  while (std::cin>>action) {
+    if (action=='e') {
+      wook::Deposit deposit{};
+      unsigned track;
+      uint32_t solid;
+      double offset;
+      if (!(std::cin>>deposit.x>>deposit.y>>deposit.pressure>>deposit.scale>>deposit.seed>>track>>solid>>offset)) return 2;
+      wook::PaintTint tint(solid);
+      tint.track=track;
+      tint.offset=offset;
+      ink->emit(deposit,tint,track?2:0);
+    } else if (action=='s') {
+      double x,y,dx,dy,size;
+      if (!(std::cin>>x>>y>>dx>>dy>>size)) return 2;
+      ink->stir(x,y,dx,dy,size);
+    } else if (action=='t') {
+      unsigned mode;
+      bool mixed;
+      if (!(std::cin>>mode>>mixed)) return 2;
+      elapsed+=.02;
+      ink->advance(wook::materialStep,mode,mode!=20,mixed,flow,current);
+      if (mixed) ink->couple(tracer,4);
+    } else if (action=='r') {
+      ink->clear();
+      tracer={};
+      elapsed=0;
+    } else if (action=='p') {
+      std::fill(height.begin(),height.end(),0);
+      std::fill(ids.begin(),ids.end(),0);
+      std::fill(tints.begin(),tints.end(),0);
+      ink->paint(height.data(),ids.data(),tints.data(),colour);
+      for (int i=0;i<count;++i) {
+        const int x=i%side,y=i/side;
+        const wook::Rgba base{uint8_t(x),uint8_t(y),uint8_t((x+y)%256),255};
+        pixels[i]=x&&y&&x<side-1&&y<side-1?wook::shadeInk(height[i],tints[i],base):wook::Rgba{};
+      }
+      const double velocities[]={tracer.vx,tracer.vy};
+      if (fwrite(height.data(),sizeof(float),count,stdout)!=count ||
+          fwrite(ids.data(),1,count,stdout)!=count ||
+          fwrite(tints.data(),sizeof(uint32_t),count,stdout)!=count ||
+          fwrite(pixels.data(),sizeof(wook::Rgba),count,stdout)!=count ||
+          fwrite(velocities,sizeof(double),2,stdout)!=2) return 2;
+    } else return 2;
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc==2 && std::strcmp(argv[1],"ink-fields")==0) return inkFields();
   if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),false);
   if ((argc == 4 || argc == 5) && std::strcmp(argv[1], "touch-mixed") == 0)
     return touch(std::atoi(argv[2]),std::atoi(argv[3]),true,argc==5?std::atof(argv[4]):0);

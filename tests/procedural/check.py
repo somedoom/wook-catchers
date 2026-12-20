@@ -1604,6 +1604,44 @@ def check_simulator_handoff(browser,url,executable):
     print("PASS Studio-to-simulator handoff and byte-file open, scrub, wrap and touchback in Chrome")
 
 
+def check_ink_fields(page, executable):
+    natural = ["e", 108, 97, .78, 1.25, 749, 0, 0, 0]
+    violet = ["e", 129, 107, .54, 1.9, 752, 0, 0x1764be9, 0]
+    palette = ["e", 116, 109, .69, 1.3, 763, 1, 0, 1.85]
+    rim = ["e", 221, 152, .61, 2.2, 768, 1, 0, .12]
+    take = [
+        ["p"], natural, ["p"], *([["t", 20, 0]] * 6), ["p"],
+        violet, palette, ["s", 123, 105, 5, -8, 1.75], *([["t", 3, 1]] * 18), ["p"],
+        rim, *([["t", 0, 1]] * 24), ["p"],
+        ["r"], natural, ["p"], *([["t", 20, 0]] * 6), ["p"],
+    ]
+    fixture = Path(__file__).with_name("ink-fixture.js").read_text()
+    expected = page.evaluate(fixture, take)
+    commands = "".join(" ".join(map(str, action)) + "\n" for action in take).encode()
+    native = native_output(executable, commands, ["ink-fields"])
+    assert native.returncode == 0, (native.returncode, native.stderr)
+    assert expected[1] == expected[5] and expected[2] == expected[6]
+    offset = 0
+    peak_height = peak_colour = 0
+    for index, sample in enumerate(expected):
+        heights, ids, tints, lit, velocities = [base64.b64decode(plane) for plane in sample]
+        planes = []
+        for plane in (heights, ids, tints, lit, velocities):
+            planes.append(native.stdout[offset:offset+len(plane)])
+            offset += len(plane)
+        assert planes[1] == ids, (index, "different material coverage")
+        assert planes[2] == tints, (index, "different palette")
+        maximum = max(abs(a[0]-b[0]) for a,b in zip(struct.iter_unpack("<f", planes[0]), struct.iter_unpack("<f", heights)))
+        colours = max(abs(a-b) for a,b in zip(planes[3],lit))
+        velocity = max(abs(a-b) for a,b in zip(struct.unpack("<dd",planes[4]),struct.unpack("<dd",velocities)))
+        assert maximum <= .00005 and colours <= 1 and velocity <= .00001, (index, maximum, colours, velocity)
+        peak_height = max(peak_height, maximum)
+        peak_colour = max(peak_colour, colours)
+    assert offset == len(native.stdout)
+    print(f"PASS Ink Drop transport, wisps, velocity exchange, fixed and animated colours and clear. "
+          f"Maximum dye field difference {peak_height:.6g}, lit RGB/alpha difference {peak_colour}.")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         executable = Path(directory) / "native"
@@ -1649,6 +1687,7 @@ def main():
                     fixture = check_soap(page, executable, live_download)
                     animated = check_palettes(page, executable)
                     check_glitter(page, executable)
+                    check_ink_fields(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
                     check_mixed_take(page, executable, fixture)

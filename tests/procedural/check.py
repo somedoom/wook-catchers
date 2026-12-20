@@ -1207,6 +1207,107 @@ def check_bloom_touch(page,executable,data,visible):
     print(f"PASS Prism Bloom layered tap, hold, drag and release against Studio touchback, maximum RGB error {peak}")
 
 
+def check_ink_download(browser,url,executable):
+    stride=240*240*4
+    visible=[i+c for i in range(0,stride,4)
+             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+             for c in range(3)]
+    for width,warm in ((390,True),(1220,False)):
+        context=browser.new_context(viewport={"width":width,"height":850},reduced_motion="reduce" if warm else "no-preference")
+        page=context.new_page()
+        page.goto(url)
+        screen=page.locator("#screen")
+        choose_ink=page.get_by_role("button",name="Ink drop",exact=True)
+        choose_ink.click()
+
+        def stroke(x,y):
+            screen.scroll_into_view_if_needed()
+            box=screen.bounding_box()
+            page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
+            page.mouse.down()
+            for i in range(1,8):
+                page.mouse.move(box["x"]+(x+i*.025)*box["width"],box["y"]+(y+i*.027)*box["height"])
+                page.wait_for_timeout(20)
+            page.mouse.up()
+
+        if warm:
+            stroke(.35,.35)
+            page.wait_for_timeout(440)
+        else:
+            page.locator("#materialColour").select_option("rainbow")
+        record_capture_pixels(page)
+        page.locator("#play").click()
+        if not warm:
+            page.locator("#modeBanks").get_by_role("button",name="Motion",exact=True).click()
+            page.get_by_role("button",name="Vortex",exact=True).click()
+        stroke(.47,.35)
+        page.wait_for_timeout(260)
+        if not warm:
+            page.locator("#freeMode").click()
+            page.wait_for_timeout(420)
+        page.get_by_role("button",name="Glitter",exact=True).click()
+        stroke(.37,.46)
+        page.wait_for_timeout(320)
+        page.locator("#stop").click()
+        page.locator("#export").click()
+        with page.expect_download() as download:
+            page.locator("#downloadProceduralLoop").click()
+        raw=download.value.path().read_bytes()
+        refs=page.evaluate("window.checkpointFrames")
+        assert raw[4]==21 and raw[11]==(2 if warm else 0) and len(raw)<8192
+        assert compare_events(executable,raw)==len(refs)+int(warm) and len(refs)>=9
+        assert native_output(executable,raw[:4]+bytes([20])+raw[5:],["material-mix","0"]).returncode!=0
+        if warm:
+            assert native_output(executable,raw[:11]+bytes([1])+raw[12:]).returncode!=0
+
+        result=native_output(executable,raw,["material-screens"])
+        assert result.returncode==0 and len(result.stdout)==stride*len(refs)
+        peak=mean=0
+        for i,item in enumerate(refs):
+            ref=base64.b64decode(item)
+            rendered=result.stdout[i*stride:(i+1)*stride]
+            if warm and i==0:
+                assert any(ref[j]>20 for j in visible) and any(rendered[j]>20 for j in visible)
+            errors=[abs(ref[j]-rendered[j]) for j in visible]
+            peak=max(peak,max(errors))
+            mean=max(mean,sum(errors)/len(errors))
+            assert sum(error>25 for error in errors)/len(errors)<.002,(width,i,max(errors),mean)
+        assert mean<=.18,(width,peak,mean)
+        if warm:
+            profile=native_output(executable,raw,["material-profile","0"])
+            assert profile.returncode==0 and len(profile.stdout)==4800 and 174 in profile.stdout[::3]
+            events=[["p",0,0],["s",40,102,103],["e",105],["p",145,40],["p",183,38],
+                    ["s",460,108,112],["f",790,38],["p",1050,40],["m",1070,146,126],
+                    ["p",1110,40],["e",1120],["p",1226,40],["p",1410,40]]
+            actual=simulator_touch_samples(page,raw,events)
+            code=Path(__file__).with_name("touch-fixture.js").read_text()
+            expected=page.evaluate(code,{"mode":"free","grid":1,"frames":[actual[0]]*2,"events":events,
+                "profile":[1.16,-.16,.64]})
+            assert len(actual)==len(expected) and any(frame!=actual[0] for frame in actual[1:])
+            for index,(render,reference) in enumerate(zip(actual,expected)):
+                a,b=base64.b64decode(render),base64.b64decode(reference)
+                errors=[abs(a[j]-b[j]) for j in visible]
+                assert max(errors)<=2,(index,max(errors),sum(errors)/len(errors))
+
+        viewer=context.new_page()
+        viewer.goto(url+"firmware-sim.html")
+        viewer.locator("#loopFile").set_input_files(
+            {"name":"ink-drop.bin","mimeType":"application/octet-stream","buffer":raw})
+        viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
+        slider=viewer.locator("#position")
+        count=int(slider.get_attribute("max"))+1
+        positions=[0,count//2,count-1,0]
+        expected=native_output(executable,raw,["material-mix",*map(str,positions)])
+        assert expected.returncode==0 and len(expected.stdout)==stride*len(positions)
+        for i,pos in enumerate(positions):
+            slider.evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input'));}",pos)
+            viewer.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=pos)
+            assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),expected.stdout[i*stride:(i+1)*stride]))<=2
+        context.close()
+        print(f"PASS Studio Ink Drop at {width}px, existing ink={warm}, {len(refs)} captured frames, "
+              f"{len(raw)} bytes, maximum/mean RGB errors {peak}/{mean:.3f}")
+
+
 def check_prism_bloom(browser,url,executable):
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
@@ -1699,6 +1800,7 @@ def main():
                     check_authored_fades(browser,url,executable)
                     check_pixel_melt(browser,url,executable)
                     check_prism_bloom(browser,url,executable)
+                    check_ink_download(browser,url,executable)
                     check_painted_eye(browser,url,executable,15,"Glass eye")
                     check_painted_eye(browser,url,executable,16,"Feline gaze")
                     check_painted_eye(browser,url,executable,5,"Particle iris")

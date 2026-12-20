@@ -20,14 +20,14 @@ class MaterialReplay {
  public:
   enum class Result { Ok, InvalidLoop, UnsupportedScene };
 
-  MaterialReplay(Source source,MaterialParticles::Workspace& work,IrisBed* iris=nullptr,BloomBed* bloom=nullptr)
-      : loop_(source),work_(work),iris_(iris),bloom_(bloom) {}
+  MaterialReplay(Source source,MaterialParticles::Workspace& work,IrisBed* iris=nullptr,BloomBed* bloom=nullptr,bool ink=false)
+      : loop_(source),work_(work),iris_(iris),bloom_(bloom),inkAllowed_(ink) {}
 
   Result open(LoopTimeline* timeline = nullptr) {
     available_ = false;
     if (loop_.open() != Error::Ok) return Result::InvalidLoop;
     const auto& settings = loop_.settings();
-    if ((settings.version>=18&&!iris_)||(settings.version>=20&&!bloom_)) return Result::UnsupportedScene;
+    if ((settings.version>=18&&!iris_)||(settings.version>=20&&!bloom_)||(settings.version>=21&&!inkAllowed_)) return Result::UnsupportedScene;
     if (!supportedMaterial(settings.material) || !supportedMode(settings.mode)) return Result::UnsupportedScene;
     Tick tick{};
     bool supported = true;
@@ -101,10 +101,10 @@ class MaterialReplay {
     };
     if (!available_) return false;
     if (prelude_) {
-      if (!loop_.next(tick,replay)) return false;
+      if (!loop_.next(tick,replay) || !ready()) return false;
       prelude_=false;
     }
-    if (!loop_.next(tick,replay)) return false;
+    if (!loop_.next(tick,replay) || !ready()) return false;
     if (loop_.settings().hasPrelude) {
       --tick.index;
       --tick.clip;
@@ -122,6 +122,11 @@ class MaterialReplay {
       clock_ += materialStep;
     }
     return true;
+  }
+
+  bool ready() const {
+    return available_ && particles_.ready() && (!iris_||iris_->particles().ready()) &&
+           (!bloom_||bloom_->particles().ready());
   }
 
   const Soap& soap() const { return soap_; }
@@ -152,6 +157,7 @@ class MaterialReplay {
   MaterialParticles::Workspace& work_;
   IrisBed* iris_;
   BloomBed* bloom_;
+  bool inkAllowed_;
   Brush brush_;
   Soap soap_;
   MaterialParticles particles_;
@@ -218,7 +224,9 @@ class MaterialReplay {
            op==Op::FootprintX || op==Op::FootprintY || op==Op::FootprintArea;
   }
 
-  static bool supportedMaterial(uint8_t material) { return material == 2 || material == 4 || material == 6; }
+  bool supportedMaterial(uint8_t material) const {
+    return material==2 || material==4 || material==6 || (material==5&&loop_.settings().version>=21);
+  }
   bool supportedMode(uint8_t mode) const {
     return (mode==4 && loop_.settings().version>=20) || (mode==5 && loop_.settings().version>=19) || mode == 0 || (mode == 3 && loop_.settings().version >= 15) || mode == 6 || mode == 7 || (mode==9 && loop_.settings().version>=16) || mode == 13 || mode == 14 || (mode==15 && loop_.settings().version>=17) ||
            (mode==16 && loop_.settings().version>=18) || mode == 20;
@@ -254,9 +262,10 @@ class MaterialReplay {
     for (size_t i = 0; i < soap_.filmCount(); ++i) used[soap_.films()[i].tint.track] = true;
     for (size_t i = 0; i < soap_.burstCount(); ++i) used[soap_.bursts()[i].tint.track] = true;
     for (size_t i = 0; i < particles_.size(); ++i) used[particles_.bodies()[i].tintTrack] = true;
+    if (const auto* ink=particles_.inkState()) ink->tints([&](PaintTint tint){used[tint.track]=true;});
     if (iris_) iris_->tints([&](PaintTint tint){used[tint.track]=true;});
     if (bloom_) bloom_->tints([&](PaintTint tint){used[tint.track]=true;});
-    palettes_.begin(cue.a, cue.b, [&](uint16_t i) { return used[i]; });
+    if (!palettes_.begin(cue.a,cue.b,[&](uint16_t i){return used[i];})) available_=false;
   }
 
   static uint32_t rgb(Cue cue) { return uint32_t(cue.a) << 16 | uint32_t(cue.b) << 8 | cue.c; }
@@ -383,9 +392,9 @@ class MaterialReplay {
         if (mode_==15) d.scale=std::min(2.5,d.scale*(d.material==4?1.45:1.12));
       }
       if (d.material==2) soap_.emit(d,tint,recoil);
-      else particles_.emit(d,tint);
-      if (iris_ && loop_.settings().version>=18) iris_->add(d,tint,particleEye());
-      if (visibleBloom()) bloom_->emit(d,tint);
+      else particles_.emit(d,tint,255,palettes_.stops(tint));
+      if (iris_ && loop_.settings().version>=18) iris_->add(d,tint,particleEye(),palettes_.stops(tint));
+      if (visibleBloom()) bloom_->emit(d,tint,palettes_.stops(tint));
     }, [&](double x,double y,double dx,double dy,double size) {
       if (mode_==3) vortex_.drag(x,y,dx,dy);
       if (paintedEye()) stirEye(x,y,dx,dy,size);

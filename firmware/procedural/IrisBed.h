@@ -23,8 +23,8 @@ class IrisBed {
   const Soap& soap() const { return soap_; }
   const MaterialParticles& particles() const { return particles_; }
 
-  void add(const Deposit& d,PaintTint tint,bool active) {
-    const Recipe recipe{d.seed,d.scale,tint,d.material};
+  void add(const Deposit& d,PaintTint tint,bool active,uint8_t stops=0) {
+    const Recipe recipe{d.seed,d.scale,tint,d.material,stops};
     if (!populated_) {
       for (auto& site : sites_) site.recipe=recipe;
       for (auto& site : sites_) site.last=-1;
@@ -82,7 +82,7 @@ class IrisBed {
       refresh_-=.12;
       cursor_=(cursor_+19)%siteCount;
       const auto& site=sites_[cursor_];
-      if (clock_-site.last>1 && site.recipe.material==2) spawn(cursor_);
+      if (clock_-site.last>1 && (site.recipe.material==2||site.recipe.material==5)) spawn(cursor_);
     }
   }
 
@@ -90,6 +90,7 @@ class IrisBed {
   void tints(const Use& use) const {
     if (populated_) for (const auto& site : sites_) use(site.recipe.tint);
     if (!ready_) return;
+    if (const auto* ink=particles_.inkState()) ink->tints(use);
     for (size_t i=0;i<soap_.filmCount();++i) use(soap_.films()[i].tint);
     for (size_t i=0;i<soap_.burstCount();++i) use(soap_.bursts()[i].tint);
     for (size_t i=0;i<particles_.size();++i) use(particles_.bodies()[i].tint());
@@ -107,6 +108,7 @@ class IrisBed {
     if (clock_<0||refresh_<0||cursor_>=siteCount) return false;
     for (auto& site : sites_) {
       site.recipe.material=reader.byte();
+      site.recipe.stops=0;
       site.recipe.seed=reader.integer();
       site.recipe.scale=reader.number(2.5);
       site.recipe.tint=reader.tint();
@@ -140,7 +142,7 @@ class IrisBed {
 
  private:
   struct Point { double x,y; };
-  struct Recipe { uint32_t seed; double scale; PaintTint tint; uint8_t material; };
+  struct Recipe { uint32_t seed; double scale; PaintTint tint; uint8_t material,stops; };
   struct Site { Recipe recipe; double last; };
   std::array<Site,siteCount> sites_;
   std::array<std::array<Point,6>,siteCount> roots_;
@@ -172,7 +174,7 @@ class IrisBed {
     particles_.replaceSite(i);
     soap_.replaceSite(i);
     const auto pos=position(i);
-    const Deposit d{pos.x,pos.y,.72,0,0,recipe.scale*(recipe.material==4?1.65:1.12),0,
+    const Deposit d{pos.x,pos.y,.72,0,0,recipe.scale*(recipe.material==5?.45:recipe.material==4?1.65:1.12),0,
                     recipe.seed+i*2654435761u,recipe.material,false};
     if (d.material==2) {
       soap_.emit(d,recipe.tint,[&](const SoapFilm& film){particles_.recoil(film);},i);
@@ -180,7 +182,7 @@ class IrisBed {
       roots_[i][0]={body.x,body.y};
     } else {
       const size_t first=particles_.size();
-      particles_.emit(d,recipe.tint,i);
+      particles_.emit(d,recipe.tint,i,recipe.stops);
       for (size_t j=first;j<particles_.size();++j) {
         const auto& body=particles_.bodies()[j];
         roots_[i][j-first]={body.x,body.y};

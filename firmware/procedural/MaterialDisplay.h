@@ -22,12 +22,14 @@ class ParticleSurface {
         hasGlitter_(player.visibleParticles().size()>player.visibleParticles().lavaCount()) {
     for (size_t i=0; i<player.visibleParticles().size(); ++i)
       colours_[i]=player.tintAt(player.visibleParticles().bodies()[i].tint());
+    if (auto* ink=player.visibleParticles().ink())
+      ink_=ink->prepare([&](PaintTint tint){return player.tintAt(tint);});
   }
 
   void row(int y,Rgba* pixels,uint8_t* ids=nullptr) const {
-    if (hasGlitter_) glitter_.row(y,pixels);
+    if (ids) std::fill_n(ids,displaySide,hasGlitter_&&!ink_?4:0);
+    if (hasGlitter_||ink_) glitter_.row(y,pixels,ids,ink_);
     else std::fill_n(pixels,displaySide,Rgba{});
-    if (ids) std::fill_n(ids,displaySide,hasGlitter_?4:0);
     lava_.row(y,pixels,ids);
   }
 
@@ -48,6 +50,7 @@ class ParticleSurface {
   GlitterOptics glitter_;
   LavaOptics lava_;
   bool hasGlitter_;
+  const InkPlume::Paint* ink_=nullptr;
   mutable std::array<Row,4> rows_;
   mutable size_t next_=0;
 
@@ -69,7 +72,7 @@ class MaterialDisplay {
   explicit MaterialDisplay(const MaterialReplay& player)
       : under_(player), films_(player.visibleSoap(), [&](PaintTint tint) { return player.tintAt(tint); }),
         spray_(player.visibleSoap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
-        mode_(player.mode()), hasParticles_(player.visibleParticles().size()!=0),
+        mode_(player.mode()), hasParticles_(player.visibleParticles().size()!=0 || player.visibleParticles().ink()),
         hasSoap_(player.visibleSoap().filmCount()!=0 || player.visibleSoap().burstCount()!=0),
         tiles_(player.grid()), kaleido_(player.folds(), player.artTime()),
         projection_(player.mode(),player.artTime(),player.folds(),player.focusX(),player.focusY()) {

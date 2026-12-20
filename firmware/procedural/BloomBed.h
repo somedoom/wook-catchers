@@ -73,10 +73,10 @@ class BloomBed {
     soap_.stir(x,y,dx,dy,size);
   }
 
-  void emit(const Deposit& d,PaintTint tint) {
+  void emit(const Deposit& d,PaintTint tint,uint8_t stops=0) {
     if (!ready_) return;
     if (d.material==2) soap_.emit(d,tint,[&](const SoapFilm& film){particles_.recoil(film);});
-    else particles_.emit(d,tint);
+    else particles_.emit(d,tint,255,stops);
   }
 
   void pop(Cue cue) {
@@ -96,6 +96,7 @@ class BloomBed {
   template<class Use>
   void tints(const Use& use) const {
     if (!ready_) return;
+    if (const auto* ink=particles_.inkState()) ink->tints(use);
     for (size_t i=0;i<soap_.filmCount();++i) use(soap_.films()[i].tint);
     for (size_t i=0;i<soap_.burstCount();++i) use(soap_.bursts()[i].tint);
     for (size_t i=0;i<particles_.size();++i) use(particles_.bodies()[i].tint());

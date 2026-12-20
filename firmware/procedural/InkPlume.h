@@ -5,7 +5,7 @@
 #include "Palette.h"
 #include <array>
 #include <memory>
-#include <vector>
+#include <new>
 
 namespace wook {
 
@@ -20,19 +20,22 @@ class InkPlume {
   struct Point { double x,y; };
 
   bool wet() const { return wet_; }
+  bool ready() const { return !failed_; }
 
   void clear() {
     for (auto* grid:{&u_,&v_,&uNext_,&vNext_,&dye_,&next_,&pressure_,&pNext_,&curl_,&div_,&transport_})
       grid->fill(0);
     wet_=false;
+    failed_=false;
     clock_=0;
     firstLine_=lineCount_=0;
-    layers_.clear();
+    for (size_t i=0;i<layerCount_;++i) layers_[i].reset();
+    layerCount_=0;
   }
 
   template<class Use>
   void tints(const Use& use) const {
-    for (const auto& layer:layers_) use(layer->tint);
+    for (size_t i=0;i<layerCount_;++i) use(layers_[i]->tint);
     for (size_t i=0;i<lineCount_;++i) use(lineAt(i).tint);
   }
 
@@ -40,6 +43,7 @@ class InkPlume {
     MaterialRandom random(d.seed);
     wet_=true;
     auto* layer=pigment(tint,stops);
+    if (failed_) return;
     const double angle=stops?tau*tint.offset/stops:0;
     const Point phase{std::cos(angle),std::sin(angle)};
     const double r=(6.6+4*d.pressure)*d.scale,lean=random.next()-.5;
@@ -127,8 +131,9 @@ class InkPlume {
     clock_+=dt;
     if (clock_+1e-9<step) return;
     clock_-=step;
-    const auto& tank=geometry();
-    for (const int i:tank.cells) {
+    const auto* tank=geometry();
+    if (!tank) {failed_=true;return;}
+    for (const int i:*tank) {
       const double x=i%side-u_[i]*step,y=i/side-v_[i]*step;
       uNext_[i]=sample(u_,x,y)*.993;
       vNext_[i]=sample(v_,x,y)*.993+step*29*std::min(1.55,double(dye_[i]));
@@ -145,15 +150,15 @@ class InkPlume {
         vNext_[i]=vNext_[i]+(f.y/cell-drag*vNext_[i])*step*3.6;
       }
     }
-    projectVelocity(tank);
-    transportDye(tank);
+    projectVelocity(*tank);
+    transportDye(*tank);
     moveLines();
   }
 
   template<class Colour>
   bool paint(float* height,uint8_t* ids,uint32_t* tints,const Colour& colourAt) {
     if (!wet_) return false;
-    if (!layers_.empty() && tints) resolveColours(colourAt);
+    if (layerCount_ && tints) resolveColours(colourAt);
     for (int y=0;y<240;++y) for (int x=0;x<240;++x) {
       const double gx=(x+.5)/cell-.5,gy=(y+.5)/cell-.5;
       const double density=sample(dye_,gx,gy);
@@ -161,7 +166,7 @@ class InkPlume {
       const int i=y*240+x;
       height[i]=density*3.7;
       ids[i]=5;
-      if (!layers_.empty() && tints) {
+      if (layerCount_ && tints) {
         const double tinted=sample(colour_[0],gx,gy),mix=std::min(1.0,tinted/density);
         if (mix<=.015) continue;
         constexpr int natural[]={129,81,197};
@@ -177,12 +182,32 @@ class InkPlume {
     return true;
   }
 
+  struct Paint {
+    std::array<float,240*240> height;
+    std::array<uint8_t,240*240> ids;
+    std::array<uint32_t,240*240> tints;
+  };
+
+  template<class Colour>
+  const Paint* prepare(const Colour& colourAt) {
+    if (!paint_) paint_.reset(new(std::nothrow) Paint);
+    if (!paint_) {failed_=true;return nullptr;}
+    paint_->height.fill(0);
+    paint_->ids.fill(0);
+    paint_->tints.fill(0);
+    paint(paint_->height.data(),paint_->ids.data(),paint_->tints.data(),colourAt);
+    return paint_.get();
+  }
+
  private:
   using Grid=std::array<float,cellCount>;
   using Phases=std::array<Grid,3>;
 
   struct Tank {
-    std::vector<int> cells;
+    std::array<uint16_t,cellCount> cells;
+    size_t count=0;
+    const uint16_t* begin() const { return cells.data(); }
+    const uint16_t* end() const { return cells.data()+count; }
     Grid wall{},nx{},ny{};
     Tank() {
       constexpr double center=(side-1)*.5;
@@ -190,7 +215,7 @@ class InkPlume {
         const double dx=x-center,dy=y-center,r=std::hypot(dx,dy);
         if (r>side*.5-1.6) continue;
         const int i=y*side+x;
-        cells.push_back(i);
+        cells[count++]=i;
         wall[i]=bound(r-(side*.5-4.1),0,1);
         nx[i]=dx/r;
         ny[i]=dy/r;
@@ -212,14 +237,16 @@ class InkPlume {
 
   Grid u_{},v_{},uNext_{},vNext_{},dye_{},next_{},pressure_{},pNext_{},curl_{},div_{},transport_{};
   std::array<Grid,4> colour_;
-  std::vector<std::unique_ptr<Layer>> layers_;
+  std::array<std::unique_ptr<Layer>,PaletteBank::capacity> layers_;
+  size_t layerCount_=0;
   std::array<Line,96> lines_;
+  std::unique_ptr<Paint> paint_;
   size_t firstLine_=0,lineCount_=0;
-  bool wet_=false;
+  bool wet_=false,failed_=false;
   double clock_=0;
 
-  static const Tank& geometry() {
-    static const Tank tank;
+  static const Tank* geometry() {
+    static const auto* const tank=new(std::nothrow) Tank;
     return tank;
   }
 
@@ -250,12 +277,20 @@ class InkPlume {
 
   Layer* pigment(PaintTint tint,unsigned stops) {
     if (!tint.track && !tint.solid) return nullptr;
-    for (auto& layer:layers_)
+    for (size_t i=0;i<layerCount_;++i) {
+      const auto& layer=layers_[i];
       if (layer->tint.track==tint.track && layer->tint.solid==tint.solid) return layer.get();
+    }
+    if (layerCount_==layers_.size()) {failed_=true;return nullptr;}
+    auto values=std::unique_ptr<Phases>(new(std::nothrow) Phases{});
+    auto scratch=std::unique_ptr<Phases>(new(std::nothrow) Phases{});
+    if (!values||!scratch) {failed_=true;return nullptr;}
     tint.offset=0;
-    layers_.emplace_back(new Layer{tint,stops,std::unique_ptr<Phases>(new Phases{}),
-                                  std::unique_ptr<Phases>(new Phases{})});
-    return layers_.back().get();
+    auto& layer=layers_[layerCount_];
+    layer.reset(new(std::nothrow) Layer{tint,stops,std::move(values),std::move(scratch)});
+    if (!layer) {failed_=true;return nullptr;}
+    ++layerCount_;
+    return layer.get();
   }
 
   void inject(int i,double amount,Layer* layer,Point phase) {
@@ -267,30 +302,31 @@ class InkPlume {
       value[1][i]=value[1][i]+amount*phase.x;
       value[2][i]=value[2][i]+amount*phase.y;
     }
-    if (ratio<1) for (auto& record:layers_) for (auto& grid:*record->values) grid[i]=grid[i]*ratio;
+    if (ratio<1) for (size_t k=0;k<layerCount_;++k)
+      for (auto& grid:*layers_[k]->values) grid[i]=grid[i]*ratio;
   }
 
   void projectVelocity(const Tank& tank) {
-    for (const int i:tank.cells)
+    for (const int i:tank)
       curl_[i]=.5*(double(vNext_[i+1])-vNext_[i-1]-uNext_[i+side]+uNext_[i-side]);
-    for (const int i:tank.cells) {
+    for (const int i:tank) {
       const double dx=.5*(std::abs(double(curl_[i+1]))-std::abs(double(curl_[i-1])));
       const double dy=.5*(std::abs(double(curl_[i+side]))-std::abs(double(curl_[i-side])));
       const double strength=step*7*curl_[i]/(.08+std::hypot(dx,dy));
       uNext_[i]=uNext_[i]+dy*strength;
       vNext_[i]=vNext_[i]-dx*strength;
     }
-    for (const int i:tank.cells)
+    for (const int i:tank)
       div_[i]=.5*(double(uNext_[i+1])-uNext_[i-1]+vNext_[i+side]-vNext_[i-side]);
     Grid* pressure=&pressure_;
     Grid* next=&pNext_;
     for (int pass=0;pass<12;++pass) {
       const auto& p=*pressure;
-      for (const int i:tank.cells)
+      for (const int i:tank)
         (*next)[i]=(double(p[i-1])+p[i+1]+p[i-side]+p[i+side]-div_[i])*.25;
       std::swap(pressure,next);
     }
-    for (const int i:tank.cells) {
+    for (const int i:tank) {
       double a=uNext_[i]-.5*(double((*pressure)[i+1])-(*pressure)[i-1]);
       double b=vNext_[i]-.5*(double((*pressure)[i+side])-(*pressure)[i-side]);
       const double normal=(a*tank.nx[i]+b*tank.ny[i])*tank.wall[i];
@@ -304,7 +340,7 @@ class InkPlume {
 
   void transportDye(const Tank& tank) {
     double peak=0,mass=0,before=0;
-    for (const int i:tank.cells) {
+    for (const int i:tank) {
       const int x=i%side,y=i/side;
       const double dx=u_[i]*step,dy=v_[i]*step;
       const double reverse=sample(transport_,x+dx,y+dy);
@@ -318,18 +354,20 @@ class InkPlume {
       before+=dye_[i];
     }
     const double retention=mass?std::min(1.035,before*.9994/mass):1;
-    for (const int i:tank.cells) next_[i]=next_[i]*retention;
+    for (const int i:tank) next_[i]=next_[i]*retention;
     moveColours(tank);
     dye_.swap(next_);
     wet_=peak>.003;
   }
 
   void moveColours(const Tank& tank) {
-    for (auto layer=layers_.begin();layer!=layers_.end();) {
+    size_t retained=0;
+    for (size_t index=0;index<layerCount_;++index) {
+      auto& layer=layers_[index];
       double peak=0;
-      const auto& source=*(*layer)->values;
-      auto& channels=*(*layer)->scratch;
-      for (const int i:tank.cells) {
+      const auto& source=*layer->values;
+      auto& channels=*layer->scratch;
+      for (const int i:tank) {
         if (next_[i]<.001 || transport_[i]<.0001) {
           channels[0][i]=channels[1][i]=channels[2][i]=0;
           continue;
@@ -338,20 +376,25 @@ class InkPlume {
         for (size_t k=0;k<channels.size();++k) channels[k][i]=sample(source[k],x,y)*ratio;
         peak=std::max(peak,double(channels[0][i]));
       }
-      if (peak<.0001) layer=layers_.erase(layer);
+      if (peak<.0001) layer.reset();
       else {
-        (*layer)->scratch.swap((*layer)->values);
-        ++layer;
+        layer->scratch.swap(layer->values);
+        if (retained!=index) layers_[retained]=std::move(layer);
+        ++retained;
       }
     }
+    layerCount_=retained;
   }
 
   template<class Colour>
   void resolveColours(const Colour& colourAt) {
+    const auto* tank=geometry();
+    if (!tank) {failed_=true;return;}
     for (auto& channel:colour_) channel.fill(0);
-    for (const auto& layer:layers_) {
+    for (size_t index=0;index<layerCount_;++index) {
+      const auto& layer=layers_[index];
       const auto& values=*layer->values;
-      for (const int i:geometry().cells) {
+      for (const int i:*tank) {
         const double mass=values[0][i];
         if (mass<.0001) continue;
         auto tint=layer->tint;

@@ -82,7 +82,7 @@ class Loop {
     s.hasPrelude = s.version>=16 && h[11]==2;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 20 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 21 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || (!s.hasPrelude && h[11]>(s.version==14||s.version==15?1:0)) ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
@@ -103,7 +103,7 @@ class Loop {
     }
     const uint16_t tickLimit=maxTicks+unsigned(s.hasPrelude);
     if (!clipCount || clipCount > tickLimit || clipCount > (end - headerSize) / 8 ||
-        (s.hasPrelude && ((s.mode!=9 && (s.mode!=4 || s.version<20)) || clipCount<2)))
+        (s.hasPrelude && ((s.version<21 && s.mode!=9 && (s.mode!=4 || s.version<20)) || clipCount<2)))
       return Error::Clip;
 
     if (s.version>=18 && !taggedCheckpoint_) return Error::Trailing;
@@ -205,7 +205,7 @@ class Loop {
             if (!hasOrigin) return Error::Command;
             break;
           case Op::Mode:
-            if (prelude) return Error::Command;
+            if (prelude && s.version<21) return Error::Command;
             if (mode!=cue.a) bloom=false;
             mode=cue.a;
             break;

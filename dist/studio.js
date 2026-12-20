@@ -120,10 +120,11 @@ let playbackFolds=null;
 const warpMaterials=createMaterialEffects();
 const bloom=makePrismBloom(inner=>eachTrace(take=>take.bloomOpen(inner)));
 const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
-let meltDirty=false,effectHistory=null;
+let meltDirty=false,effectHistory=null,paintHistory=null,inkPainted=false;
 function eachTrace(apply){
  if(state==='recording')apply(recording);
  if(effectHistory)apply(effectHistory);
+ if(paintHistory)apply(paintHistory);
 }
 function meltDeposit(...args){
  pixelMelt.deposit(...args);propertyMelt.deposit(...args);meltDirty=true;
@@ -138,7 +139,7 @@ gesture.eye=eye.pose;
 const modeFlow=makeModeFlow();
 const water=makeWater();gesture.water=water;
 const irisView=makeIrisView(),irisParticles=makeIrisParticles(()=>{
- if((mode===5||mode===16)&&state==='recording')recording.irisStart();
+ if(mode===5||mode===16)eachTrace(take=>take.irisStart());
 });
 function geometry(){return irisGeometry(mode,eye.pose,flowTime+phase,activePointer!==null);}
 function eyeStir(x,y,dx,dy,size){
@@ -650,8 +651,13 @@ function chooseMode(i){
  if(mode!==i){
   if(hasPaint&&state==='recording')recording.freezeDraw();
   outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
+  // Earlier paint replays through the effects it actually encountered.
+  paintHistory?.add('mode',i);
   if(state==='recording')recording.add('mode',i);
-  if(state==='recording'&&i===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
+  if(i===7&&gesture.grid!==defaultGrid){
+   paintHistory?.add('grid',gesture.grid);
+   if(state==='recording')recording.add('grid',gesture.grid);
+  }
   bloom.reset();
   mode=i;water.enter(mode);
   pixelMelt.reset();propertyMelt.reset();
@@ -748,6 +754,7 @@ function addMaterial(x,y,pressure,motion){
   const magnification=mode===17?(fine?2.1:1.45):fine?1.45:1.12;
   motion={...motion,scale:Math.min(2.5,motion.scale*magnification)};
  }
+ if(mat===5)inkPainted=true;
  let deposit=physics.emit(mat,p.x,p.y,pressure,seed,motion);
  if(mode===4)deposit=bloom.brush?.emit(mat,p.x,p.y,pressure,seed,motion);
  if(deposit?.form&&!isParticleEye(mode)){
@@ -768,7 +775,7 @@ $('mirrorGrid').onchange=()=>{
  if(mode!==7||state==='playback'||state==='processing'||n===gesture.grid)return;
  activity();
  gesture.grid=n;
- if(state==='recording')recording.add('grid',n);
+ eachTrace(take=>take.add('grid',n));
  if(hasPaint){
   if(state==='recording')recording.freezeDraw();
   outgoingCtx.drawImage(screen,0,0);
@@ -781,11 +788,16 @@ $('folds').onchange=()=>{
  const count=Number($('folds').value);
  if(state==='playback'){playbackFolds=count;return;}
  fold=count;activity(true);
- if(state==='recording')recording.add('fold',count);
+ eachTrace(take=>take.add('fold',count));
  drawLive();
 };
 function place(p,pressure=.5,previous=null,rim=false,fresh=!previous){
  if(!inside(p))return;
+ if(!hasPaint&&!paintHistory){
+  paintHistory=newRecording(performance.now(),true);
+  paintHistory.irisCheckpoint=exportCheckpoint(paintHistory,true);
+  if(!paintHistory.irisCheckpoint)paintHistory=null;
+ }
  gesture.dx=previous?Math.max(-14,Math.min(14,p.x-previous.x)):0;
  gesture.dy=previous?Math.max(-14,Math.min(14,p.y-previous.y)):0;
  gesture.x=p.x;gesture.y=p.y;hasPaint=true;
@@ -1046,17 +1058,17 @@ $('play').onclick=()=>{
  clearContact();playbackTouch.reset();
  epoch++;state='recording';clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  const retainEffect=hasPaint&&(mode===9||mode===4&&bloom.current);
- const history=retainEffect?effectHistory:null;
+ const history=inkPainted?paintHistory:retainEffect?effectHistory:null;
  recording=newRecording(history?.initial.meltOrigin);
  frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(history){
   const bytes=history.pending();
-  if(bytes?.length&&history.armedCheckpoint){
-   recording.prelude={initial:history.initial,checkpoint:history.armedCheckpoint,iris:history.irisCheckpoint,bytes};
+  if(bytes?.length&&(inkPainted?history.irisCheckpoint:history.armedCheckpoint)){
+   recording.prelude={initial:history.initial,checkpoint:history.armedCheckpoint,iris:history.irisCheckpoint,ink:inkPainted,bytes};
    recording.palette=history.palette;
    recording.armedCheckpoint=history.armedCheckpoint;
   }
- }else if(!retainEffect){
+ }else if(!retainEffect&&!inkPainted){
   recording.armedCheckpoint=exportCheckpoint();
   recording.irisCheckpoint=exportCheckpoint(recording,true);
  }
@@ -1072,6 +1084,7 @@ async function stop(){
  if(mode===4){
   bloom.stop();
   effectHistory?.bloomSeal();
+  paintHistory?.bloomSeal();
  }
  state='processing';controls();
  try{
@@ -1228,16 +1241,16 @@ function tick(now){
  gesture.focusY+=((held?gesture.y:120)-gesture.focusY)*follow;
  if(isEye(mode)&&hasPaint){
   eye.step(dt,activePointer!==null,reduced,eyeStir,mode);
-  if((mode===5||mode===15||mode===16)&&state==='recording'){
-   recording.eyeState(eye.pose);
-   if(mode===5)recording.irisScatter('irisKick',eye.pose.scatter*(gesture.scatter??1));
-  }
+  if(mode===5||mode===15||mode===16)eachTrace(take=>{
+   take.eyeState(eye.pose);
+   if(mode===5)take.irisScatter('irisKick',eye.pose.scatter*(gesture.scatter??1));
+  });
  }
  gesture.held=activePointer!==null;
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
  if(hasPaint&&isParticleEye(mode)){
   const steps=irisParticles.advance(dt,current);
-  if((mode===5||mode===16)&&state==='recording'&&steps!==undefined)recording.irisStep(steps);
+  if((mode===5||mode===16)&&steps!==undefined)eachTrace(take=>take.irisStep(steps));
  }
  const steps=physics.advance(dt,current);
  if(mode===4&&hasPaint){
@@ -1256,7 +1269,7 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();effectHistory=null;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});

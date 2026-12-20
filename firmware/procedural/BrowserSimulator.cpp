@@ -82,6 +82,7 @@ bool renderFrame(uint16_t frame) {
     irisFrame.capture(*viewed);
     view.irisFrame=&irisFrame;
   }
+  if (!primary.ready() || (blended&&!take->incoming().ready())) return false;
   current=frame;
   return true;
 }
@@ -114,7 +115,7 @@ int wook_open(uint32_t size) {
   if (!size || size>input.size()) return int(MaterialReplay::Result::InvalidLoop);
   if (!blooms && size>=5 && input[4]>=20) blooms=new(bloomStorage) BloomBeds;
   take=new(takeStorage) MaterialTake({nullptr,size,readInput},&beds[0],&beds[1],
-                                    blooms?&(*blooms)[0]:nullptr,blooms?&(*blooms)[1]:nullptr);
+                                    blooms?&(*blooms)[0]:nullptr,blooms?&(*blooms)[1]:nullptr,true);
   return int(take->open());
 }
 

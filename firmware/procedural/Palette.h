@@ -128,6 +128,8 @@ class PaletteBank {
     return tint;
   }
 
+  uint8_t stops(PaintTint tint) const { return tint.track?tracks_[tint.track-1].stops:0; }
+
   uint32_t colour(PaintTint tint, double clock) const {
     if (!tint.track) return tint.solid;
     const auto& track = tracks_[tint.track - 1];

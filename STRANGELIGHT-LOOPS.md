@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Ink Drop, version 21
+
+Ink Drop uses material ID 5 and the tagged `SNP2` checkpoint. When recording begins with no prior ink, the checkpoint captures the scene at arming. Replay generates the water velocity, pressure, dye, palette phases and wisps from the brush commands and recorded physics steps. Existing ink uses a checkpoint taken before the paint began and a hidden first clip that rebuilds the opening scene from its brush history. This includes material and mode changes and the existing drawing cues for retained Prism Bloom rings and Pixel Melt tiles.
+
+Header byte 11 is zero for an armed checkpoint and two for a take with a hidden first clip. The hidden clip still has length one and carries no display opcode. Version 21 accepts a hidden first clip starting in any supported mode and allows mode changes inside it. The visible timeline starts immediately after the hidden clip and still uses the version 14 display cues. The same hidden commands run again when the replay starts over. The simulation commands and opening checkpoint share the 256 KiB ceiling.
+
 ## Prism Bloom, version 20
 
 Takes that use Prism Bloom (mode 4) use the version 19 tagged checkpoint. Header byte 11 can mark a hidden first clip as in Pixel Melt. For a take that starts with existing rings, the opening checkpoint stores the dish from when Prism Bloom began. The hidden clip replays the paint, timing, and hidden draw cues that formed those rings, including a seal when a previous recording stopped. The same ring state is reconstructed when seeking back or wrapping the loop.

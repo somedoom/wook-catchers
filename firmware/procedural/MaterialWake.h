@@ -63,17 +63,19 @@ class MaterialWake {
     work.clearFeed();
   }
 
-  template <class Body>
-  void move(Body& b) const {
-    const double x=std::max(.5,std::min(24.5,b.x/10+.5));
-    const double y=std::max(.5,std::min(24.5,b.y/10+.5));
-    const double gain=materialStep*(b.r<4?8:3.6);
-    b.vx+=gain*(sample(u_,x,y)-b.vx);
-    b.vy+=gain*(sample(v_,x,y)-b.vy);
+  MaterialVelocity sampleAt(double px,double py) const {
+    const double x=std::max(.5,std::min(24.5,px/10+.5));
+    const double y=std::max(.5,std::min(24.5,py/10+.5));
+    return {sample(u_,x,y),sample(v_,x,y),true};
   }
 
- private:
-  Field u_{},v_{};
+  template <class Body>
+  void move(Body& b) const {
+    const auto velocity=sampleAt(b.x,b.y);
+    const double gain=materialStep*(b.r<4?8:3.6);
+    b.vx+=gain*(velocity.x-b.vx);
+    b.vy+=gain*(velocity.y-b.vy);
+  }
 
   static void feed(Workspace& work,double x,double y,double vx,double vy,double radius,double weight) {
     const double a=x/10+.5,b=y/10+.5,r=1.8+radius/10;
@@ -89,6 +91,9 @@ class MaterialWake {
       }
     }
   }
+
+ private:
+  Field u_{},v_{};
 
   static double sample(const Field& field,double x,double y) {
     const int ix=x,iy=y,i=iy*side+ix;

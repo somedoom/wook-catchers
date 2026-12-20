@@ -10,8 +10,8 @@ namespace wook {
 class MaterialTake {
  public:
   explicit MaterialTake(Source source,IrisBed* first=nullptr,IrisBed* second=nullptr,
-                        BloomBed* bloomFirst=nullptr,BloomBed* bloomSecond=nullptr)
-      : first_(source,work_,first,bloomFirst), second_(source,work_,second,bloomSecond) {}
+                        BloomBed* bloomFirst=nullptr,BloomBed* bloomSecond=nullptr,bool ink=false)
+      : first_(source,work_,first,bloomFirst,ink), second_(source,work_,second,bloomSecond,ink) {}
   MaterialTake(const MaterialTake&) = delete;
   MaterialTake& operator=(const MaterialTake&) = delete;
 
@@ -55,8 +55,8 @@ class MaterialTake {
 
  private:
   struct Cursor {
-    Cursor(Source source,MaterialParticles::Workspace& work,IrisBed* iris,BloomBed* bloom)
-        : player(source,work,iris,bloom) {}
+    Cursor(Source source,MaterialParticles::Workspace& work,IrisBed* iris,BloomBed* bloom,bool ink)
+        : player(source,work,iris,bloom,ink) {}
     MaterialReplay player;
     uint16_t current = MixFrame::noFrame;
 

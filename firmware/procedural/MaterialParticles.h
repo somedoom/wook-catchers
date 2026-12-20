@@ -1,5 +1,6 @@
 #pragma once
 
+#include "InkPlume.h"
 #include "MaterialWake.h"
 #include "LavaMotion.h"
 #include "Soap.h"
@@ -44,6 +45,9 @@ class MaterialParticles {
   size_t size() const { return count_; }
   double time() const { return time_; }
   size_t lavaCount() const { return lavaCount_; }
+  InkPlume* ink() const { return ink_ && ink_->wet()?ink_.get():nullptr; }
+  const InkPlume* inkState() const { return ink_.get(); }
+  bool ready() const { return !inkFailed_ && (!ink_ || ink_->ready()); }
 
   template<class Reader>
   bool restore(Reader& reader, double time, size_t count, bool wet, bool tagged,double foilRadiusLimit=12) {
@@ -73,9 +77,19 @@ class MaterialParticles {
     return !wet || wake_.restore(reader);
   }
 
-  void clear() { count_=lavaCount_=0; time_=0; wake_.clear(); wet_=false; }
+  void clear() {
+    count_=lavaCount_=0; time_=0; wake_.clear(); wet_=false;
+    if (ink_) ink_->clear();
+    inkFailed_=false;
+  }
 
-  void emit(const Deposit& d,PaintTint tint,uint8_t site=255) {
+  void emit(const Deposit& d,PaintTint tint,uint8_t site=255,uint8_t stops=0) {
+    if (d.material==5) {
+      if (!ink_) ink_.reset(new(std::nothrow) InkPlume);
+      if (!ink_) {inkFailed_=true;return;}
+      ink_->emit(d,tint,stops);
+      return;
+    }
     MaterialRandom random(d.seed);
     const bool lava=d.material==6;
     const int count=lava?2:6;
@@ -115,6 +129,7 @@ class MaterialParticles {
 
   void stir(Workspace& work,double x,double y,double dx,double dy,double scale) {
     wake_.stir(work.wake,x,y,dx,dy,scale);
+    if (ink_) ink_->stir(x,y,dx,dy,scale);
     for (size_t i=0; i<count_; ++i) {
       auto& b=bodies_[i];
       const double w=std::max(0.0,1-std::hypot(b.x-x,b.y-y)/(b.r+25*scale));
@@ -139,7 +154,12 @@ class MaterialParticles {
 
   void step(Workspace& work,uint8_t mode,double flowTime,uint8_t folds,SoapFilm* films,size_t filmCount, const FlowGrip& grip = {}, const Vortex* vortex = nullptr) {
     time_+=materialStep;
-    if (count_&&(filmCount||(lavaCount_&&lavaCount_!=count_))) {
+    const bool inky=ink()!=nullptr;
+    const bool mixed=(count_&&(filmCount||(lavaCount_&&lavaCount_!=count_))) || (inky&&(count_||filmCount));
+    if (mixed) {
+      if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
+        MaterialWake::feed(work.wake,x,y,vx,vy,r,weight);
+      });
       for (size_t i=0; i<count_; ++i) wake_.collect(work.wake,bodies_[i],1);
       for (size_t i=0; i<filmCount; ++i) wake_.collect(work.wake,films[i],.36);
       wake_.advance(work.wake);
@@ -151,6 +171,9 @@ class MaterialParticles {
       work.wake.clearFeed();
       wet_=false;
     }
+    if (inky) ink_->advance(materialStep,mode,mode!=20,mixed,
+      [&](double x,double y){return vortex?vortex->sample(x,y):modeVelocity(x,y,mode,flowTime,folds,grip);},
+      [&](double x,double y){return wake_.sampleAt(x,y);});
     work.head.fill(none);
     const double foilGain=1-std::exp(-materialStep*7.6*.66);
     const double lavaGain=1-std::exp(-materialStep*4.5*.66);
@@ -161,12 +184,14 @@ class MaterialParticles {
       else modeCurrent(b,mode,flowTime,folds,lava?lavaGain:foilGain,grip);
       if (lava) moveLava(b,time_,mode==6);
       else moveFoil(b);
+      if (inky) ink_->couple(b,b.material,lava?&b.lava.warmth:nullptr);
       const int gx=cell(b.x),gy=cell(b.y);
       neighbors(work,gx,gy,[&](Particle& a){contact(a,b,mode==6);});
       insert(work,gx,gy,i);
     }
     for (size_t i=0; i<filmCount; ++i) {
       auto& b=films[i];
+      if (inky) ink_->couple(b,2);
       neighbors(work,cell(b.x),cell(b.y),[&](Particle& a){if (!b.popped) contactFilm(a,b);});
     }
     for (size_t i=0; i<count_; ++i) wall(bodies_[i]);
@@ -176,9 +201,10 @@ class MaterialParticles {
   static constexpr int origin=3, none=-1;
   std::array<Particle,capacity> bodies_;
   MaterialWake wake_;
+  std::unique_ptr<InkPlume> ink_;
   size_t count_=0,lavaCount_=0;
   double time_=0;
-  bool wet_=false;
+  bool wet_=false,inkFailed_=false;
 
   static int cell(double p) { return std::floor(p/32)+origin; }
 

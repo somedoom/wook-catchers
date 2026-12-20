@@ -43,7 +43,7 @@ static int material(wook::Source source, const char* command, bool display = fal
   wook::MaterialParticles::Workspace work;
   auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
   auto bloom=std::unique_ptr<wook::BloomBed>(new wook::BloomBed);
-  wook::MaterialReplay player(source,work,bed.get(),bloom.get());
+  wook::MaterialReplay player(source,work,bed.get(),bloom.get(),true);
   const auto result = player.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   if (std::strcmp(command, "material-tints") == 0) {
@@ -131,7 +131,7 @@ static int materialProfile(wook::Source source,unsigned at) {
   wook::MaterialParticles::Workspace work;
   auto bed=std::unique_ptr<wook::IrisBed>(new wook::IrisBed);
   auto bloom=std::unique_ptr<wook::BloomBed>(new wook::BloomBed);
-  wook::MaterialReplay player(source,work,bed.get(),bloom.get());
+  wook::MaterialReplay player(source,work,bed.get(),bloom.get(),true);
   const auto result=player.open();
   if (result!=wook::MaterialReplay::Result::Ok) return 10+static_cast<int>(result);
   wook::Tick tick{};
@@ -158,7 +158,7 @@ static int materialProfile(wook::Source source,unsigned at) {
 static int irisTouchFrame(wook::Source source) {
   auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
   auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
-  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1],true);
   wook::MixFrame mix{};
   if (take.open()!=wook::MaterialReplay::Result::Ok || !take.frame(0,mix)) return 2;
   const auto& current=take.outgoing();
@@ -187,7 +187,7 @@ static int bloomTouchFrame(wook::Source source) {
   auto surfaces=std::unique_ptr<wook::SceneRaster[]>(new wook::SceneRaster[2]);
   constexpr size_t pixels=wook::displaySide*wook::displaySide;
   std::vector<wook::Rgba> scratch(pixels),stage(pixels);
-  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1],true);
   if (take.open()!=wook::MaterialReplay::Result::Ok) return 2;
   wook::MixFrame mix{};
   if (!take.frame(0,mix,[&](size_t cursor,const wook::MaterialReplay* scene) {
@@ -214,7 +214,7 @@ static int bloomTouchFrame(wook::Source source) {
 static int materialMix(wook::Source source, int argc, char** argv) {
   auto beds=std::unique_ptr<wook::IrisBed[]>(new wook::IrisBed[2]);
   auto blooms=std::unique_ptr<wook::BloomBed[]>(new wook::BloomBed[2]);
-  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1]);
+  wook::MaterialTake take(source,&beds[0],&beds[1],&blooms[0],&blooms[1],true);
   const auto result = take.open();
   if (result != wook::MaterialReplay::Result::Ok) return 10 + static_cast<int>(result);
   constexpr size_t pixels = wook::displaySide * wook::displaySide;

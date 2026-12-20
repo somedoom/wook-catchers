@@ -1,6 +1,8 @@
 #pragma once
 
+#include "InkOptics.h"
 #include "MaterialParticles.h"
+#include "SoapOptics.h"
 #include "Pixels.h"
 
 namespace wook {
@@ -12,11 +14,17 @@ class GlitterOptics {
   GlitterOptics(const MaterialParticles& material,const uint32_t* colours)
       : material_(material),colors_(colours) {}
 
-  void row(int y,Rgba* out) const {
+  void row(int y,Rgba* out,uint8_t* ids=nullptr,const InkPlume::Paint* ink=nullptr) const {
     std::fill_n(out,displaySide,Rgba{});
     if (y<=0||y>=displaySide-1) return;
     float heights[displaySide]{};
     uint32_t hues[displaySide]{};
+    uint8_t materials[displaySide];
+    if (ink) {
+      std::copy_n(ink->height.data()+y*displaySide,displaySide,heights);
+      std::copy_n(ink->tints.data()+y*displaySide,displaySide,hues);
+      std::copy_n(ink->ids.data()+y*displaySide,displaySide,materials);
+    } else std::fill_n(materials,displaySide,4);
     for (size_t i=0; i<material_.size(); ++i) {
       const auto& b=material_.bodies()[i];
       if (b.material!=4||std::abs(b.y-y)>b.r*5.2+3) continue;
@@ -39,7 +47,7 @@ class GlitterOptics {
           if (bump<=0) continue;
           const double old=heights[px];
           heights[px]=std::max(old,bump);
-          if (!old||bump>old*.42) hues[px]=color;
+          if (!old||bump>old*.42) { hues[px]=color;materials[px]=4; }
         }
       };
       place(b.x,b.y,std::sqrt(length*width),4,b.foil.angle,std::sqrt(length/width),strip,0);
@@ -54,7 +62,9 @@ class GlitterOptics {
       const auto h=heights[x];
       if (h<.016) continue;
       const auto color=hues[x];
-      out[x]={uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),clampByte(255*unit(double(h)/3.2))};
+      if (materials[x]==5) out[x]=shadeInk(h,color,studioSoftbox(x,y));
+      else out[x]={uint8_t(color>>16),uint8_t(color>>8),uint8_t(color),clampByte(255*unit(double(h)/3.2))};
+      if (ids) ids[x]=materials[x];
     }
   }
 

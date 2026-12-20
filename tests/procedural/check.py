@@ -2072,7 +2072,7 @@ def check_reef_raster(page,executable):
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
              for c in range(3)]
-    for material,limit in ((19,3500),(20,7400)):
+    for material,limit in ((19,3000),(20,7400)):
         test=page.evaluate(fixture,material)
         raw=base64.b64decode(test["file"])
         frames=list(map(base64.b64decode,test["frames"]))

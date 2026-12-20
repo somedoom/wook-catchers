@@ -47,10 +47,19 @@ class WindingProbe : public wook::PathRaster {
     const Frame coordinates({0,0},0,1);
     fill(doubled,coordinates,rgba(0xffffff));
     fill(cancelled,Frame({32,0},0,1),rgba(0xffffff));
+    Path mask;
+    for (const Point p : {Point{10.5,28},{18,28},{18,36},{10.5,36}}) mask.add(p);
+    if (!beginClip(mask,coordinates)) return 2;
+    paint(10,32,rgba(0xff0000),1);
+    paint(10,32,rgba(0x0000ff),1);
+    endClip();
     if (!ready()) return 2;
     std::array<wook::Rgba,wook::displaySide> line{};
     row(32,line.data(),nullptr,0);
-    return line[32].a==255 && line[64].a==0 ? 0 : 3;
+    const auto edge=line[10];
+    // Two half-covered paints retain the red contribution from the first draw.
+    return line[32].a==255 && line[64].a==0 &&
+           edge.r==85 && edge.g==0 && edge.b==170 && edge.a==192 ? 0 : 3;
   }
 };
 

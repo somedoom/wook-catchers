@@ -99,8 +99,8 @@ class PathRaster {
   using Block=std::array<Rgba,blockSide*blockSide>;
   using BlockGrid=std::array<std::unique_ptr<Block>,blocksWide*blocksWide>;
   std::unique_ptr<BlockGrid> blocks_;
-  std::unique_ptr<Rgba[]> tile_;
-  size_t tileCapacity_=0;
+  std::unique_ptr<uint8_t[]> mask_;
+  size_t maskCapacity_=0;
   Bounds clip_{};
   bool failed_=false,clipped_=false;
   const bool screen_;
@@ -143,17 +143,15 @@ class PathRaster {
           lighten(dest.b,premultiplied.b*coverage),lighten(dest.a,premultiplied.a*coverage)};
   }
 
-  void paint(int x,int y,Rgba colour,double coverage,bool premultiplied=false) {
-    if (screen_&&!premultiplied) {
+  void paint(int x,int y,Rgba colour,double coverage) {
+    // Canvas applies the clip mask to each paint operation before blending.
+    if (clipped_) coverage*=mask_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]/255.0;
+    if (!coverage) return;
+    if (screen_) {
       // Preserve coverage until the screen blend. First premultiply the
       // source paint, then scale it by the path's coverage.
       const double strength=colour.a/255.0;
       colour={clampByte(colour.r*strength),clampByte(colour.g*strength),clampByte(colour.b*strength),colour.a};
-    }
-    if (clipped_) {
-      if (screen_) screen(tile(x,y),colour,coverage);
-      else over(tile(x,y),colour,coverage);
-      return;
     }
     auto& block=(*blocks_)[y/blockSide*blocksWide+x/blockSide];
     if (!block) {
@@ -165,8 +163,6 @@ class PathRaster {
     if (screen_) screen(pixel,colour,coverage);
     else over(pixel,colour,coverage);
   }
-
-  Rgba& tile(int x,int y) { return tile_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]; }
 
   template<size_t capacity,class Transform,class Store>
   void raster(const Polygon<capacity>& path,const Transform& frame,Bounds region,const Store& store) {
@@ -300,28 +296,26 @@ class PathRaster {
     return !failed_;
   }
 
-  void finish() { scratch_.reset();tile_.reset(); }
+  void finish() { scratch_.reset();mask_.reset(); }
 
   bool beginClip(const Path& path,const Frame& frame) {
     clip_=bounds(path,frame);
     const size_t needed=(clip_.right-clip_.left)*(clip_.bottom-clip_.top);
-    if (needed>tileCapacity_) {
-      std::unique_ptr<Rgba[]> next(new(std::nothrow) Rgba[needed]);
+    if (needed>maskCapacity_) {
+      std::unique_ptr<uint8_t[]> next(new(std::nothrow) uint8_t[needed]);
       if (!next) {failed_=true;return false;}
-      tile_=std::move(next);
-      tileCapacity_=needed;
+      mask_=std::move(next);
+      maskCapacity_=needed;
     }
+    if (needed) std::fill_n(mask_.get(),needed,0);
+    raster(path,frame,clip_,[&](int x,int y,double a){
+      mask_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]=clampByte(a*255);
+    });
     clipped_=true;
     return true;
   }
 
-  void endClip(const Path& path,const Frame& frame) {
-    clipped_=false;
-    raster(path,frame,clip_,[&](int x,int y,double a){
-      const auto pixel=tile(x,y);
-      if (pixel.a) paint(x,y,pixel,a,screen_);
-    });
-  }
+  void endClip() { clipped_=false; }
 
 };
 

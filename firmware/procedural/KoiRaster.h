@@ -86,7 +86,7 @@ class KoiRaster : public PathRaster {
   void drawCoat(const Frame& frame,const KoiState& fish,const Coat& coat,
                 const std::array<uint32_t,3>& colours,bool custom,const Bend& bend) {
     for (int y=clip_.top;y<clip_.bottom;++y)
-      for (int x=clip_.left;x<clip_.right;++x) tile(x,y)=rgba(colours[0]);
+      for (int x=clip_.left;x<clip_.right;++x) paint(x,y,rgba(colours[0]),1);
     if (coat.edge)
       for (const int side : {-1,1}) oval({4,side*5.1},7.5,1.55,frame,rgba(coat.edge));
     MaterialRandom random(fish.markings);
@@ -136,7 +136,7 @@ class KoiRaster : public PathRaster {
         const auto light=clampByte(255*(1-q));
         gradient={light,light,light,clampByte(112*q)};
       }
-      over(tile(x,y),gradient,1);
+      paint(x,y,gradient,1);
     }
   }
 
@@ -175,7 +175,7 @@ class KoiRaster : public PathRaster {
     detailStroke(hull,frame,.7,rgba(0xffffff,0x65),true);
     if (!beginClip(hull,frame)) return;
     drawCoat(frame,fish,coat,colours,custom,bend);
-    endClip(hull,frame);
+    endClip();
     for (const int side : {-1,1}) {
       Path gill;
       gill.add({6,side*2.4});gill.quad({4.6,side*3.4},{5.2,side*4.8});

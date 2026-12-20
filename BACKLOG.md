@@ -28,6 +28,8 @@ Pixel Melt records and renders tile ages using the same hundredth-of-a-milliseco
 
 Pixel Melt now records the tile ranges that Studio actually replaced. The renderer reconstructs the color and texture in those ranges from procedural paint.
 
+Koi coat, Anemone disc and Moon Jelly bell details now apply clipping to each paint operation, matching the order used by Studio.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

@@ -75,7 +75,7 @@ class AnemoneRaster : public PathRaster {
     for (int y=clip_.top;y<clip_.bottom;++y) for (int x=clip_.left;x<clip_.right;++x) {
       const auto p=frame.local({x+.5,y+.5});
       const double u=std::min(1.0,std::hypot(p.x,p.y)/(r*1.12));
-      tile(x,y)=u<.43?interpolate(root,body,u/.43):interpolate(body,root,(u-.43)/.57);
+      paint(x,y,u<.43?interpolate(root,body,u/.43):interpolate(body,root,(u-.43)/.57),1);
     }
     const bool spokes=f.shape==Form::Spokes;
     const int count=spokes?36:24;
@@ -87,7 +87,7 @@ class AnemoneRaster : public PathRaster {
       detailStroke(ray,frame,spokes&&i%3==0?1.9:.72,i%2?opacity(root,0xc8):opacity(tip,0xcc),false,true);
       if (spokes) dot(polar(.79*r,a),.68,frame,tip);
     }
-    endClip(outline,frame);
+    endClip();
   }
 
   // All arms and their discs share the same axis-aligned crown transform.

@@ -161,8 +161,6 @@ class JellyRaster : public PathRaster {
     stroke(hull,bell,outlineWidth,outline,true,false,true);
     ray({-w,0},{w,0},bell,outlineWidth,outline);
     if (!beginClip(hull,bell)) return;
-    for (int y=clip_.top;y<clip_.bottom;++y)
-      for (int x=clip_.left;x<clip_.right;++x) tile(x,y)={};
     for (int i=0;i<17;++i) {
       const double a=tau*.5*i/16,x=std::cos(a)*w;
       Path rib;
@@ -177,7 +175,7 @@ class JellyRaster : public PathRaster {
            opacity(j%3?ice:main,(.22+.53*light)*(.69+.3*std::sin(a+jelly.age*1.9))));
     }
     halo({-.31*w,-.76*h},.54*r,bell,ice,.17+.32*light);
-    endClip(hull,bell);
+    endClip();
     Path nearRim;
     fringe(nearRim,w,depth,r,b.phase,jelly.turn,1);
     stroke(nearRim,bell,std::max(.55,r*.046),opacity(ice,.51+.45*light),false,true,true);

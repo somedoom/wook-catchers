@@ -2,7 +2,6 @@
 
 #include "MaterialMotion.h"
 #include <array>
-#include <limits>
 #include <memory>
 #include <new>
 
@@ -12,25 +11,31 @@ inline double jellyUnit(double n) { return std::max(0.0,std::min(n,1.0)); }
 
 struct JellyState {
   static constexpr int segments=12,fullArms=9,irisArms=5;
-  // Store uniform subpixel precision across the dish. Rounding four
-  // absolute floats at each step can add momentum to a trailing arm.
+  // Pack 37 fractional bits into six bytes per coordinate. The solver
+  // needs the extra precision where a trailing arm folds back on itself.
   class Coordinate {
    public:
     Coordinate() = default;
     Coordinate(double value) {
       const double rounded=std::round(value*unitsPerPixel);
-      units_=static_cast<int32_t>(std::max(double(std::numeric_limits<int32_t>::min()),
-                                         std::min(double(std::numeric_limits<int32_t>::max()),rounded)));
+      const auto units=static_cast<int64_t>(std::max(-double(sign),std::min(double(sign-1),rounded)));
+      const uint64_t packed=static_cast<uint64_t>(units);
+      for (unsigned i=0;i<bytes_.size();++i) bytes_[i]=uint8_t(packed>>(8*i));
     }
-    operator double() const { return units_/unitsPerPixel; }
+    operator double() const {
+      uint64_t packed=0;
+      for (unsigned i=0;i<bytes_.size();++i) packed|=uint64_t(bytes_[i])<<(8*i);
+      return (double(packed)-(packed&sign?2.0*sign:0))/unitsPerPixel;
+    }
     void operator-=(double value) { *this=Coordinate(double(*this)-value); }
 
    private:
-    static constexpr double unitsPerPixel=2097152.0;
-    int32_t units_=0;
+    static constexpr double unitsPerPixel=double(uint64_t(1)<<37);
+    static constexpr uint64_t sign=uint64_t(1)<<47;
+    std::array<uint8_t,6> bytes_{};
   };
   struct Node { Coordinate x,y,px,py; };
-  static_assert(sizeof(Node)==16,"Keep the tentacle node storage budget");
+  static_assert(sizeof(Node)==24,"Keep the tentacle node storage budget");
   struct Arm {
     double phase,step,side;
     std::array<Node,segments+1> nodes;
@@ -84,7 +89,7 @@ bool hatchJelly(Body& b,JellyState& jelly,MaterialRandom& random,double scale,do
     for (int j=0;j<=JellyState::segments;++j) {
       const double f=double(j)/JellyState::segments;
       const double u=arm.side*b.r*(.78-.32*f)+.18*b.r*std::sin(6*f+arm.phase)*f,v=b.r*.23+f*length;
-      const float x=b.x+c*u-s*v,y=b.y+s*u+c*v;
+      const double x=b.x+c*u-s*v,y=b.y+s*u+c*v;
       arm.nodes[j]={x,y,x,y};
     }
   }
@@ -146,8 +151,8 @@ void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,con
       const double pull=((1.5-f)*63+std::max(0.0,f*arm.step*parts*.65-behind)*4)*jelly.size;
       const double flutter=wave*(.43+f)*78*jelly.size;
       auto& previous=arm.nodes[j];
-      n.x=x+.932*(x-previous.px)+dt*(.068*vx+dt*(c*flutter-s*pull));
-      n.y=y+.932*(y-previous.py)+dt*(.068*vy+dt*(s*flutter+c*pull));
+      n.x+=.932*(x-previous.px)+dt*(.068*vx+dt*(c*flutter-s*pull));
+      n.y+=.932*(y-previous.py)+dt*(.068*vy+dt*(s*flutter+c*pull));
       previous.px=x;previous.py=y;
     }
     for (int pass=0;pass<3;++pass) for (int j=1;j<=parts;++j) {

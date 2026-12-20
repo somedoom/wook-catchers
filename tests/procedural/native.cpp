@@ -63,6 +63,31 @@ class WindingProbe : public wook::PathRaster {
   }
 };
 
+class ScreenGradientProbe : public wook::PathRaster {
+ public:
+  ScreenGradientProbe() : PathRaster(true) {}
+
+  int run() {
+    if (!prepare()) return 2;
+    Path rect;
+    for (const Point p : {Point{0,0},{120,0},{120,8},{0,8}}) rect.add(p);
+    fillShade(rect,Frame({0,0},0,1),[](Point p){
+      const double t=1-p.x/120,alpha=.4352*t;
+      return ScreenGradient{71*t*alpha,177*t*alpha,243*t*alpha,255*alpha};
+    });
+    if (!ready()) return 2;
+    for (int y=0;y<8;++y) {
+      std::array<wook::Rgba,wook::displaySide> line{};
+      row(y,line.data(),nullptr,18);
+      for (const auto pixel : line) {
+        const auto opaque=wook::onBlack(pixel);
+        if (fwrite(&opaque,sizeof opaque,1,stdout)!=1) return 3;
+      }
+    }
+    return 0;
+  }
+};
+
 static int irisPigment(int mode,char** settings) {
   constexpr int pixels=wook::displaySide*wook::displaySide;
   std::vector<wook::Rgba> input(pixels),output(pixels);
@@ -558,6 +583,7 @@ int main(int argc, char** argv) {
   if (argc>=3 && std::strcmp(argv[1],"display-fade")==0) return displayFade(argc,argv);
   if (argc>=3 && std::strcmp(argv[1],"melt-pigment")==0) return meltPigment(argc,argv);
   if (argc==2 && std::strcmp(argv[1],"path-winding")==0) return WindingProbe().run();
+  if (argc==2 && std::strcmp(argv[1],"screen-gradient")==0) return ScreenGradientProbe().run();
   if (argc==10 && std::strcmp(argv[1],"iris-pigment")==0) return irisPigment(std::atoi(argv[2]),argv+3);
   if (argc==2 && std::strcmp(argv[1],"ink-fields")==0) return inkFields();
   if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),false);

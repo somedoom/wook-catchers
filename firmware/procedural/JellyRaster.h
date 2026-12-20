@@ -32,9 +32,11 @@ class JellyRaster : public PathRaster {
 
   static Rgba opacity(Rgba color,double alpha) { color.a=clampByte(alpha*255);return color; }
 
-  static Rgba mix(Rgba a,Rgba b,double t) {
-    const auto channel=[&](uint8_t from,uint8_t to){return clampByte(from+(to-from)*t);};
-    return {channel(a.r,b.r),channel(a.g,b.g),channel(a.b,b.b),channel(a.a,b.a)};
+  static ScreenGradient gradient(Rgba a,Rgba b,double t,double strength) {
+    const auto channel=[&](uint8_t from,uint8_t to){return from+(to-from)*t;};
+    const double alpha=channel(a.a,b.a)*strength;
+    return {channel(a.r,b.r)*alpha/255,channel(a.g,b.g)*alpha/255,
+            channel(a.b,b.b)*alpha/255,alpha};
   }
 
   static double pulse(double beat) { return std::pow(.5+.5*std::cos(tau*beat),1.75); }
@@ -48,7 +50,7 @@ class JellyRaster : public PathRaster {
     fillShade(circle,frame,[&](Point p){
       const auto d=frame.local(p)-centre;
       const double q=1-jellyUnit(std::hypot(d.x,d.y)/radius);
-      return opacity(mix({},colour,q),q*strength);
+      return gradient({},colour,q,strength);
     });
   }
 
@@ -72,8 +74,8 @@ class JellyRaster : public PathRaster {
       fillShade(outline,coordinates,[&](Point p){
         const auto delta=p-start;
         const double t=length?jellyUnit((delta.x*line.x+delta.y*line.y)/length):0;
-        const auto tint=t<.56?mix(main,accent,t/.56):mix(accent,{},(t-.56)/.44);
-        return opacity(tint,tint.a/255.0*(.19+.37*light));
+        const double strength=.19+.37*light;
+        return t<.56?gradient(main,accent,t/.56,strength):gradient(accent,{},(t-.56)/.44,strength);
       });
       stroke(path,coordinates,std::max(.35,r*(thick?.048:.024)),opacity(thick?ice:main,.23+.37*light),false,true,true);
       for (int j=1;j<=parts;++j) {
@@ -92,9 +94,9 @@ class JellyRaster : public PathRaster {
     }
   }
 
-  static void fringe(Path& path,double w,double depth,double r,double phase,double turn,int sign) {
+  static void fringe(Path& path,double w,double depth,double r,double phase,double turn,int sign,bool reverse=false) {
     for (int j=0;j<=40;++j) {
-      const double a=tau*.5*j/40.0;
+      const double a=tau*.5*(reverse?40-j:j)/40.0;
       path.add({w*std::cos(a),std::sin(a)*(sign*depth+r*.06*std::cos(10*a+phase)+turn*r*.07*std::cos(a))});
     }
   }
@@ -148,18 +150,17 @@ class JellyRaster : public PathRaster {
     hull.add({-w,0});
     hull.cubic({-w*(1.04+shape.curl-.075*jelly.turn),-.53*h},{-.64*w,top},{0,top});
     hull.cubic({.64*w,top},{w*(1.04+shape.curl+.075*jelly.turn),-.53*h},{w,0});
-    --hull.size; // The rim starts at the same point as the second cubic ends.
-    fringe(hull,w,depth,r,b.phase,jelly.turn,1);
+    // Keep the diameter and returning rim in the same stroked bell path.
+    fringe(hull,w,depth,r,b.phase,jelly.turn,1,true);
     fillShade(hull,bell,[&](Point p){
       const double t=glassPosition(bell.local(p),w,h);
-      const auto tint=t<.46?mix(accent,main,t/.46):t<.82?mix(main,accent,(t-.46)/.36):mix(accent,ice,(t-.82)/.18);
-      return opacity(tint,.19+.43*light);
+      const double strength=.19+.43*light;
+      if (t<.46) return gradient(accent,main,t/.46,strength);
+      return t<.82?gradient(main,accent,(t-.46)/.36,strength):gradient(accent,ice,(t-.82)/.18,strength);
     });
-    --hull.size;
     const double outlineWidth=std::max(.6,r*.054);
     const auto outline=opacity(main,.4+.59*light);
     stroke(hull,bell,outlineWidth,outline,true,false,true);
-    ray({-w,0},{w,0},bell,outlineWidth,outline);
     if (!beginClip(hull,bell)) return;
     for (int i=0;i<17;++i) {
       const double a=tau*.5*i/16,x=std::cos(a)*w;

@@ -2067,6 +2067,25 @@ def check_jelly_motion(page,executable):
     print("PASS Moon Jelly checkpoint, swimming, Verlet arms, stir, Glitter wake, phase and deferred school retirement.")
 
 
+def check_screen_gradient(page,executable):
+    expected=page.evaluate("""()=>{
+      const canvas=document.createElement('canvas');canvas.width=240;canvas.height=8;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      const gradient=ctx.createLinearGradient(0,0,120,0);
+      gradient.addColorStop(0,'#47b1f3');gradient.addColorStop(1,'transparent');
+      ctx.globalCompositeOperation='screen';ctx.globalAlpha=.4352;
+      ctx.fillStyle=gradient;ctx.fillRect(0,0,120,8);
+      ctx.globalCompositeOperation='destination-over';ctx.globalAlpha=1;
+      ctx.fillStyle='#000';ctx.fillRect(0,0,240,8);
+      return btoa(String.fromCharCode(...ctx.getImageData(0,0,240,8).data));
+    }""")
+    result=native_output(executable,b"",["screen-gradient"])
+    assert result.returncode==0
+    expected=base64.b64decode(expected)
+    assert result.stdout==expected,sum(a!=b for a,b in zip(result.stdout,expected))
+    print("PASS screen gradient transparency and dither match Canvas byte for byte.")
+
+
 def check_reef_raster(page,executable):
     fixture=Path(__file__).with_name("reef-raster-fixture.js").read_text()
     visible=[i+c for i in range(0,240*240*4,4)
@@ -2399,6 +2418,7 @@ def main():
                     check_koi_motion(page, executable)
                     check_anemone_motion(page, executable)
                     check_reef_raster(page, executable)
+                    check_screen_gradient(page, executable)
                     assert native_output(executable,b"",["path-winding"]).returncode==0
                     check_jelly_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}

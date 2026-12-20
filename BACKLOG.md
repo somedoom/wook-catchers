@@ -30,6 +30,8 @@ Pixel Melt now records the tile ranges that Studio actually replaced. The render
 
 Koi coat, Anemone disc and Moon Jelly bell details now apply clipping to each paint operation, matching the order used by Studio.
 
+Moon Jelly keeps the gradient precision through screen blending and draws its bell rim and diameter as one path. Narrow stroke differences still vary with the Studio Canvas backend.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

@@ -143,25 +143,53 @@ class PathRaster {
           lighten(dest.b,premultiplied.b*coverage),lighten(dest.a,premultiplied.a*coverage)};
   }
 
+  double clipCoverage(int x,int y,double coverage) const {
+    return clipped_?coverage*mask_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]/255.0:coverage;
+  }
+
+  Rgba* paintPixel(int x,int y) {
+    auto& block=(*blocks_)[y/blockSide*blocksWide+x/blockSide];
+    if (!block) {
+      if (failed_) return nullptr;
+      block.reset(new(std::nothrow) Block{});
+      if (!block) {failed_=true;return nullptr;}
+    }
+    return &(*block)[y%blockSide*blockSide+x%blockSide];
+  }
+
   void paint(int x,int y,Rgba colour,double coverage) {
-    // Canvas applies the clip mask to each paint operation before blending.
-    if (clipped_) coverage*=mask_[(y-clip_.top)*(clip_.right-clip_.left)+x-clip_.left]/255.0;
+    coverage=clipCoverage(x,y,coverage);
     if (!coverage) return;
+    auto* dest=paintPixel(x,y);
+    if (!dest) return;
     if (screen_) {
       // Preserve coverage until the screen blend. First premultiply the
       // source paint, then scale it by the path's coverage.
       const double strength=colour.a/255.0;
-      colour={clampByte(colour.r*strength),clampByte(colour.g*strength),clampByte(colour.b*strength),colour.a};
-    }
-    auto& block=(*blocks_)[y/blockSide*blocksWide+x/blockSide];
-    if (!block) {
-      if (failed_) return;
-      block.reset(new(std::nothrow) Block{});
-      if (!block) {failed_=true;return;}
-    }
-    auto& pixel=(*block)[y%blockSide*blockSide+x%blockSide];
-    if (screen_) screen(pixel,colour,coverage);
-    else over(pixel,colour,coverage);
+      const Rgba premultiplied{clampByte(colour.r*strength),clampByte(colour.g*strength),
+                               clampByte(colour.b*strength),colour.a};
+      screen(*dest,premultiplied,coverage);
+    } else over(*dest,colour,coverage);
+  }
+
+  // Keep gradient channels in premultiplied byte units until the screen blend.
+  struct ScreenGradient { double r,g,b,a; };
+
+  void paint(int x,int y,ScreenGradient colour,double coverage) {
+    coverage=clipCoverage(x,y,coverage);
+    if (!coverage) return;
+    auto* dest=paintPixel(x,y);
+    if (!dest) return;
+    // Canvas dithers gradient RGB with an 8x8 Bayer matrix in display coordinates.
+    int rank=0;
+    for (int bit=1;bit<8;bit*=2)
+      rank=rank*4+(((x^y)&bit)?2:0)+((x&bit)?1:0);
+    const double dither=(rank+.5)/64-.5;
+    const auto channel=[&](uint8_t before,double src) {
+      return lighten(before,std::max(0.0,std::min(colour.a,src+dither))*coverage);
+    };
+    *dest={channel(dest->r,colour.r),channel(dest->g,colour.g),channel(dest->b,colour.b),
+           lighten(dest->a,colour.a*coverage)};
   }
 
   template<size_t capacity,class Transform,class Store>

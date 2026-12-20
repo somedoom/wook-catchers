@@ -3,6 +3,25 @@ const size=240, tile=4, columns=size/tile;
 export const meltDuration=2850;
 export const meltTick=now=>Math.round(now*100);
 
+// Combine adjacent updates with the same birth into rectangles. Only the
+// final update to a tile in this draw matters because they share one source.
+function recordSamples(updates,onSample){
+ const rectangles=new Map();
+ const emit=({left,top,right,bottom,born})=>onSample(left,top,right,bottom,born/100);
+ for(let row=0;row<columns;row++)for(let col=0;col<columns;){
+  const left=col++,born=updates.get(row*columns+left);
+  if(born===undefined)continue;
+  while(col<columns&&updates.get(row*columns+col)===born)col++;
+  const key=left*(columns+1)+col,prior=rectangles.get(key);
+  if(prior?.bottom===row&&prior.born===born)prior.bottom++;
+  else{
+   if(prior)emit(prior);
+   rectangles.set(key,{left,top:row,right:col,bottom:row+1,born});
+  }
+ }
+ for(const rectangle of rectangles.values())emit(rectangle);
+}
+
 export function makePixelMelt(){
  const texture=document.createElement('canvas');
  texture.width=texture.height=size;
@@ -19,12 +38,12 @@ export function makePixelMelt(){
  }
  function sample(layer,onSample){
   const pixels=layer.getContext('2d').getImageData(0,0,size,size).data;
+  const updates=onSample?new Map():null;
   for(const {x,y,radius,born} of pending){
    const left=Math.max(0,Math.floor((x-radius)/tile));
    const top=Math.max(0,Math.floor((y-radius)/tile));
    const right=Math.min(columns,Math.ceil((x+radius)/tile));
    const bottom=Math.min(columns,Math.ceil((y+radius)/tile));
-   onSample?.(left,top,right,bottom,born/100);
    for(let col=left;col<right;col++)for(let row=top;row<bottom;row++){
     const key=row*columns+col, px=col*tile, py=row*tile;
     if(cells.get(key)?.born===born)continue;
@@ -41,9 +60,11 @@ export function makePixelMelt(){
     const rate=.5+.5*Math.sin(col*27.21+Math.sin(col*4.25));
     const delay=310+rate*410+(size-py)*.85;
     cells.set(key,{px,py,born,delay,color,opacity:Math.sqrt(mass/(tile*tile*255))});
+    updates?.set(key,born);
    }
   }
   pending.length=0;
+  if(updates?.size)recordSamples(updates,onSample);
  }
  function draw(ctx,layer,now,onSample){
   if(pending.length)sample(layer,onSample);

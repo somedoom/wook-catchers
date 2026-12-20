@@ -1682,15 +1682,17 @@ def check_melt_raster(page,executable):
         for(let i=0;i<view.length;i+=8192)binary+=String.fromCharCode(...view.subarray(i,i+8192));
         return btoa(binary);
       });
-      const draws=[],births=[],cues=take.pending();
+      const draws=[],bounds=[],births=[],cues=take.pending();
       for(let i=0;i<cues.length;i+=4){
         const [op,a,b,c]=cues.slice(i,i+4),tick=a|b<<8|c<<16;
         if(op===37)draws.push(tick);
+        if(op===38)bounds.push([tick&63,tick>>6&63,tick>>12&63,tick>>18]);
         if(op===39)births.push(tick);
       }
-      return {frames,draws,births};
+      return {frames,draws,bounds,births};
     }""", {"source":base64.b64encode(source).decode(),"times":browser_times})
     assert studio["draws"]==times and studio["births"]==[0], studio["draws"]
+    assert studio["bounds"]==[[25,17,35,29]],studio["bounds"]
     native = native_output(executable,source,["melt-pigment",*map(str,times)])
     assert native.returncode == 0
     expected = b"".join(map(base64.b64decode,studio["frames"]))
@@ -1698,6 +1700,26 @@ def check_melt_raster(page,executable):
     errors = [abs(a-b) for a,b in zip(native.stdout,expected) if a!=b]
     assert max(errors,default=0) <= 1 and len(errors) <= 350, (max(errors,default=0),len(errors))
     print(f"PASS Pixel Melt texture, falling tiles, trails and stacks, {len(errors)} one-level channel differences")
+
+
+def check_melt_tile_capture(page):
+    result=page.evaluate("""async ()=>{
+      const {makePixelMelt}=await import('./pixel-melt.js');
+      const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240}).getContext('2d');
+      const paint=surface(),display=surface(),melt=makePixelMelt(),ranges=[];
+      const record=(...rect)=>ranges.push(rect);
+      paint.fillStyle='red';paint.fillRect(0,0,12,8);
+      melt.deposit(6,4,7,0);melt.draw(display,paint.canvas,0,record);
+      paint.clearRect(0,0,240,240);
+      paint.fillStyle='blue';paint.fillRect(0,0,8,8);paint.fillRect(8,0,4,4);
+      melt.deposit(6,4,7,40);
+      melt.deposit(10,2,1,70);
+      display.clearRect(0,0,240,240);melt.draw(display,paint.canvas,70,record);
+      return {ranges,retained:Array.from(display.getImageData(9,6,1,1).data)};
+    }""")
+    assert result["retained"]==[255,0,0,255],result
+    assert sorted(result["ranges"])==sorted([[0,0,3,2,0],[0,0,2,2,40],[2,0,3,1,70]]),result
+    print("PASS Pixel Melt captures precisely the painted rectangles and keeps the latest birth per tile.")
 
 
 def check_pixel_melt(browser,url,executable):
@@ -2390,6 +2412,7 @@ def main():
                     check_fade_checkpoint(page,executable)
                     check_authored_fades(browser,url,executable)
                     check_melt_raster(page,executable)
+                    check_melt_tile_capture(page)
                     check_pixel_melt(browser,url,executable)
                     check_prism_bloom(browser,url,executable)
                     check_material_download(browser,url,executable,"Ink drop")

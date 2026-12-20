@@ -24,4 +24,16 @@ inline uint8_t clampByte(double value) {
   return whole + (fraction > .5 || (fraction == .5 && (whole & 1)));
 }
 
+inline Rgba onBlack(Rgba pixel) {
+  return {clampByte(pixel.r * pixel.a / 255.0), clampByte(pixel.g * pixel.a / 255.0),
+          clampByte(pixel.b * pixel.a / 255.0), 255};
+}
+
+inline Rgba throughCanvas(Rgba pixel) {
+  if (!pixel.a || pixel.a == 255) return pixel;
+  const auto opaque = onBlack(pixel);
+  return {clampByte(opaque.r * 255.0 / pixel.a), clampByte(opaque.g * 255.0 / pixel.a),
+          clampByte(opaque.b * 255.0 / pixel.a), pixel.a};
+}
+
 }  // namespace wook

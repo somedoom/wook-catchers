@@ -1,18 +1,18 @@
 #pragma once
 
 #include "Mixer.h"
-#include "SoapTouch.h"
+#include "MaterialTouch.h"
 
 namespace wook {
 
 struct TouchView {
-  SoapTouch::Mode mode;
+  MaterialTouch::Mode mode;
   uint8_t grid, folds;
 };
 
 // Studio's followFrame handoff. The two response fields are applied to
 // the same current footage, and the original contact time survives the seam.
-class SoapTouchSession {
+class MaterialTouchSession {
  public:
   void follow(TouchView view,double now) {
     const auto prior = view_;
@@ -57,11 +57,11 @@ class SoapTouchSession {
     pressed_=false;
   }
 
-  void advance(double now,double elapsed) {
+  void advance(double now,double elapsed,const TouchResponse& current={},const TouchResponse& outgoing={}) {
     blend_=binding((now-handoff_)/180,0,1);
     if (blend_>=1) previous_=false;
-    if (previous_) touch_[current_^1].advance(now,elapsed,old_.grid);
-    touch_[current_].advance(now,elapsed,view_.grid);
+    if (previous_) touch_[current_^1].advance(now,elapsed,old_.grid,outgoing);
+    touch_[current_].advance(now,elapsed,view_.grid,current);
   }
 
   template <class Read>
@@ -73,8 +73,8 @@ class SoapTouchSession {
   }
 
  private:
-  SoapTouch touch_[2];
-  TouchView view_{SoapTouch::Mode::Free,1,10},old_=view_;
+  MaterialTouch touch_[2];
+  TouchView view_{MaterialTouch::Mode::Free,1,10},old_=view_;
   TouchPoint origin_{},point_{};
   double since_=0,handoff_=0,lastRelease_=-10000,blend_=1;
   bool initialized_=false,previous_=false,pressed_=false;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Pixels.h"
+#include "MaterialResponse.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -37,9 +37,9 @@ Rgba touchSample(const Read& read, double x, double y) {
   return {sample(&Rgba::r), sample(&Rgba::g), sample(&Rgba::b), sample(&Rgba::a)};
 }
 
-// The uniform SOAP response of material-touch.js. This field works in
+// The spring field from material-touch.js works in
 // material coordinates, so Mirror Tiles reads one field through reflections.
-class SoapSpring {
+class MaterialSpring {
  public:
   void reset() {
     active_ = down_ = kicked_ = deform_ = false;
@@ -64,7 +64,7 @@ class SoapSpring {
     down_ = false;
   }
 
-  void advance(double now, double elapsed, uint8_t grid) {
+  void advance(double now, double elapsed, uint8_t grid,const TouchResponse& response) {
     if (!active_) return;
     const double side = double(displaySide)/grid;
     if (grid_ != grid) {
@@ -86,19 +86,19 @@ class SoapSpring {
     constexpr double pi = 3.14159265358979323846;
     const double push = kicked_ ? std::sin(pi*std::sqrt(std::max(0.0,now-kickTime_)/360))*21 : 0;
     const double pull = down_ ? std::min(1.0,(now-start_)/320) : 0;
-    constexpr double travel=1.12, buoyancy=.95, drift=.18;
-    constexpr double speed=9+8*travel;
-    const double decay = std::exp(-speed*dt);
+    const double uniformDecay=std::exp(-(9+8*response.uniform.travel)*dt);
     double peak = 0;
     for (int y = 0; y < sideNodes; ++y) {
       for (int x = 0; x < sideNodes; ++x) {
         double tx = 0, ty = 0;
+        const auto traits=response.node(x,y,grid);
+        const double speed=9+8*traits.travel,decay=response.map?std::exp(-speed*dt):uniformDecay;
         if (pressed) {
           const double u = x*step-px, v = y*step-py, r = std::sqrt(u*u+v*v+120);
           const double near = std::exp(-r*r/3700)*.58;
-          const double radial=push/r-pull*.36, swirl=drift*(pull*.32+push*.015);
-          tx=near*(travel*(u*radial-v*swirl)+carry*travelX);
-          ty=near*(travel*(v*radial+u*swirl)+carry*travelY-buoyancy*(pull*13+push*.6));
+          const double radial=push/r-pull*.36, swirl=traits.drift*(pull*.32+push*.015);
+          tx=near*(traits.travel*(u*radial-v*swirl)+carry*travelX);
+          ty=near*(traits.travel*(v*radial+u*swirl)+carry*travelY-traits.lift*(pull*13+push*.6));
         }
         auto& n = field_[y*sideNodes+x];
         spring(n.x,n.vx,tx,dt,decay,speed,peak);
@@ -141,13 +141,13 @@ class SoapSpring {
   }
 };
 
-// Automatic Soap Bubbles touchback for Free play, Mirror Tiles and Kaleidoscope. This
+// Automatic material touchback for Free play, Mirror Tiles and Kaleidoscope. This
 // state belongs to the screen, independently of WOOK's recorded gestures.
-class SoapTouch {
+class MaterialTouch {
  public:
   enum class Mode { Free, Mirror, Kaleidoscope };
 
-  explicit SoapTouch(Mode mode = Mode::Free) : mode_(mode) {}
+  explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
   void reset(Mode mode) {
     mode_ = mode;
@@ -214,14 +214,14 @@ class SoapTouch {
     } else finish(now,cancel);
   }
 
-  void advance(double now,double dt,uint8_t grid=1) {
+  void advance(double now,double dt,uint8_t grid=1,const TouchResponse& response={}) {
     if (waiting_) {
       if (!rendered_) releaseAt_=std::max(releaseAt_,now+48);
       if (now>=releaseAt_) finish(now,false);
     }
     rendered_=true;
     grid_=grid>=1&&grid<=6?grid:1;
-    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1);
+    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1,response);
     if (mode_==Mode::Kaleidoscope) {
       advanceKaleidoscope(now,dt);
       return;
@@ -266,7 +266,7 @@ class SoapTouch {
  private:
   static constexpr double pi=3.14159265358979323846;
   struct Wave { double time, power; };
-  SoapSpring spring_;
+  MaterialSpring spring_;
   Mode mode_;
   std::array<Wave,14> wave_;
   size_t waves_=0;

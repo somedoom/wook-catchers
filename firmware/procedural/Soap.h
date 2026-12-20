@@ -1,27 +1,12 @@
 #pragma once
 
 #include "Brush.h"
+#include "MaterialMotion.h"
 #include "Palette.h"
 #include <algorithm>
 #include <array>
 
 namespace wook {
-
-constexpr double soapStep = 1.0 / 60;
-constexpr double tau = 6.28318530717958647692;
-
-class MaterialRandom {
- public:
-  explicit MaterialRandom(uint32_t seed) : seed_(seed) {}
-  double next() {
-    seed_ += 0x6d2b79f5u;
-    uint32_t bits = (seed_ ^ (seed_ >> 15)) * (seed_ | 1u);
-    bits ^= bits + (bits ^ (bits >> 7)) * (bits | 61u);
-    return (bits ^ (bits >> 14)) / 4294967296.0;
-  }
- private:
-  uint32_t seed_;
-};
 
 struct SoapFilm {
   double x, y, r, vx, vy, age, phase, rate, life, rimTime, rimLife, squash, axis;
@@ -45,7 +30,8 @@ class Soap {
 
   void clear() { filmCount_ = burstCount_ = 0; time_ = 0; }
 
-  void emit(const Deposit& d, PaintTint tint = {}) {
+  template <class Recoil>
+  void emit(const Deposit& d, PaintTint tint, const Recoil& recoil) {
     MaterialRandom random(d.seed);
     const int count = d.held && random.next() < .55 ? 2 : 1;
     for (int i = 0; i < count; ++i) {
@@ -65,7 +51,7 @@ class Soap {
       b.axis = axis;
       b.tint = tint;
       contain(b, .2);
-      if (filmCount_ == films_.size()) pop(0);
+      if (filmCount_ == films_.size()) pop(0, recoil);
       films_[filmCount_++] = b;
     }
   }
@@ -79,7 +65,8 @@ class Soap {
     }
   }
 
-  bool popNearest(double x, double y, double radius) {
+  template <class Recoil>
+  bool popNearest(double x, double y, double radius, const Recoil& recoil) {
     size_t best = filmCount_;
     double score = 0;
     for (size_t i = 0; i < filmCount_; ++i) {
@@ -93,50 +80,37 @@ class Soap {
       if (best == filmCount_ || error < score) { best = i; score = error; }
     }
     if (best == filmCount_) return false;
-    pop(best);
+    pop(best, recoil);
     return true;
   }
 
-  void step(uint8_t mode = 20, double flowTime = 0, uint8_t folds = 10) {
-    time_ += soapStep;
-    if (mode == 7 || mode == 0) {
-      const double gain = 1 - std::exp(-soapStep * 8 * .66);
-      for (size_t i = 0; i < filmCount_; ++i) {
-        auto& b = films_[i];
-        double vx, vy;
-        if (mode == 7) {
-          vx = 51 * std::cos(flowTime * 1.6);
-          vy = 39 * std::sin(flowTime * 1.6);
-        } else {
-          const double u = b.x - 120, v = b.y - 120;
-          const double swirl = .92 * std::cos(std::hypot(u, v)*.065 - flowTime*.8);
-          const double swell = .32 * std::sin(std::atan2(v,u)*folds + flowTime*1.4);
-          vx = u*swell - v*swirl;
-          vy = v*swell + u*swirl;
-        }
-        b.vx += (vx - b.vx * .62) * gain;
-        b.vy += (vy - b.vy * .62) * gain;
-      }
-    }
+  template <class Interact, class Recoil>
+  void step(uint8_t mode, double flowTime, uint8_t folds,
+            const Interact& interact, const Recoil& recoil) {
+    time_ += materialStep;
+    const double gain = 1 - std::exp(-materialStep * 8 * .66);
+    for (size_t i = 0; i < filmCount_; ++i)
+      modeCurrent(films_[i], mode, flowTime, folds, gain);
+    interact(films_.data(), filmCount_);
     for (size_t i = burstCount_; i > 0; --i) {
       auto& burst = bursts_[i - 1];
-      if ((burst.age += soapStep) > burst.duration) erase(bursts_, burstCount_, i - 1);
+      if ((burst.age += materialStep) > burst.duration) erase(bursts_, burstCount_, i - 1);
     }
     for (size_t i = 0; i < filmCount_; ++i) {
       auto& b = films_[i];
-      b.age += soapStep;
+      b.age += materialStep;
       b.squash *= .92;
       const double drift = std::sin(b.phase + b.age * b.rate) + .46 * std::cos(time_ * .74 + b.y * .031);
-      b.vx = (b.vx + drift * 15 * soapStep) * .986;
-      b.vy = (b.vy - (18 + b.r * .68) * soapStep) * .985;
-      b.x += b.vx * soapStep;
-      b.y += b.vy * soapStep;
+      b.vx = (b.vx + drift * 15 * materialStep) * .986;
+      b.vy = (b.vy - (18 + b.r * .68) * materialStep) * .985;
+      b.x += b.vx * materialStep;
+      b.y += b.vy * materialStep;
     }
     contacts();
     for (size_t i = filmCount_; i > 0; --i) {
       auto& b = films_[i - 1];
-      if (contain(b, .32) && b.y < 120) b.rimTime += soapStep;
-      if (b.age > b.life || b.rimTime > b.rimLife) pop(i - 1);
+      if (contain(b, .32) && b.y < 120) b.rimTime += materialStep;
+      if (b.age > b.life || b.rimTime > b.rimLife) pop(i - 1, recoil);
     }
   }
 
@@ -198,7 +172,8 @@ class Soap {
     }
   }
 
-  void pop(size_t index) {
+  template <class Recoil>
+  void pop(size_t index, const Recoil& recoil) {
     const auto b = films_[index];
     erase(films_, filmCount_, index);
     if (burstCount_ == bursts_.size()) erase(bursts_, burstCount_, 0);
@@ -215,6 +190,7 @@ class Soap {
       neighbor.squash = std::max(neighbor.squash, .14);
       neighbor.axis = std::atan2(dy, dx);
     }
+    recoil(b);
   }
 };
 

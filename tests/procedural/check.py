@@ -212,16 +212,12 @@ def check_brush(page, executable):
     print("PASS native brush spacing, seed wrap, material changes, pressure, rim motion and resizing against Studio")
 
 
-def check_soap(page, executable, live_download):
-    assert live_download[8] == 2
-    assert native_output(executable, live_download, ["soap-state"]).returncode == 0
-    fixture = page.evaluate(Path(__file__).with_name("soap-fixture.js").read_text())
-    file = base64.b64decode(fixture["file"])
-    state = native_output(executable, file, ["soap-state"])
+def check_motion(executable, file, telemetry):
+    state = native_output(executable, file, ["material-state"])
     assert state.returncode == 0, state.stderr
     rows = state.stdout.decode().splitlines()
-    assert len(rows) == len(fixture["telemetry"])
-    for got, expected in zip(rows, fixture["telemetry"]):
+    assert len(rows) == len(telemetry)
+    for got, expected in zip(rows, telemetry):
         actual = got.split()
         if isinstance(expected[0], str):
             assert actual[0] == expected[0]
@@ -229,10 +225,18 @@ def check_soap(page, executable, live_download):
         assert len(actual) == len(expected)
         assert all(abs(float(a)-b) < 2e-10 for a,b in zip(actual, expected)), (got, expected)
 
+
+def check_soap(page, executable, live_download):
+    assert live_download[8] == 2
+    assert native_output(executable, live_download, ["material-state"]).returncode == 0
+    fixture = page.evaluate(Path(__file__).with_name("material-fixture.js").read_text())
+    file = base64.b64decode(fixture["file"])
+    check_motion(executable, file, fixture["telemetry"])
+
     worst = 0
     for sample in fixture["snapshots"]:
         expected = base64.b64decode(sample["raw"])
-        result = native_output(executable, file, ["soap-film", str(sample["tick"])])
+        result = native_output(executable, file, ["material-film", str(sample["tick"])])
         assert result.returncode == 0 and len(result.stdout) == len(expected)
         largest = max(abs(actual-reference) for actual,reference in zip(result.stdout, expected))
         assert largest <= 1, (sample["tick"], largest)
@@ -244,7 +248,7 @@ def check_soap(page, executable, live_download):
     reports = []
     for sample in fixture["snapshots"]:
         expected = base64.b64decode(sample["screen"])
-        result = native_output(executable, file, ["soap-screen", str(sample["tick"])])
+        result = native_output(executable, file, ["material-screen", str(sample["tick"])])
         assert result.returncode == 0 and len(result.stdout) == len(expected)
         painted = [i for i in visible if any(result.stdout[i:i+3]) or any(expected[i:i+3])]
         errors = [abs(result.stdout[i+c]-expected[i+c]) for i in painted for c in range(3)]
@@ -275,9 +279,9 @@ def check_palettes(page, executable):
     assert result.returncode == 0 and len(native) == len(expected)
     assert all(abs((a>>s&255)-(b>>s&255))<=1 for a,b in zip(native,expected) for s in (0,8,16))
 
-    fixture = page.evaluate(Path(__file__).with_name("soap-fixture.js").read_text(), {"extended":True})
+    fixture = page.evaluate(Path(__file__).with_name("material-fixture.js").read_text(), {"extended":True})
     file = base64.b64decode(fixture["file"])
-    tints = native_output(executable,file,["soap-tints"])
+    tints = native_output(executable,file,["material-tints"])
     assert tints.returncode == 0
     native = [list(map(int,row.split())) for row in tints.stdout.splitlines()]
     assert len(native) == len(fixture["tints"])
@@ -288,7 +292,7 @@ def check_palettes(page, executable):
             assert all(abs((x>>s&255)-(y>>s&255))<=1 for s in (0,8,16)), (a[0],x,y)
     for sample in fixture["snapshots"]:
         expected = base64.b64decode(sample["screen"])
-        native = native_output(executable,file,["soap-screen",str(sample["tick"])]).stdout
+        native = native_output(executable,file,["material-screen",str(sample["tick"])]).stdout
         assert len(native) == len(expected)
         error = [abs(native[i+c]-expected[i+c]) for i in range(0,len(native),4)
                  if (any(native[i:i+3]) or any(expected[i:i+3]))
@@ -298,6 +302,74 @@ def check_palettes(page, executable):
             sample["tick"],max(error,default=0),sum(error)/max(1,len(error)))
     print("PASS animated OKLCH palette replacement, original film and burst colours, and WOOK Kaleidoscope replay")
     return fixture
+
+
+def check_glitter(page, executable):
+    code=Path(__file__).with_name("material-fixture.js").read_text()
+    for mixed in (False,True):
+        fixture=page.evaluate(code,{"glitter": True,"mixed":mixed,"extended":mixed})
+        data=base64.b64decode(fixture["file"])
+        check_motion(executable,data,fixture["telemetry"])
+        max_film, max_screen = 0, 0
+        visible = [i for i in range(0,240*240*4,4)
+                   if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2]
+        for sample in fixture["snapshots"]:
+            tick=str(sample["tick"])
+            raw=base64.b64decode(sample["raw"])
+            result=native_output(executable,data,["material-film",tick])
+            assert result.returncode==0 and len(result.stdout)==len(raw)
+            error=max(abs(a-b) for a,b in zip(raw,result.stdout))
+            assert error<=2, (mixed,tick,error)
+            max_film=max(max_film,error)
+            screen=base64.b64decode(sample["screen"])
+            result=native_output(executable,data,["material-screen",tick])
+            assert result.returncode==0 and len(result.stdout)==len(screen)
+            errors=[abs(result.stdout[i+c]-screen[i+c]) for i in visible for c in range(3)
+                    if any(result.stdout[i:i+3]) or any(screen[i:i+3])]
+            largest=max(errors,default=0)
+            assert largest <= (40 if sample["hasBurst"] else 2), (mixed,tick,largest)
+            max_screen=max(max_screen,largest)
+        if mixed:
+            check_mixed_response(page,executable,data,fixture)
+            check_mixed_take(page,executable,fixture)
+        label="mixed Soap Bubbles and Glitter" if mixed else "Glitter"
+        print(f"PASS {label} native motion and display, maximum raw/screen RGB errors {max_film}/{max_screen}")
+
+
+def check_mixed_response(page, executable, file, fixture):
+    checked = {}
+    for sample in fixture["snapshots"]:
+        if not sample["profile"]:
+            continue
+        tick = sample["tick"]
+        expected = base64.b64decode(sample["profile"])
+        result = native_output(executable,file,["material-profile",str(tick)])
+        assert result.returncode == 0 and len(result.stdout) == len(expected) == 4800
+        errors = [abs(a-b) for a,b in zip(result.stdout,expected)]
+        assert max(errors) <= (6 if sample["hasBurst"] else 2), (tick,max(errors),sum(errors)/len(errors))
+        checked[tick] = (sample, result.stdout)
+    assert 4 in checked and 8 in checked
+    sample, native_map = checked[8]
+    frame = base64.b64decode(sample["screen"])
+    events = [["p",0,0],["s",20,114,123],["f",90,35],["f",390,40],["p",520,40],
+              ["m",530,141,116],["f",551,30],["p",611,40],["e",617],["p",674,33],["p",894,40]]
+    reference = page.evaluate(Path(__file__).with_name("touch-fixture.js").read_text(),
+                              {"mode":"kaleidoscope","grid":8,"frames":[sample["screen"]]*2,
+                               "events":events,"profile":sample["profile"]})
+    trace = "\n".join(" ".join(map(str,e)) for e in events).encode()
+    result = native_output(executable,frame*2+native_map+trace,["touch-mixed","2","8"])
+    assert result.returncode == 0 and len(result.stdout) == len(reference)*len(frame)
+    visible = [i for i in range(0,len(frame),4)
+               if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2 < 240**2]
+    max_error = 0
+    for j,raster in enumerate(reference):
+        actual = result.stdout[j*len(frame):(j+1)*len(frame)]
+        browser = base64.b64decode(raster)
+        errors = [abs(actual[i+c]-browser[i+c]) for i in visible for c in range(3)]
+        max_error = max(max_error,max(errors))
+        assert max(errors) <= 12 and sum(errors)/len(errors) <= .15, (j,max(errors),sum(errors)/len(errors))
+    assert any(result.stdout[j*len(frame):(j+1)*len(frame)] != frame for j in range(1,len(reference)))
+    print(f"PASS mixed-material response and live hold/drag/release, maximum display error {max_error}/255")
 
 
 def check_mixer(page, executable, frames):
@@ -334,7 +406,7 @@ def check_mixer(page, executable, frames):
     print("PASS native clip overlap and wrap including glow phases, and all three Studio blends")
 
 
-def check_soap_mixed_take(page, executable, fixture):
+def check_mixed_take(page, executable, fixture):
     code = Path(__file__).with_name("mixer-fixture.js").read_text()
     scenes = {item["tick"]:item["screen"] for item in fixture["snapshots"]}
     timeline = page.evaluate(code, {"lengths": [8,55,33], "phases": []})["timeline"]
@@ -343,7 +415,7 @@ def check_soap_mixed_take(page, executable, fixture):
     for a,b in seam_ticks:
         frame_indices.append(next(i for i,entry in enumerate(timeline) if entry[:2] == [a,b]))
     result = native_output(executable, base64.b64decode(fixture["file"]),
-                           ["soap-mix", *map(str,frame_indices)])
+                           ["material-mix", *map(str,frame_indices)])
     stride = 240*240*4
     assert result.returncode == 0 and len(result.stdout) == len(frame_indices)*stride
     assert result.stdout[:stride] == result.stdout[-stride:]
@@ -358,7 +430,7 @@ def check_soap_mixed_take(page, executable, fixture):
                   for c in range(3)
                   if (2*((i//4)%240)+1-240)**2 + (2*((i//4)//240)+1-240)**2 < 240**2]
         assert errors and sum(errors)/len(errors) <= 1.0 and max(errors) <= 40
-    print("PASS native WOOK-to-display soap takes across both authored seams, wrap and rewind")
+    print("PASS native WOOK-to-display takes across both authored seams, wrap and rewind")
 
 
 def check_touchback(page, executable, frames):
@@ -445,9 +517,10 @@ def main():
                     check_brush(page, executable)
                     fixture = check_soap(page, executable, live_download)
                     animated = check_palettes(page, executable)
+                    check_glitter(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))
-                    check_soap_mixed_take(page, executable, fixture)
+                    check_mixed_take(page, executable, fixture)
                     reflected = next(frame["screen"] for frame in animated["snapshots"] if frame["tick"]==8)
                     check_touchback(page, executable, (scenes[4],scenes[8],reflected))
                     browser.close()

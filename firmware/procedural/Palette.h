@@ -71,7 +71,12 @@ inline uint32_t mix(uint32_t first, uint32_t second, double amount) {
 // slots its live objects still reference when reserving the next palette.
 class PaletteBank {
  public:
-  static constexpr size_t capacity = 81;
+  // Soap can put a different track on each of 56 films and 24 bursts.
+  // Glitter allocates and retires groups of six in order. Its 440 slots
+  // can hold 74 distinct deposits, including the partially retired one.
+  static constexpr size_t soapTracks = 56 + 24;
+  static constexpr size_t glitterTracks = (440 + 5) / 6;
+  static constexpr size_t capacity = soapTracks + glitterTracks + 1;
 
   void clear() { current_ = 0; count_ = 0; }
   void natural() { current_ = 0; count_ = 0; }
@@ -93,7 +98,9 @@ class PaletteBank {
   }
 
   void swatch(uint32_t rgb) {
-    if (current_ && nextStop_ < count_) tracks_[current_ - 1].swatches[nextStop_++] = rgb;
+    if (!current_ || nextStop_ >= count_) return;
+    tracks_[current_ - 1].swatches[nextStop_++] =
+        {uint8_t(rgb >> 16),uint8_t(rgb >> 8),uint8_t(rgb)};
   }
 
   void phase(uint32_t phase) { phase_ = phase / 65536.0; }
@@ -113,17 +120,22 @@ class PaletteBank {
     const int samples = track.stops * 256;
     const int at = int(std::floor((tint.offset + clock*100/track.centiseconds)*256 + .5)) % samples;
     const int phase = (at + samples) % samples, first = phase / 256;
-    return palette::mix(track.swatches[first], track.swatches[(first + 1) % track.stops],
+    return palette::mix(track.swatches[first].rgb(), track.swatches[(first + 1) % track.stops].rgb(),
                         (phase % 256) / 256.0);
   }
 
  private:
+  struct Swatch {
+    uint8_t r,g,b;
+    uint32_t rgb() const { return uint32_t(r)<<16 | uint32_t(g)<<8 | b; }
+  };
   struct Track {
-    std::array<uint32_t, 8> swatches;
+    std::array<Swatch, 8> swatches;
     uint8_t stops, centiseconds;
   };
   std::array<Track, capacity> tracks_;
-  uint8_t current_ = 0, count_ = 0, nextStop_ = 0;
+  uint8_t current_ = 0;
+  uint8_t count_ = 0, nextStop_ = 0;
   double phase_ = 0;
 };
 

@@ -33,7 +33,7 @@ class Kaleidoscope {
 
   // Studio's four quadrants share one projection and source-picking map.
   template <class PixelReader>
-  Rgba sample(const PixelReader& read, int x, int y, uint16_t* pick = nullptr) const {
+  Rgba sample(const PixelReader& read, int x, int y, uint16_t* pick = nullptr, bool properties = false) const {
     if (pick) *pick = 0;
     if (!inDisplay(x, y)) return {};
     constexpr int middle = displaySide / 2;
@@ -78,7 +78,7 @@ class Kaleidoscope {
     }
     const double opacity = 1 - left;
     if (!opacity) return {};
-    const double gain = (.95 + .09*lobe) / opacity;
+    const double gain = (properties?1:.95+.09*lobe) / opacity;
     return {clampByte(rgb[0]*gain),clampByte(rgb[1]*gain),clampByte(rgb[2]*gain),clampByte(opacity*255)};
   }
 

@@ -43,11 +43,16 @@ class SoapOptics {
 
   template <class Light>
   void row(int y, Rgba* output, Light light) const {
-    std::fill_n(output, displaySide, Rgba{});
+    row(y,output,light,[](int,int){return Rgba{};});
+  }
+
+  template <class Light, class Under>
+  void row(int y, Rgba* output, Light light, const Under& under, uint8_t* identities=nullptr) const {
+    for (int x=0; x<displaySide; ++x) output[x]=under(x,y);
     for (size_t i = 0; i < count_; ++i) {
       const auto& f = films_[i];
       if (y < f.top || y > f.bottom) continue;
-      for (int x = f.left; x <= f.right; ++x) shade(f, x, y, output[x], light);
+      for (int x = f.left; x <= f.right; ++x) shade(f,x,y,output[x],light,under,identities ? &identities[x] : nullptr);
     }
   }
 
@@ -71,8 +76,8 @@ class SoapOptics {
     return std::min(displaySide - 1, std::max(0, int(position)));
   }
 
-  template <class Light>
-  static void shade(const Surface& f, int x, int y, Rgba& output, Light light) {
+  template <class Light, class Under>
+  static void shade(const Surface& f, int x, int y, Rgba& output, Light light, const Under& under, uint8_t* id) {
     const auto& b = *f.b;
     const double ox = x + .5 - b.x, oy = y + .5 - b.y;
     const double u = (ox * f.c + oy * f.s) / f.rx, v = (oy * f.c - ox * f.s) / f.ry;
@@ -95,11 +100,14 @@ class SoapOptics {
     const double gloss = std::exp(-streak * streak - windowsq * windowsq);
     const double dotx = (nx + .53) / .13, doty = (ny + .48) / .12;
     const double dot = std::exp(-(dotx * dotx + doty * doty));
-    const auto ref = light(samplePosition(x - nx * b.r * .34), samplePosition(y - ny * b.r * .34));
+    const int refX=samplePosition(x-nx*b.r*.34),refY=samplePosition(y-ny*b.r*.34);
+    const auto ref=light(refX,refY), underneath=under(refX,refY);
+    const double back=underneath.a/255.0;
     const double rim = unit((rad - .88) * 9);
-    const double alpha = unit(edge * (.24 + film * .64 + rim * .23 + gloss * .70 + dot * .8));
+    const double alpha = unit(edge * (.24 + film * .64 + rim * .23 + gloss * .70 + dot * .8 + back * .62));
     const double dest = output.a / 255.0, total = alpha + dest * (1 - alpha);
     const uint8_t reflection[] = {ref.r, ref.g, ref.b};
+    const uint8_t refracted[] = {underneath.r,underneath.g,underneath.b};
     uint8_t* const channels[] = {&output.r, &output.g, &output.b};
     static constexpr int wavelength[] = {630, 532, 465};
     for (int k = 0; k < 3; ++k) {
@@ -108,9 +116,11 @@ class SoapOptics {
                                 reflection[k] * (.07 + .17 * fresnel) + gloss * 186 + dot * 174;
       const double coating = f.tint ? brightness * .32 + ((f.tint >> (16 - k * 8)) & 255) *
                                       (.30 + .62 * film) + gloss * 105 + dot * 90 : brightness;
-      *channels[k] = clampByte((coating * alpha + *channels[k] * dest * (1 - alpha)) / total);
+      const double colour=coating+refracted[k]*back*.72;
+      *channels[k] = clampByte((colour * alpha + *channels[k] * dest * (1 - alpha)) / total);
     }
     output.a = clampByte(total * 255);
+    if (id&&alpha>dest*(1-alpha)) *id=2;
   }
 };
 

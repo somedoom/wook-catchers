@@ -1,4 +1,5 @@
 import {packColour} from './colour.js';
+import {encodeLoop} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 
 const supportedMode=value=>value===0||value===7||value===20;
@@ -56,7 +57,9 @@ export function captureCheckpoint(state,{mode,material,size,fold,grid,colour,ori
  return data.slice(0,offset);
 }
 
-export function encodeCheckpointLoop(legacy,{initial,clips,checkpoint}) {
+export function encodeCheckpointLoop({initial,clips,checkpoint,timedClips},style,finish) {
+ if(timedClips===null)return null;
+ if(timedClips)clips=timedClips;
  if(!checkpoint||!supportedMode(initial.mode)||!supportedMaterial(initial.material))return null;
  let ticks=0;
  for(const clip of clips){
@@ -67,6 +70,7 @@ export function encodeCheckpointLoop(legacy,{initial,clips,checkpoint}) {
     return null;
   }
  }
+ const legacy=encodeLoop({initial,clips},style,finish);
  const gradeBytes=legacy[4]===1?6:0;
  const size=legacy.length+gradeBytes+checkpoint.length+8;
  if(!ticks||ticks>720||size>256*1024)return null;
@@ -74,7 +78,7 @@ export function encodeCheckpointLoop(legacy,{initial,clips,checkpoint}) {
  data.set(legacy);
  if(gradeBytes)data.set([0,100,100,0,100,100],legacy.length);
  if(legacy[4]<3)data[10]=100;
- data[4]=11;
+ data[4]=timedClips?12:11;
  data.set(checkpoint,legacy.length+gradeBytes);
  new DataView(data.buffer).setUint32(size-8,checkpoint.length,true);
  data.set([83,78,80,49],size-4); // SNP1

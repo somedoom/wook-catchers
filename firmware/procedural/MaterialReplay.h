@@ -42,7 +42,7 @@ class MaterialReplay {
     grid_ = 2;
     folds_ = loop_.settings().folds;
     tint_ = 0;
-    clock_ = 0;
+    clock_ = batchTime_ = 0;
     palettes_.clear();
     first_ = loop_.checkpointSize() != 0;
     if (available_ && first_ && !restoreCheckpoint()) available_ = false;
@@ -57,12 +57,11 @@ class MaterialReplay {
       first_ = false;
       return true;
     }
+    if (loop_.settings().version >= 12) return true;
     // Legacy files carry a 12-Hz event time. Give each event the same five
     // 60-Hz physics substeps on the host and on the target.
     for (int i = 0; i < 60 / Loop::fps; ++i) {
-      soap_.step(mode_,flowTime_,folds_,
-                 [&](SoapFilm* films,size_t count){glitter_.step(work_,mode_,flowTime_,folds_,films,count);},
-                 [&](const SoapFilm& film){glitter_.recoil(film);});
+      step();
       flowTime_ += materialStep;
       clock_ += materialStep;
     }
@@ -88,7 +87,7 @@ class MaterialReplay {
   PaletteBank palettes_;
   Grade grade_;
   uint32_t tint_ = 0;
-  double flowTime_ = 0, clock_ = 0;
+  double flowTime_ = 0, clock_ = 0, batchTime_ = 0;
   uint8_t mode_ = 20, grid_ = 2, folds_ = 10;
   bool available_ = false, first_ = false;
 
@@ -139,7 +138,8 @@ class MaterialReplay {
       case Op::Material: return supportedMaterial(cue.a);
       case Op::Stamp: case Op::Line: case Op::Origin: case Op::Reset: case Op::Rim:
       case Op::Fold: case Op::Colour: case Op::Size: case Op::Tint: case Op::NaturalTint:
-      case Op::Pop: case Op::Grid: case Op::Palette: case Op::Swatch: case Op::Phase: return true;
+      case Op::Pop: case Op::Grid: case Op::Palette: case Op::Swatch: case Op::Phase:
+      case Op::Clock: case Op::Physics: case Op::BrushDetail: case Op::BrushFine: return true;
       default: return false;
     }
   }
@@ -154,9 +154,23 @@ class MaterialReplay {
 
   static uint32_t rgb(Cue cue) { return uint32_t(cue.a) << 16 | uint32_t(cue.b) << 8 | cue.c; }
 
+  void step() {
+    soap_.step(mode_,flowTime_,folds_,
+               [&](SoapFilm* films,size_t count){glitter_.step(work_,mode_,flowTime_,folds_,films,count);},
+               [&](const SoapFilm& film){glitter_.recoil(film);});
+  }
+
   void apply(Cue cue) {
     const auto recoil=[&](const SoapFilm& film){glitter_.recoil(film);};
     switch (cue.op) {
+      case Op::Clock:
+        batchTime_ = cue.wide() / 1e8;
+        clock_ += batchTime_;
+        return;
+      case Op::Physics:
+        for (uint8_t i = 0; i < cue.a; ++i) step();
+        if (cue.b) flowTime_ += batchTime_;
+        return;
       case Op::Mode: mode_ = cue.a; break;
       case Op::Grid: grid_ = cue.a; break;
       case Op::Fold: folds_ = cue.a; break;

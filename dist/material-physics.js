@@ -231,7 +231,9 @@ export function makeMaterialPhysics({iris=false}={}) {
     release() { lastBead = null; matter.release(); },
     advance(dt,flow=null) {
       remainder += clamp(dt, 0, .16);
-      while (remainder + 1e-9 >= STEP) { step(flow); remainder -= STEP; }
+      let steps=0;
+      while (remainder + 1e-9 >= STEP) { step(flow); remainder -= STEP; steps++; }
+      return steps;
     },
     clear() {
       bubbles.length = honey.length = threads.length = bursts.length = 0;

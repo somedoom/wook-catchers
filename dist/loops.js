@@ -84,43 +84,91 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25 };
 
-export function makeLoopRecording(initial) {
- const clips = [];
- let pending = [], previous = null;
- let brushSize = initial.materialSize ?? 100;
- function add(type, a = 0, b = 0, c = 0) {
-  pending.push(command[type], a, b, c);
+function makeClipCapture() {
+ const clips=[];
+ let pending=[];
+ return {clips,
+  add(type,a,b,c){pending.push(command[type],a,b,c);},
+  capture(newClip){
+   if(newClip||!clips.length)clips.push({ticks:0,nextTick:0,bytes:[]});
+   const clip=clips.at(-1);
+   if(pending.length){
+    const delay=clip.ticks-clip.nextTick;
+    if(delay>0xffffff)throw new RangeError('Loop clip is too long.');
+    if(delay)clip.bytes.push(command.wait,delay&255,(delay>>>8)&255,delay>>>16);
+    for(const byte of pending)clip.bytes.push(byte);
+    clip.nextTick=clip.ticks;
+    pending=[];
+   }
+   clip.ticks++;
+  }
+ };
+}
+
+export function makeLoopRecording(initial,{timed=false}={}) {
+ const legacy=makeClipCapture();
+ let trace=timed?makeClipCapture():null, traceCues=0, captured=0, previous=null, tracePrevious=null;
+ let brushSize=initial.materialSize??100;
+ function traceCue(type,a=0,b=0,c=0) {
+  if(!trace)return;
+  if(++traceCues>65536){trace=null;return;}
+  trace.add(type,a,b,c);
+ }
+ function add(type,a=0,b=0,c=0) {
+  legacy.add(type,a,b,c);
+  if(type!=='tempo')traceCue(type,a,b,c);
+ }
+ function clock(dt) {
+  const units=Math.round(dt*1e8);
+  traceCue('clock',units&255,(units>>>8)&255,units>>>16);
+ }
+ function physics(steps,advanceFlow) {
+  traceCue('physics',steps,Number(advanceFlow));
  }
  function position(point) {
   return [point.x, point.y].map(value => Math.max(0, Math.min(239, Math.round(value))));
  }
- function brush(point, pressure, from, rim, size=brushSize) {
+ function tracePosition(type,point,pressure=0) {
+  const x=Math.round(point.x),y=Math.round(point.y),p=Math.round(pressure*255);
+  const detail=value=>Math.max(-32768,Math.min(32767,Math.round(value*65536)))+32768;
+  const dx=detail(point.x-x),dy=detail(point.y-y),dp=detail(pressure*255-p);
+  traceCue('brushDetail',dx>>>8,dy>>>8,dp>>>8);
+  if((dx|dy|dp)&255)traceCue('brushFine',dx&255,dy&255,dp&255);
+  traceCue(type,x,y,p);
+ }
+ function brush(point,pressure,from,rim,size=brushSize) {
   if(size!==brushSize){add('size',size);brushSize=size;}
-  const [x, y] = position(point);
-  if (from) {
-   const [fromX, fromY] = position(from);
-   if (previous?.[0] !== fromX || previous?.[1] !== fromY) add('origin', fromX, fromY);
+  pressure=Math.max(0,Math.min(1,pressure));
+  const [x,y]=position(point);
+  if(from){
+   const [fromX,fromY]=position(from);
+   if(previous?.[0]!==fromX||previous?.[1]!==fromY)legacy.add('origin',fromX,fromY,0);
+   if(trace&&(tracePrevious?.x!==from.x||tracePrevious?.y!==from.y))
+    tracePosition('origin',from);
   }
-  if (rim) add('rim');
-  add(from ? 'line' : 'stamp', x, y, Math.round(255 * Math.max(0, Math.min(1, pressure))));
-  previous = [x, y];
+  if(rim)add('rim');
+  const type=from?'line':'stamp';
+  legacy.add(type,x,y,Math.round(255*pressure));
+  if(trace){
+   tracePosition(type,point,pressure);
+   tracePrevious={x:point.x,y:point.y};
+  }
+  previous=[x,y];
  }
  function capture(newClip) {
-  if (newClip || !clips.length) clips.push({ ticks: 0, nextTick: 0, bytes: [] });
-  const clip = clips.at(-1);
-  if (pending.length) {
-   const delay = clip.ticks - clip.nextTick;
-   if (delay > 0xffffff) throw new RangeError('Loop clip is too long.');
-   if (delay) clip.bytes.push(command.wait, delay & 255, (delay >>> 8) & 255, delay >>> 16);
-   for (const byte of pending) clip.bytes.push(byte);
-   clip.nextTick = clip.ticks;
-   pending = [];
+  legacy.capture(newClip);
+  if(trace){
+   trace.capture(newClip);
+   if(++captured===1)tracePrevious=null;
+   if(captured>720)trace=null;
   }
-  clip.ticks++;
  }
- return { initial, clips, add, brush, capture, get origin(){return previous;} };
+ return {initial,clips:legacy.clips,add,brush,capture,clock,physics,
+  get origin(){return previous;},
+  get timedClips(){return timed?(trace?.clips??null):undefined;}
+ };
 }
 
 export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {

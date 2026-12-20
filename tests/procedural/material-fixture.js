@@ -1,5 +1,5 @@
 async (options) => {
-  const {extended=false,glitter=false,mixed=false,checkpoint=false}=options??{};
+  const {extended=false,glitter=false,mixed=false,checkpoint=false,timed=false}=options??{};
   const {makeLoopRecording,encodeLoop}=await import('./loops.js');
   const {captureCheckpoint,encodeCheckpointLoop}=await import('./loop-checkpoint.js');
   const {makeMaterialPhysics}=await import('./material-physics.js');
@@ -111,7 +111,7 @@ async (options) => {
       else record.add('grid',grid);
     }
     if(checkpoint&&tick===18)record=makeLoopRecording({mode,material,fold:folds,
-      materialSize:size,seed,phase,flowTime});
+      materialSize:size,seed,phase,flowTime},{timed});
     if(tick===18&&physics.bubbles.length){
       const b=extended?physics.bubbles.find(b=>b.tint?.palette):physics.bubbles[0];
       if(b){record.add('pop',Math.round(b.x),Math.round(b.y),Math.round(b.r));
@@ -120,11 +120,24 @@ async (options) => {
     if(tick===22){tint=0;palette=null;record.add('naturalTint');if(mixed)chooseMaterial(4);place(83,80,181);}
     if(tick===63){record.add('reset');physics.clear();mode=20;grid=2;folds=10;tint=0;palette=null;flowTime=clock=0;phase=.65;seed=10;}
     if(tick===65){place(22,119,208);place(120,119,220,true);}
-    record.capture(tick===0||tick===8||tick===63||checkpoint&&tick===18);
-    for(let i=0;i<5;i++){
-      physics.advance(1/60,mode!==20?flow.set(mode,flowTime,folds,{}):null);
-      flowTime+=1/60;clock+=1/60;
+    if(timed && tick>=18){
+      function batch(dt,advanceFlow,action){
+        record.clock(dt);
+        clock+=dt;
+        action?.();
+        const steps=physics.advance(dt,mode!==20?flow.set(mode,flowTime,folds,{}):null);
+        if(advanceFlow)flowTime+=dt;
+        record.physics(steps,advanceFlow);
+      }
+      batch(tick%2?.039:.054,tick%3!==0);
+      batch(tick%2?.037:.031,true,tick===19?()=>place(146.1250152587890625,111.25,175.25,true):null);
+    }else{
+      for(let i=0;i<5;i++){
+        physics.advance(1/60,mode!==20?flow.set(mode,flowTime,folds,{}):null);
+        flowTime+=1/60;clock+=1/60;
+      }
     }
+    record.capture(tick===0||tick===8||tick===63||checkpoint&&tick===18);
     if(checkpoint && tick<18)continue;
     if(checkpoint && tick===18)record.checkpoint=captureCheckpoint(physics.checkpoint(),{
       mode,material,size,fold:folds,grid,seed,phase,flowTime,brushDistance:remainder,
@@ -136,8 +149,10 @@ async (options) => {
     for(const b of physics.bursts)telemetry.push(['b',b.x,b.y,b.r,b.phase,b.age,b.vx,b.vy,b.duration]);
     for(const b of physics.bodies)telemetry.push(['g',b.x,b.y,b.r,b.vx,b.vy,b.age,b.angle,b.spin]);
     tints.push([frame,...physics.bubbles.map(b=>tintNow(b.tint)),-1,...physics.bursts.map(b=>tintNow(b.tint))]);
-    if((mixed?[0,4,6,8,18,22,57,63,94,95]:glitter?[0,4,8,18,22,63,95]:extended?[4,6,8,18,22,46,63]:[0,4,6,8,18,22,46,57,63,94,95]).includes(tick))capture(frame);
+    if(timed||(mixed?[0,4,6,8,18,22,57,63,94,95]:glitter?[0,4,8,18,22,63,95]:extended?[4,6,8,18,22,46,63]:[0,4,6,8,18,22,46,57,63,94,95]).includes(tick))capture(frame);
   }
   const legacy=encodeLoop(record,0);
-  return {file:encode(checkpoint?encodeCheckpointLoop(legacy,record):legacy),snapshots,telemetry,tints};
+  return {file:encode(checkpoint?encodeCheckpointLoop(record,0):legacy),
+    legacyCheckpoint:timed?encode(encodeCheckpointLoop({...record,timedClips:undefined},0)):null,
+    snapshots,telemetry,tints};
 }

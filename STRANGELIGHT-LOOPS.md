@@ -2,9 +2,24 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Download now**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Procedural input timing, version 12
+
+The firmware-simulator download uses version 12. It keeps the version 11 starting checkpoint, then records Studio’s physics updates and fractional pointer inputs in their original order within the 12 Hz clips. The original browser frame player, preset packs and device USB transfer use their existing formats.
+
+| Opcode | Arguments | Action |
+| ---: | --- | --- |
+| 22 | Unsigned little-endian 24-bit integer | Advance the palette clock by this many 10 ns units, up to 0.16 seconds. |
+| 23 | Substep count, advance-flow flag, reserved zero | Run 1–10 fixed 60 Hz physics steps with the current mode and flow time. If the advance-flow flag is 1, increment the flow clock by the interval from opcode 22 after the substeps. |
+| 24 | X, Y and pressure residual high bytes | Supply the upper bytes of three unsigned biased 16-bit residuals for the following origin, stamp or line. |
+| 25 | X, Y and pressure residual low bytes | Supply the lower bytes for opcode 24. Omit opcode 25 when all lower bytes are zero. |
+
+Pair each opcode 22 with opcode 23 within the same recorded tick. Other cues may run between them, so an input can see the updated palette clock ahead of its physics batch. The clock does not advance a second time when integrating the substeps. Restore the checkpoint for the first captured tick and consume that tick’s cues without replaying them.
+
+Combine each residual’s two bytes, subtract 32,768 and divide by 65,536. Add each offset to the corresponding byte of the following origin, stamp or line, then divide pressure by 255. Clamp coordinates to 0–240 and pressure to 0–1. Coordinates may use byte 240 in this version. An origin ignores its pressure residual. A rim cue can precede the residual bytes for its line.
+
 ## Procedural starting state, version 11
 
-**Export → Download for firmware simulator** produces `wook_procedural.bin` for takes of up to 720 recorded ticks that use Soap Bubbles and Glitter in Free Play, Mirror Tiles or Kaleidoscope. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
+The firmware simulator accepts procedural captures of up to 720 recorded ticks that use Soap Bubbles and Glitter in Free Play, Mirror Tiles or Kaleidoscope. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. The existing **Download now**, browser save, preset packs and USB transfer retain their existing formats.
 
 The version 11 header, clips and six colour bytes use the version 10 layout. The 28-byte header always includes brush size. Append a procedural checkpoint after the colour bytes, then put its byte count as an unsigned 32-bit integer and the literal ASCII `SNP1` at the end of the file. Cap the whole file at 256 KiB. All numeric fields use little-endian order. Each RGB triplet is three bytes in red, green, blue order.
 
@@ -22,7 +37,7 @@ The version 11 header, clips and six colour bytes use the version 10 layout. The
 
 A tint starts with a one-based palette index, followed by its binary64 phase in stops, wrapped within that palette's length at capture time. Index zero is followed by a 32-bit tint. The tint is zero for Natural or is RGB with bit 24 set for a fixed tint. The active palette uses zero for Natural. A checkpoint holds at most 155 palette tracks.
 
-Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks use the legacy 12 Hz command timing. The payload contains simulation state and no frame images.
+Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks of version 11 use the legacy 12 Hz command timing. The payload contains simulation state and no frame images.
 
 ## Koi and Anemones, version 10
 

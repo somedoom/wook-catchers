@@ -1005,7 +1005,7 @@ $('play').onclick=()=>{
  closeAudioPreview();
  clearContact();playbackTouch.reset();
  epoch++;state='recording';recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
- recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
+ recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}},{timed:true});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
  if(hasPaint&&isEye(mode))eye.snapshot();
  $('mixHint').textContent='Recording take';clearRail();
@@ -1153,6 +1153,7 @@ function tick(now){
  if(state==='processing')return;
  if(audioMode){drawAudioPreview(now,dt);return;}
  if(!$('jellyTempo').hidden)$('jellyLamp').style.opacity=.17+.83*(.5+.5*Math.cos(2*Math.PI*beatAt(now)))**1.75;
+ if(state==='recording')recording.clock(dt);
  colours.advance(dt);
  if(pendingPop&&now-pendingPop.start>280)resumeBrush();
  if(point&&targetPoint)traceTip(strokeFilter.sample(targetPoint,now,Number($('stability').value)));
@@ -1165,9 +1166,11 @@ function tick(now){
  gesture.held=activePointer!==null;
  const current=mode===2||mode===3?water:mode===FREE_PLAY?null:modeFlow.set(mode,flowTime,fold,gesture);
  if(hasPaint&&isParticleEye(mode))irisParticles.advance(dt,current);
- physics.advance(dt,current);
+ const steps=physics.advance(dt,current);
  if(mode===4&&hasPaint)bloom.advance(dt,state==='recording',current);
- if(!reduced||now-lastActivity<350)flowTime+=dt;
+ const advanceFlow=!reduced||now-lastActivity<350;
+ if(advanceFlow)flowTime+=dt;
+ if(state==='recording')recording.physics(steps,advanceFlow);
  drawLive();
  if(state==='recording'){
   if((mode===4&&hasPaint)||physics.bubbles.length||physics.bursts.length||(hasPaint&&isEye(mode))||now<=settleUntil||now-lastActivity<=320||(frameTotal>0&&now-transitionStart<=TRANSITION_MS)){if(now>=nextSample-1)record(now);}else if(frameTotal)status('Idle · trimming time');
@@ -1214,7 +1217,7 @@ $('export').onclick=()=>{
  const job=++exportJob;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
- const procedural=encodeCheckpointLoop(bytes,recordedLoop);
+ const procedural=encodeCheckpointLoop(recordedLoop,blend,loopGrade);
  $('downloadProceduralLoop').hidden=!procedural;
  $('downloadProceduralLoop').onclick=procedural?()=>{
   downloadLoop(procedural,'wook_procedural.bin');

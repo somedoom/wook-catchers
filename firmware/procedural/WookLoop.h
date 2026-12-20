@@ -19,7 +19,7 @@ struct Source {
 
 enum class Op : uint8_t {
   Wait, Stamp, Line, Origin, Material, Mode, Reset, Rim, Fold, Colour, Size,
-  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid
+  Gaze, Blink, EyePose, Tint, NaturalTint, Palette, Swatch, Phase, Pop, Tempo, Grid, Clock, Physics, BrushDetail, BrushFine
 };
 
 struct Cue {
@@ -77,13 +77,13 @@ class Loop {
     s.folds = h[9]; s.size = s.version >= 3 ? h[10] : 100;
     s.seed = le32(h + 12); s.phase = asFloat(h + 16); s.flowTime = asFloat(h + 20);
     const uint32_t clipCount = le32(h + 24);
-    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 11 ||
+    if (std::memcmp(h, "WOOK", 4) || !s.version || s.version > 12 ||
         h[5] != fps || s.blend > 2 || s.mode > 20 || !material(s.material) ||
         !fold(s.folds) || s.size < 25 || s.size > 250 || h[11] ||
         (s.version < 3 && h[10]) || !std::isfinite(s.phase) ||
         !std::isfinite(s.flowTime) || s.flowTime < 0) return Error::Header;
     uint32_t end = source_.size - (s.version >= 2 ? 6 : 0);
-    if (s.version == 11) {
+    if (s.version >= 11) {
       constexpr uint32_t footerSize = 8;
       constexpr uint32_t minimum = headerSize + 8 + 6 + footerSize;
       uint8_t footer[footerSize];
@@ -113,18 +113,34 @@ class Loop {
 
       uint32_t at = 0;
       uint8_t swatches = 0;
-      bool rim = false;
+      bool rim = false, clockPending = false, brushDetail = false, brushFine = false;
       for (uint32_t j = 0; j < count; ++j, offset += 4) {
         Cue cue{};
         if (!readCue(offset, cue)) return Error::Read;
-        if ((rim && cue.op != Op::Line) || (swatches && cue.op != Op::Swatch))
+        const bool brushPoint = cue.op == Op::Origin || cue.op == Op::Stamp || cue.op == Op::Line;
+        const bool detailCue = cue.op == Op::BrushDetail || cue.op == Op::BrushFine;
+        if ((rim && cue.op != Op::Line && !detailCue) ||
+            (brushDetail && !brushPoint && cue.op != Op::BrushFine) ||
+            (cue.op == Op::BrushFine && (!brushDetail || brushFine)) ||
+            (swatches && cue.op != Op::Swatch))
           return Error::Command;
-        rim = false;
+        if (!detailCue) rim = false;
+        brushDetail = detailCue;
+        brushFine = cue.op == Op::BrushFine;
         if (!validCue(cue)) return Error::Command;
         switch (cue.op) {
           case Op::Wait:
             at += cue.wide();
-            if (!cue.wide() || at >= length || j + 1 == count) return Error::Command;
+            if (clockPending || !cue.wide() || at >= length || j + 1 == count)
+              return Error::Command;
+            break;
+          case Op::Clock:
+            if (clockPending) return Error::Command;
+            clockPending = true;
+            break;
+          case Op::Physics:
+            if (!clockPending) return Error::Command;
+            clockPending = false;
             break;
           case Op::Line:
             if (!hasOrigin) return Error::Command;
@@ -143,7 +159,7 @@ class Loop {
           default: break;
         }
       }
-      if (rim || swatches) return Error::Command;
+      if (rim || swatches || clockPending || brushDetail) return Error::Command;
     }
     if (offset != end) return Error::Trailing;
     if (s.version >= 2) {
@@ -242,15 +258,19 @@ class Loop {
   bool material(uint8_t value) const {
     return value <= (settings_.version >= 10 ? 20 : settings_.version >= 8 ? 18 : 17);
   }
+  bool displayCoordinate(uint8_t value) const {
+    return value < 240 || (settings_.version >= 12 && value == 240);
+  }
   bool validCue(Cue cue) const {
-    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9};
+    static constexpr uint8_t since[] = {1,1,1,1,1,1,1,1,1,2,3,4,4,4,5,5,6,6,6,7,8,9,12,12,12,12};
     const auto code = static_cast<uint8_t>(cue.op);
     if (code >= sizeof since || since[code] > settings_.version) return false;
     const auto a = cue.a, b = cue.b, c = cue.c;
     switch (cue.op) {
-      case Op::Wait: case Op::Tint: case Op::Swatch: case Op::Phase: return true;
-      case Op::Origin: return a < 240 && b < 240 && !c;
-      case Op::Stamp: case Op::Line: return a < 240 && b < 240;
+      case Op::Wait: case Op::Tint: case Op::Swatch: case Op::Phase:
+      case Op::BrushDetail: case Op::BrushFine: return true;
+      case Op::Origin: return displayCoordinate(a) && displayCoordinate(b) && !c;
+      case Op::Stamp: case Op::Line: return displayCoordinate(a) && displayCoordinate(b);
       case Op::Material: return material(a) && !b && !c;
       case Op::Mode: return a <= 20 && !b && !c;
       case Op::Reset: case Op::Rim: case Op::NaturalTint: return !a && !b && !c;
@@ -264,6 +284,8 @@ class Loop {
       case Op::Pop: return a < 240 && b < 240 && c;
       case Op::Tempo: return a >= 40 && a <= 220 && !c;
       case Op::Grid: return a && a <= 6 && !b && !c;
+      case Op::Clock: return cue.wide() <= 16000000;
+      case Op::Physics: return a >= 1 && a <= 10 && b <= 1 && !c;
     }
     return false;
   }

@@ -2139,6 +2139,7 @@ def main():
                     check_koi_motion(page, executable)
                     check_anemone_motion(page, executable)
                     check_reef_raster(page, executable)
+                    assert native_output(executable,b"",["path-winding"]).returncode==0
                     check_jelly_motion(page, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))

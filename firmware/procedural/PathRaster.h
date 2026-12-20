@@ -85,7 +85,13 @@ class PathRaster {
   struct Scratch {
     Outline outline;
     std::array<Point,188> transformed;
-    double intersections[188],coverage[displaySide];
+    struct Crossing {
+      double x;
+      int direction;
+      bool operator<(Crossing other) const { return x<other.x; }
+    };
+    Crossing intersections[188];
+    double coverage[displaySide];
   };
   std::unique_ptr<Scratch> scratch_;
 
@@ -139,11 +145,10 @@ class PathRaster {
 
   void paint(int x,int y,Rgba colour,double coverage,bool premultiplied=false) {
     if (screen_&&!premultiplied) {
-      const auto alpha=clampByte(colour.a*coverage);
-      if (!alpha) return;
-      const double strength=alpha/255.0;
-      colour={clampByte(colour.r*strength),clampByte(colour.g*strength),clampByte(colour.b*strength),alpha};
-      coverage=1;
+      // Preserve coverage until the screen blend. First premultiply the
+      // source paint, then scale it by the path's coverage.
+      const double strength=colour.a/255.0;
+      colour={clampByte(colour.r*strength),clampByte(colour.g*strength),clampByte(colour.b*strength),colour.a};
     }
     if (clipped_) {
       if (screen_) screen(tile(x,y),colour,coverage);
@@ -178,11 +183,17 @@ class PathRaster {
         size_t n=0;
         for (size_t i=0,j=path.size-1;i<path.size;j=i++) {
           const auto a=p[i],b=p[j];
-          if ((a.y>scan)!=(b.y>scan)) intersections[n++]=a.x+(b.x-a.x)*(scan-a.y)/(b.y-a.y);
+          if ((a.y>scan)!=(b.y>scan))
+            intersections[n++]={a.x+(b.x-a.x)*(scan-a.y)/(b.y-a.y),a.y<b.y?1:-1};
         }
         std::sort(intersections,intersections+n);
-        for (size_t i=1;i<n;i+=2) {
-          const auto x0=intersections[i-1],x1=intersections[i];
+        // Canvas uses nonzero winding for fills. Loops in a folded arm
+        // can cross each other without cutting a hole in the stroke.
+        int winding=0;
+        for (size_t i=1;i<n;++i) {
+          winding+=intersections[i-1].direction;
+          if (!winding) continue;
+          const auto x0=intersections[i-1].x,x1=intersections[i].x;
           const int first=std::max(region.left,int(std::floor(x0))),last=std::min(region.right,int(std::ceil(x1)));
           for (int x=first;x<last;++x) coverage[x]+=std::min(x1,x+1.0)-std::max(x0,double(x));
         }
@@ -207,11 +218,13 @@ class PathRaster {
     fillShade(path,frame,[&](Point){return colour;});
   }
 
-  const Outline& strokeOutline(const Path& line,double width,bool closed,bool round) {
+  const Outline& strokeOutline(const Path& line,double width,bool closed,bool round,bool roundJoins=false) {
     auto& path=scratch_->outline;
     path.size=0;
     const size_t size=line.size;
     const double half=width*.5;
+    // Keep room for the two offset edges and the round caps.
+    size_t extras=path.points.size()-2*(size+unsigned(closed))-(round&&!closed?14:0);
     for (unsigned side=0;side<2;++side) {
       const size_t count=closed?size+1:size;
       for (size_t j=0;j<count;++j) {
@@ -219,8 +232,22 @@ class PathRaster {
         const auto p=line.points[i];
         const auto before=normal(p-line.points[(i+size-1)%size]);
         const auto after=normal(line.points[(i+1)%size]-p);
-        const auto offset=closed|| (i>0&&i+1<size)?join(before,after,half):(i?before:after)*half;
-        path.add(side?p-offset:p+offset);
+        const bool joined=closed||(i>0&&i+1<size);
+        const double turn=before.x*after.y-before.y*after.x;
+        if (roundJoins&&joined&&extras&&((side==0?turn:-turn)>.12)) {
+          const auto first=side?after*(-1):before,last=side?before*(-1):after;
+          const double angle=std::atan2(first.y,first.x);
+          const double sweep=std::atan2(first.x*last.y-first.y*last.x,first.x*last.x+first.y*last.y);
+          const int segments=std::min(int(extras),int(std::ceil(std::abs(sweep)*3)));
+          for (int j=0;j<=segments;++j) {
+            const double a=angle+sweep*j/segments;
+            path.add(p+Point{std::cos(a)*half,std::sin(a)*half});
+          }
+          extras-=segments;
+        } else {
+          const auto offset=joined?join(before,after,half):(i?before:after)*half;
+          path.add(side?p-offset:p+offset);
+        }
       }
       if (round&&!closed) {
         const auto p=line.points[side?0:size-1];
@@ -236,8 +263,9 @@ class PathRaster {
   }
 
   template<class Transform>
-  void stroke(const Path& line,const Transform& frame,double width,Rgba colour,bool closed=false,bool round=false) {
-    fill(strokeOutline(line,width,closed,round),frame,colour);
+  void stroke(const Path& line,const Transform& frame,double width,Rgba colour,
+              bool closed=false,bool round=false,bool roundJoins=false) {
+    fill(strokeOutline(line,width,closed,round,roundJoins),frame,colour);
   }
 
   void detailStroke(const Path& path,const Frame& frame,double width,Rgba colour,bool closed=false,bool round=false) {

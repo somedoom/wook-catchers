@@ -68,14 +68,14 @@ class JellyRaster : public PathRaster {
         path.quad({a.x,a.y},{(double(a.x)+n.x)*.5,(double(a.y)+n.y)*.5},4);
       }
       path.add(end);
-      const auto& outline=strokeOutline(path,r*(thick?.19:.066),false,true);
+      const auto& outline=strokeOutline(path,r*(thick?.19:.066),false,true,true);
       fillShade(outline,coordinates,[&](Point p){
         const auto delta=p-start;
         const double t=length?jellyUnit((delta.x*line.x+delta.y*line.y)/length):0;
         const auto tint=t<.56?mix(main,accent,t/.56):mix(accent,{},(t-.56)/.44);
         return opacity(tint,tint.a/255.0*(.19+.37*light));
       });
-      stroke(path,coordinates,std::max(.35,r*(thick?.048:.024)),opacity(thick?ice:main,.23+.37*light),false,true);
+      stroke(path,coordinates,std::max(.35,r*(thick?.048:.024)),opacity(thick?ice:main,.23+.37*light),false,true,true);
       for (int j=1;j<=parts;++j) {
         const auto n=nodes[j];
         const double f=double(j)/parts,wave=pulse(beat-(.71+.18*std::cos(arm.phase))*f+.085*std::sin(arm.phase));
@@ -117,8 +117,8 @@ class JellyRaster : public PathRaster {
         const double angle=.6+j*(tau-1.2)/24,u=w*.19*std::cos(angle),v=w*.21*std::sin(angle);
         lens.add({u,v});
       }
-      stroke(lens,frame,.093*r,opacity(accent,.37+.5*light),false,true);
-      stroke(lens,frame,.028*r,opacity(ice,.37+.5*light),false,true);
+      stroke(lens,frame,.093*r,opacity(accent,.37+.5*light),false,true,true);
+      stroke(lens,frame,.028*r,opacity(ice,.37+.5*light),false,true,true);
     }
   }
 
@@ -141,7 +141,7 @@ class JellyRaster : public PathRaster {
     const Frame body({b.x,b.y},jelly.angle,1),bell(body.place({0,shape.lip}),jelly.angle,1);
     Path farRim;
     fringe(farRim,w,depth,r,b.phase,jelly.turn,-1);
-    stroke(farRim,bell,std::max(.45,r*.045),opacity(accent,.42+.38*light),false,true);
+    stroke(farRim,bell,std::max(.45,r*.045),opacity(accent,.42+.38*light),false,true,true);
     horseshoes(bell,w,h,depth,r,b.phase+jelly.age*.14,light,accent,ice);
 
     Path hull;
@@ -158,7 +158,7 @@ class JellyRaster : public PathRaster {
     --hull.size;
     const double outlineWidth=std::max(.6,r*.054);
     const auto outline=opacity(main,.4+.59*light);
-    stroke(hull,bell,outlineWidth,outline,true);
+    stroke(hull,bell,outlineWidth,outline,true,false,true);
     ray({-w,0},{w,0},bell,outlineWidth,outline);
     if (!beginClip(hull,bell)) return;
     for (int y=clip_.top;y<clip_.bottom;++y)
@@ -168,7 +168,7 @@ class JellyRaster : public PathRaster {
       Path rib;
       rib.add({x*.09,top+.06*h});
       rib.cubic({x*.61,top},{x*(1.02+shape.curl),-.46*h},{x,depth*std::sin(a)+.07*r},12);
-      stroke(rib,bell,std::max(.3,r*(i%4?.016:.032)),opacity(i%2?accent:ice,(i%2?.18:.28)+.24*light),false,true);
+      stroke(rib,bell,std::max(.3,r*(i%4?.016:.032)),opacity(i%2?accent:ice,(i%2?.18:.28)+.24*light),false,true,true);
     }
     for (int j=0;j<26;++j) {
       const double a=b.phase+j*2.399963,q=std::sqrt((j+.5)/26);
@@ -180,10 +180,10 @@ class JellyRaster : public PathRaster {
     endClip(hull,bell);
     Path nearRim;
     fringe(nearRim,w,depth,r,b.phase,jelly.turn,1);
-    stroke(nearRim,bell,std::max(.55,r*.046),opacity(ice,.51+.45*light),false,true);
+    stroke(nearRim,bell,std::max(.55,r*.046),opacity(ice,.51+.45*light),false,true,true);
     Path shine;
     shine.add({-.79*w,-.46*h});shine.quad({-.56*w,-.91*h},{-.16*w,-.93*h},16);
-    stroke(shine,bell,r*.058,opacity(ice,.48+.43*light),false,true);
+    stroke(shine,bell,r*.058,opacity(ice,.48+.43*light),false,true,true);
   }
 };
 

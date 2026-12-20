@@ -33,6 +33,27 @@ static int mirror(int grid) {
   return 0;
 }
 
+class WindingProbe : public wook::PathRaster {
+ public:
+  int run() {
+    if (!prepare()) return 2;
+    const Point corners[]={{24,24},{40,24},{40,40},{24,40}};
+    Path doubled,cancelled;
+    for (const auto p:corners) { doubled.add(p); cancelled.add(p); }
+    for (int i=0;i<4;++i) {
+      doubled.add(corners[i]);
+      cancelled.add(corners[(4-i)%4]);
+    }
+    const Frame coordinates({0,0},0,1);
+    fill(doubled,coordinates,rgba(0xffffff));
+    fill(cancelled,Frame({32,0},0,1),rgba(0xffffff));
+    if (!ready()) return 2;
+    std::array<wook::Rgba,wook::displaySide> line{};
+    row(32,line.data(),nullptr,0);
+    return line[32].a==255 && line[64].a==0 ? 0 : 3;
+  }
+};
+
 static int irisPigment(int mode,char** settings) {
   constexpr int pixels=wook::displaySide*wook::displaySide;
   std::vector<wook::Rgba> input(pixels),output(pixels);
@@ -491,6 +512,7 @@ static int inkFields() {
 }
 
 int main(int argc, char** argv) {
+  if (argc==2 && std::strcmp(argv[1],"path-winding")==0) return WindingProbe().run();
   if (argc==10 && std::strcmp(argv[1],"iris-pigment")==0) return irisPigment(std::atoi(argv[2]),argv+3);
   if (argc==2 && std::strcmp(argv[1],"ink-fields")==0) return inkFields();
   if (argc == 4 && std::strcmp(argv[1], "touch") == 0) return touch(std::atoi(argv[2]),std::atoi(argv[3]),false);

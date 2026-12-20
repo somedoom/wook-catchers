@@ -1252,14 +1252,15 @@ def check_iris_raster(page,executable):
         if len(sampled_inner_errors)==len(cases):
             # Thin arcs and grains occupy too few pixels to move the frame
             # mean far when the blend and sample coverage are out of order.
-            limit={5:1320,15:980,16:325}[mode]
+            limit={5:1320,15:650,16:250}[mode]
             assert sum(sampled_inner_errors)<limit, (mode,sampled_inner_errors)
             if mode==5:
                 assert core_grain_errors<20,core_grain_errors
         if mode!=5:
             # Count only the visible stroke outside the lens. The full-frame
             # mean otherwise hides errors where the two lids meet at a blink.
-            assert bright_lid_errors < (400 if mode==15 else 25), (mode,bright_lid_errors)
+            lid_limit = (90 if test["sampled"] else 400) if mode==15 else 25
+            assert bright_lid_errors < lid_limit, (mode,bright_lid_errors)
     print("PASS fixed-source eye projection, corneal highlights and eyelids through six poses.")
     # Colour at the source boundary changes sector lighting inside the iris.
     neutral=(120,120,0,0,0,.65)

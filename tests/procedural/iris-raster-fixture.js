@@ -1,8 +1,10 @@
 async ({pose,time,mode,rimPaint=false})=>{
   const {makeIrisView,irisGeometry,samplesIrisClip}=await import('./iris.js');
   const size=240;
-  function context(){const canvas=document.createElement('canvas');canvas.width=canvas.height=size;return canvas.getContext('2d',{willReadFrequently:true});}
-  const source=context(),target=context();
+  function context(options){const canvas=document.createElement('canvas');canvas.width=canvas.height=size;return canvas.getContext('2d',options);}
+  const source=context({willReadFrequently:true});
+  // Exercise sampled vector strokes as well as sampled image clips.
+  const target=context();
   if(rimPaint){
     source.fillStyle='#f9810f';
     source.fillRect(239,102,1,36);

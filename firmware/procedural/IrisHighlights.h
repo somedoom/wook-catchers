@@ -8,10 +8,10 @@ class IrisHighlights {
  public:
   // Studio strokes each solid lid twice, including when the two strokes
   // overlap at a blink. The ends of the open cubic use butt caps.
-  void lids(const EyeGeometry& eye,Rgba* output,Rgba ink) {
+  void lids(const EyeGeometry& eye,Rgba* output,Rgba ink,bool sampled) {
     for (const int side : {-1,1}) {
-      lid(eye,output,ink,side,5,.16);
-      lid(eye,output,ink,side,1.05,eye.slit?.48:.85);
+      lid(eye,output,ink,side,5,.16,sampled);
+      lid(eye,output,ink,side,1.05,eye.slit?.48:.85,sampled);
     }
   }
 
@@ -141,19 +141,60 @@ class IrisHighlights {
     }
   }
 
-  void lid(const EyeGeometry& eye,Rgba* output,Rgba ink,int side,double width,double alpha) {
-    constexpr int segments=60;
-    count_=0;
-    const auto point=[&](int index,double offset){
-      const double t=double(index)/segments,u=1-t,w=eye.width,h=eye.height*3.96;
-      const double x=w*(-u*u*u-1.35*t*u*u+1.44*t*t*u+t*t*t),y=side*h*t*u;
-      const double dx=3*w*(.55*u*u+1.86*u*t+.52*t*t),dy=side*h*(1-2*t);
-      const double normal=offset/std::hypot(dx,dy);
-      return Point{120+x-dy*normal,120+y+dx*normal};
+  void lid(const EyeGeometry& eye,Rgba* output,Rgba ink,int side,double width,double alpha,bool sampled) {
+    const double w=eye.width,h=eye.height*3.96;
+    const auto tangent=[&](double t) {
+      const double u=1-t;
+      return Point{3*w*(.55*u*u+1.86*u*t+.52*t*t),h*(1-2*t)};
     };
-    for (int i=0;i<=segments;++i) points_[count_++]=point(i,width*.5);
-    for (int i=segments;i>=0;--i) points_[count_++]=point(i,-width*.5);
-    raster(output,nullptr,nullptr,[&](int,int,Rgba& pixel,double coverage) { over(pixel,ink,alpha*coverage); });
+    const auto point=[&](double t,double offset) {
+      const double u=1-t,x=w*(-u*u*u-1.35*t*u*u+1.44*t*t*u+t*t*t),y=h*t*u;
+      const auto slope=tangent(t);
+      const double normal=offset/std::hypot(slope.x,slope.y);
+      Point result{120+x-side*slope.y*normal,120+side*y+slope.x*normal};
+      if (sampled) {
+        result.x=std::round(result.x*256)/256;
+        result.y=std::round(result.y*256)/256;
+      }
+      return result;
+    };
+
+    // The sampled stroke subdivides by position and tangent rotation before
+    // snapping the outline vertices to the display's subpixel grid.
+    constexpr int analyticSegments=60;
+    int segments=analyticSegments;
+    std::array<double,analyticSegments+1> parameters;
+    if (sampled) {
+      const double bend=std::hypot(.41*w,1.32*eye.height);
+      segments=int(std::ceil(std::sqrt(3*bend)));
+    }
+    for (int i=0;i<=segments;++i) parameters[i]=double(i)/segments;
+    int last=segments;
+    if (sampled) {
+      const auto start=tangent(0),end=tangent(1);
+      const double first=std::atan2(start.y,start.x),final=std::atan2(end.y,end.x);
+      const double turn=first-final;
+      const double maxTurn=2*std::acos(1-.5/width);
+      const int radial=std::max(1,int(std::ceil(turn/maxTurn)));
+      for (int i=1;i<radial;++i) {
+        const double target=std::tan(first-turn*i/radial);
+        double lo=0,hi=1;
+        for (int step=0;step<24;++step) {
+          const double t=(lo+hi)*.5;
+          const auto slope=tangent(t);
+          if (slope.y>slope.x*target) lo=t;
+          else hi=t;
+        }
+        parameters[++last]=(lo+hi)*.5;
+      }
+      std::sort(parameters.begin(),parameters.begin()+last+1);
+    }
+    count_=0;
+    for (int i=0;i<=last;++i) points_[count_++]=point(parameters[i],width*.5);
+    for (int i=last;i>=0;--i) points_[count_++]=point(parameters[i],-width*.5);
+    raster(output,nullptr,nullptr,[&](int,int,Rgba& pixel,double coverage) {
+      over(pixel,ink,alpha*coverage);
+    },sampled);
   }
 
   static Span circleLine(double x,double y,double radius,double scan) {
@@ -219,14 +260,15 @@ class IrisHighlights {
   }
 
   template<class Paint>
-  void raster(Rgba* output,const EyeGeometry* eye,const IrisClip* sampled,const Paint& paint) {
+  void raster(Rgba* output,const EyeGeometry* eye,const IrisClip* sampled,const Paint& paint,bool sampleStroke=false) {
     const auto bounds=shapeBounds();
     const int first=bounds.left,last=bounds.right;
     if (first>=last) return;
-    const int samples=sampled?4:16;
+    const int samples=sampled||sampleStroke?4:16;
     for (int y=bounds.top;y<bounds.bottom;++y) {
       std::fill(coverage_.begin()+first,coverage_.begin()+last,0);
-      const auto mask=sampled?sampled->at(y):IrisClip::Row{};
+      auto mask=sampled?sampled->at(y):IrisClip::Row{};
+      if (sampleStroke) mask.lens.fill({0,displaySide});
       for (int sub=0;sub<samples;++sub) {
         const double scan=y+(sub+.5)/samples;
         const Span aperture=eye&&!sampled?eyeLine(*eye,scan):Span{0,displaySide};
@@ -240,7 +282,7 @@ class IrisHighlights {
         std::sort(crossings_.begin(),crossings_.begin()+count);
         for (size_t i=1;i<count;i+=2) {
           const auto span=intersect({crossings_[i-1],crossings_[i]},aperture);
-          if (sampled) countSamples(span,sub,mask);
+          if (sampled || sampleStroke) countSamples(span,sub,mask);
           else if (pupil) {
             accumulate({span.left,std::min(span.right,pupil.left)});
             accumulate({std::max(span.left,pupil.right),span.right});

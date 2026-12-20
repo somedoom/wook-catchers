@@ -32,7 +32,7 @@ class IrisRaster {
     if (!properties && !lit) return;
     if (lit) {
       if (eye.grains) dottedLids(eye,output,average(),sampled);
-      else highlights_.lids(eye,output,average());
+      else highlights_.lids(eye,output,average(),sampled);
     }
     const int first=std::max(0,int(std::floor(120-eye.width-3)));
     const int last=std::min(displaySide,int(std::ceil(120+eye.width+3)));

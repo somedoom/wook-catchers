@@ -2030,9 +2030,25 @@ def check_plasma_motion(page,executable):
                     assert len(a)==len(b) and max(abs(x-y) for x,y in zip(a,b))<.00005,(frame,population,a,b)
 
     compare(raw,expected)
-    capped=page.evaluate(fixture,True)
+    capped=page.evaluate(fixture,{"dense":True})
     assert [len(sample["poles"]) for sample in capped["states"]]==[2]*3+[18]*21
     compare(base64.b64decode(capped["file"]),capped["states"])
+    stride = 240*240*4
+    visible = [i+c for i in range(0,stride,4)
+               if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
+               for c in range(3)]
+    for size,sample in ((100,test),(25,page.evaluate(fixture,{"size":25}))):
+        render = native_output(executable,base64.b64decode(sample["file"]),["material-screens"])
+        assert render.returncode == 0 and len(render.stdout) == stride*len(sample["states"])
+        errors = []
+        for shot in sample["frames"]:
+            start = shot["index"]*stride
+            reference = base64.b64decode(shot["rgba"])
+            errors.extend(abs(reference[j]-render.stdout[start+j]) for j in visible)
+        assert len(sample["frames"]) == 4
+        assert sum(value>20 for value in errors) < 300 and max(errors) < 50, (
+            size,sum(value>20 for value in errors),max(errors))
+        print(f"PASS Plasma fine channels and forks at {size}% brush size, maximum RGB error {max(errors)}/255.")
     print("PASS Plasma checkpoint, pole links, recharge, release and retirement, conductive arcs and Moss Gel compression.")
 
 

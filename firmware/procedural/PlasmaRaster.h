@@ -139,6 +139,55 @@ class PlasmaRaster {
     }
   }
 
+  template<size_t N>
+  void hairline(const std::array<Point,N>& points,size_t count,Point origin,Point end,
+                double opacity,Rgba root,Rgba tip,bool forks=false) {
+    const double dx=end.x-origin.x,dy=end.y-origin.y,length=dx*dx+dy*dy;
+    const bool gradient=root.r!=tip.r||root.g!=tip.g||root.b!=tip.b;
+    const auto subpixel=[](double value){return std::trunc(value*64)/64;};
+    // Each segment of a Canvas hairline shares its ink between two pixels
+    // along the minor axis. Separate segments can add light at a crossing.
+    for (size_t i=1;i<count;++i) {
+      if (forks&&i%7==0) continue;
+      auto a=points[i-1],b=points[i];
+      const bool starts=forks?i%7==1:i==1;
+      const bool ends=forks?i%7==6:i+1==count;
+      if (starts||ends) {
+        const double lx=b.x-a.x,ly=b.y-a.y,span=std::hypot(lx,ly);
+        if (!span) continue;
+        // A unit-width round cap contributes the area of a half disk.
+        const double cap=tau/(16*span);
+        if (starts) a={a.x-lx*cap,a.y-ly*cap};
+        if (ends) b={b.x+lx*cap,b.y+ly*cap};
+      }
+      a={subpixel(a.x),subpixel(a.y)};
+      b={subpixel(b.x),subpixel(b.y)};
+      const bool horizontal=std::abs(b.x-a.x)>std::abs(b.y-a.y);
+      if (!horizontal) {std::swap(a.x,a.y);std::swap(b.x,b.y);}
+      if (a.x>b.x) std::swap(a,b);
+      if (a.x==b.x) continue;
+      const double slope=(b.y-a.y)/(b.x-a.x);
+      const int firstMajor=std::max(0,int(std::floor(a.x)));
+      const int lastMajor=std::min(displaySide,int(std::ceil(b.x)));
+      for (int major=firstMajor;major<lastMajor;++major) {
+        const double along=std::min(b.x,major+1.)-std::max(a.x,double(major));
+        const double minor=a.y+slope*(major+.5-a.x)-.5;
+        const int first=int(std::floor(minor));
+        for (int sample=0;sample<2;++sample) {
+          const int x=horizontal?major:first+sample,y=horizontal?first+sample:major;
+          if (x<0||x>=displaySide||y<0||y>=displaySide) continue;
+          const double coverage=along*(sample?minor-first:first+1-minor);
+          auto colour=root;
+          if (gradient) {
+            const double t=((x+.5-origin.x)*dx+(y+.5-origin.y)*dy)/length;
+            colour=mix(root,tip,unit((t-.36)/.54));
+          }
+          add(x,y,colour,opacity*coverage);
+        }
+      }
+    }
+  }
+
   void streamer(Point from,Point to,double t,double size,double seed,double strength,bool bridge,Rgba root,Rgba tip) {
     const double dx=to.x-from.x,dy=to.y-from.y,d=std::hypot(dx,dy);
     if (d<3) return;
@@ -167,13 +216,22 @@ class PlasmaRaster {
         }
       }
     }
-    if (forkCount) stroke(mark(forks,forkCount,.375*width,true),from,to,.75*width,strength*.55,root,tip);
+    if (forkCount) {
+      const double forkWidth=.75*width;
+      if (forkWidth<=1) hairline(forks,forkCount,from,to,forkWidth*strength*.55,root,tip,true);
+      else stroke(mark(forks,forkCount,forkWidth*.5,true),from,to,forkWidth,strength*.55,root,tip);
+    }
     const auto region=mark(path,steps+1,4*width);
-    stroke(region,from,to,8*width,.074*strength,root,tip);
-    stroke(region,from,to,4*width,.17*strength,root,tip);
-    stroke(region,from,to,1.8*width,.74*strength,root,tip);
+    const auto paint=[&](double spread,double opacity,Rgba start,Rgba end) {
+      const double weight=spread*width;
+      if (weight<=1) hairline(path,steps+1,from,to,weight*opacity*strength,start,end);
+      else stroke(region,from,to,weight,opacity*strength,start,end);
+    };
+    paint(8,.074,root,tip);
+    paint(4,.17,root,tip);
+    paint(1.8,.74,root,tip);
     const auto core=color(0xfff6ff);
-    stroke(region,from,to,.66*width,.92*strength,core,core);
+    paint(.66,.92,core,core);
     glow(to,7*width,tip,strength*.81);
     if (bridge) glow(spark,5*width,root,strength*.64);
   }

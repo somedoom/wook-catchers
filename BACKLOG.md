@@ -12,6 +12,8 @@ Procedural exports retain the specific soap film Studio popped when two films ov
 
 Pixel Melt retains the quantized alpha and premultiplied colour of the source texture as its tiles fade into falling drops. Browser comparisons still track differences in the live material that supplies those tiles.
 
+Plasma's thin channels and forks use the same directional ink coverage as Studio's hairlines. Crossing segments retain their additive light.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

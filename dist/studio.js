@@ -18,6 +18,7 @@ const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
 import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
+import {bookmark,closeTake} from './loop-return.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
 import {createPlaybackTouch} from './playback-touch.js';
 import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,foldCounts,liveBanks,liveModes,visibleModes,playbackModes,touchTuning} from './touch-controls.js';
@@ -49,7 +50,7 @@ $('jellyTap').onclick=()=>{
  setTempo(taps.length<2?bpm:60000*(taps.length-1)/(now-taps[0]),true);
 };
 let activePointer=null,point=null,keyboard={x:120,y:120},flowTime=0,strokeTick=0,lastActivity=-Infinity;
-let recording, recordedLoop;
+let recording, recordedLoop, opening, ending;
 const pupilPoses=new WeakMap(),irisFrames=new WeakMap();
 let state='live',clips=[],timeline=[],forceClip=false,epoch=0,playStart=0,frameTotal=0,nextSample=-Infinity,lastRecorded=-Infinity;
 const screen=$('screen'),ctx=screen.getContext('2d',{willReadFrequently:true});
@@ -680,7 +681,13 @@ function clearRail(){
 function drawClipRail(frames){
  const rail=$('clipRail');clearRail();
  const counts=[];
- for(const frame of frames)counts[frame.clip]=(counts[frame.clip]||0)+1;
+ let closing=0;
+ for(const frame of frames){
+  if(frame.returning)closing++;
+  else counts[frame.clip]=(counts[frame.clip]||0)+1;
+ }
+ const clipCount=counts.length;
+ if(closing)counts.push(closing);
  let offset=0;
  counts.forEach((count,index)=>{
   const segment=document.createElement('span');
@@ -692,10 +699,13 @@ function drawClipRail(frames){
    const img=document.createElement('img');img.alt='';img.src=url;segment.append(img);
   }
   offset+=count;
-  segment.title='Clip '+(index+1)+' · '+(count/FPS).toFixed(1)+' s';
+  const returning=index===clipCount;
+  if(returning)segment.classList.add('loop-return');
+  segment.title=(returning?'Return to opening':'Clip '+(index+1))+' · '+(count/FPS).toFixed(1)+' s';
   rail.append(segment);
  });
- $('mixHint').textContent=counts.length+' '+(counts.length===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s';
+ rail.title=closing?'Return to opening · '+(closing/FPS).toFixed(1)+' s':'';
+ $('mixHint').textContent=clipCount+' '+(clipCount===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s'+(closing?' · ↻ '+(closing/FPS).toFixed(1)+' s':'');
 }
 function populateBlends(){
  const host=$('blends');
@@ -998,12 +1008,12 @@ function startPlayback(){
  activeMode=null;
  lastRelease=-Infinity;
  followFrame(timeline[0].a,playStart);
- status('Looping · '+blends[blend][0]);controls();
+ status(timeline.some(frame=>frame.b)?'Clip blend · '+blends[blend][0]:'Looping');controls();
 }
 $('play').onclick=()=>{
  closeAudioPreview();
  clearContact();playbackTouch.reset();
- epoch++;state='recording';recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
+ epoch++;state='recording';opening=ending=null;recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
  if(hasPaint&&isEye(mode))eye.snapshot();
@@ -1018,9 +1028,22 @@ async function stop(){
  state='processing';controls();
  try{
   if(!frameTotal){state='live';if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
-  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready,glowPhase);recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
+  status('Closing loop…');
+  const ready=await Promise.all(clips.map(c=>Promise.all(c)));
+  timeline=await closeTake(makeTimeline(ready,glowPhase),ending,opening,studioLight,(blob,info)=>{
+   const {mode,fold,pose,profile,pupil,particles,beat}=info;
+   frameModes.set(blob,{mode,fold,pose});
+   if(profile)responses.set(blob,profile);
+   if(particles)irisFrames.set(blob,particles);
+   if(pupil)pupilPoses.set(blob,pupil);
+   if(beat!==undefined)glowPhase.set(blob,beat);
+  });
+  recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
- }catch{state='live';status('Capture failed. Try another take.');controls();}
+ }catch(error){
+  console.error('Loop finalization failed',error);
+  state='live';status('Capture failed. Try another take.');controls();
+ }finally{opening=ending=null;}
 }
 $('stop').onclick=stop;
 $('replay').onclick=()=>state==='playback'?live():startPlayback();
@@ -1032,7 +1055,7 @@ $('clearLoop').onclick=()=>{
  activeMode=previousFrame=displayedFrame=null;
  previewFrames.clear();previousTouch.reset();
  clearRail();updateTime(0);
- $('mixHint').textContent='No take recorded';
+ $('mixHint').textContent='No take recorded';$('clipRail').title='';
  if(state==='playback')live();
  else controls();
  status('Loop cleared');
@@ -1056,6 +1079,10 @@ function record(now){
   else if(isEye(mode))irisView(target,layer,mode,geometry(),true);
   else target.drawImage(warpMaterials(layer,mode,mode===2?flowTime:flowTime+phase,fold,gesture,true),0,0);
  },mode===4);
+ const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
+ ending=bookmark(source,mode,fold,flowTime+phase,phaseNow,gesture,canvasGrade,response,now-transitionStart<TRANSITION_MS);
+ ending.pose=pose;ending.bpm=bpm;
+ opening??=ending;
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
  const pupil=mode===16||mode===15?{x:eye.pose.x,y:eye.pose.y}:null;
  clips.at(-1).push(frame.then(blob=>{
@@ -1111,12 +1138,12 @@ function tick(now){
   }
   if(first.ready){
    previewCtx.drawImage(first.canvas,0,0);
-   if(second.ready&&i!==next){
+   if(second.ready&&i!==next&&next!==0){
     previewCtx.globalAlpha=position%1;
     previewCtx.drawImage(second.canvas,0,0);
     previewCtx.globalAlpha=1;
    }
-   const nearest=timeline[second.ready&&position%1>=.5?next:i];
+   const nearest=timeline[second.ready&&next!==0&&position%1>=.5?next:i];
    followFrame(nearest.t>.5?nearest.b:nearest.a,now);
   }
   const mix=Math.min(1,Math.max(0,(now-handoffStart)/180));
@@ -1128,7 +1155,7 @@ function tick(now){
    touchLayerCtx.drawImage(screen,0,0);
   }
   const recorded=frameModes.get(displayedFrame);
-  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
+  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready&&next!==0?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
    activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
@@ -1195,13 +1222,14 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p></details>
  <details><summary>Capture and replay</summary>
  <p>Choose Play &amp; capture before drawing. Paint already on the display stays in your preview and is left out of the take.</p>
- <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Choose a blend and press Replay. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
+ <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Studio builds a return to the opening as it finishes the take. Blend affects only cuts between clips. Press Replay to check the join. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
  <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
  <details><summary>Use a local track</summary>
  <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
+import {downloadAnimation} from './loop-png.js';
 import {downloadLoop,saveLoop} from './loop-files.js';
 const exportDialog=$('exportLoop');
 let exportJob=0;
@@ -1209,8 +1237,25 @@ $('export').onclick=()=>{
  const job=++exportJob;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
- $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+bytes.length.toLocaleString()+' bytes';
- $('exportNote').textContent='Loops saved for firmware stay in this browser.';
+ $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
+ const note='PNG and Save for firmware keep the finished animation. The .bin stores gestures only.'+
+  (timeline.length>720?' This loop exceeds the 60 s USB limit.':'');
+ $('exportNote').textContent=note;
+ const animation=$('downloadAnimation');
+ animation.disabled=false;
+ animation.onclick=async()=>{
+  animation.disabled=true;
+  try{
+   await downloadAnimation(playback,progress=>{
+    if(!exportDialog.open||job!==exportJob||$('cacheLoop').disabled)return false;
+    $('exportNote').textContent='Preparing animation · '+progress+'%';
+    return true;
+   });
+   if(job===exportJob)$('exportNote').textContent=note;
+  }catch{
+   if(job===exportJob)$('exportNote').textContent='Couldn’t create the animation. Your take is still here.';
+  }finally{if(job===exportJob)animation.disabled=false;}
+ };
  $('exportChoices').hidden=false;
  $('exportSaved').hidden=true;
  $('downloadLoop').onclick=()=>{
@@ -1231,7 +1276,7 @@ $('export').onclick=()=>{
    $('exportDone').focus();
   }catch{
    if(job!==exportJob)return;
-   $('exportNote').textContent='Couldn’t save in this browser. Download now or free up space and try again.';
+   $('exportNote').textContent='Couldn’t save in this browser. Download a copy or free up space and try again.';
   }finally{save.disabled=false;}
  };
  exportDialog.showModal();
@@ -1239,7 +1284,7 @@ $('export').onclick=()=>{
 $('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
 exportDialog.onclose=()=>{
  if(exportDialog.open)return;
- $('downloadLoop').onclick=$('cacheLoop').onclick=null;
+ exportJob++;$('downloadAnimation').onclick=$('downloadLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');

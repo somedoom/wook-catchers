@@ -19,8 +19,8 @@
       <button id="clearLoop" type="button" disabled>Clear loop</button>
     </div>
   </div>
-  <div class="take-strip" aria-label="Captured clip timeline"><div id="clipRail"></div><span id="playhead" hidden></span><span id="mixHint" role="status">No take recorded</span></div>
-  <div class="deck-settings"><button id="sendLoop" disabled aria-haspopup="dialog">Send loop</button><div class="blend-setting"><span>Blend</span><div id="blends" role="group" aria-label="Playback blend"></div></div>
+  <div class="take-strip" aria-label="Captured clip timeline"><div class="clip-track"><div id="clipRail"></div><span id="playhead" hidden></span></div><span id="mixHint" role="status">No take recorded</span></div>
+  <div class="deck-settings"><button id="sendLoop" disabled aria-haspopup="dialog">Send loop</button><div class="blend-setting"><span title="Only between clips">Clip blend</span><div id="blends" role="group" aria-label="Blend between clips"></div></div>
   <div class="touch-setting"><button id="colourToggle" aria-expanded="false" aria-controls="colourPanel"><span class="wheel" aria-hidden="true"></span>Colour</button><span id="touchHint" hidden></span><a class="touch-guide" href="touchback.html" target="_blank" rel="noopener">Adaptive touchback</a></div></div>
   <details class="response-tools"><summary>Touch tuning</summary>
    <div id="touchTuning"></div>
@@ -120,9 +120,10 @@
 <script type="module" src="studio.js?v=desk6"></script><link rel="stylesheet" href="pendant.css?v=4">
 <dialog id="exportLoop" aria-labelledby="exportTitle">
  <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
- <div id="loopFile"><strong>wook_loop.bin</strong><span id="fileInfo"></span></div>
+ <div id="loopFile"><strong>Captured loop</strong><span id="fileInfo"></span></div>
  <div id="exportChoices">
-  <button id="downloadLoop" autofocus><img src="assets/paint-desk/disk.svg" alt="">Download now</button>
+  <button id="downloadAnimation" type="button" autofocus>Download looping PNG</button>
+  <button id="downloadLoop"><img src="assets/paint-desk/disk.svg" alt="">Commands (.bin)</button>
   <button id="cacheLoop"><img src="assets/paint-desk/folder.svg" alt="">Save for firmware</button>
  </div>
  <p id="exportNote" role="status"></p>

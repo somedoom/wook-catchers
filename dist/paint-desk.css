@@ -66,7 +66,9 @@
 .paint-desk main button:not(:disabled):hover {background-color: #f8f2da;color: var(--ink);border-color: var(--edge)}
 .paint-desk #studio :is(button:active,button[aria-pressed=true]):not(:disabled):not(.blend) {box-shadow: var(--sink)}
 .paint-desk .take-strip {background: #312d40;border-color: #4b4459;height: 17px}
-.paint-desk #mixHint {color: #eee6db;background: #312d40;font-size: 10px}
+.paint-desk .clip-segment.loop-return {border-left: 2px solid #7cfed8;border-bottom: 2px solid #7cfed8}
+.paint-desk .clip-track {display:flex;position:relative;flex:1;min-width:0;align-self:stretch}
+.paint-desk #mixHint {position:static;flex:none;color: #eee6db;background: #312d40;font-size: 10px}
 .paint-desk .deck-settings {padding: 3px 9px;gap: 8px;justify-content: flex-start;flex-wrap: wrap}
 .paint-desk .touch-setting {margin-left: auto}
 .paint-desk .blend-setting>span,.paint-desk .response-tools,.paint-desk .touch-guide {color: var(--muted)}

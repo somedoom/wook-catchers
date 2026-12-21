@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import {body,tau,steps,clamp} from './form.js';
 import {face,foot} from './face.js';
+import {coat} from './coats.js';
 import {Flight} from './flight.js';
 import {horizon,motes} from './sky.js';
 
@@ -12,16 +13,16 @@ const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPrefe
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFSoftShadowMap;
 scene.fog=new T.FogExp2(0x60647b,.018);
-const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.16,side:T.DoubleSide});
-const light=new T.DirectionalLight(0xffebc6,2.4);
+const {material,depth,wind}=coat();
+const light=new T.DirectionalLight(0xffebce,2.98);
 light.position.set(-4,9,5);
 light.castShadow=true;
 light.shadow.mapSize.set(1024,1024);
 Object.assign(light.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.5,far:24});
 light.shadow.normalBias=.022;light.shadow.bias=-.00013;
-const rim=new T.DirectionalLight(0xffab64,3.1);
+const rim=new T.DirectionalLight(0xffb364,3.85);
 rim.position.set(-4,4,-7);
-scene.add(new T.HemisphereLight(0xffede5,0xc39aba,1.43),light,rim);
+scene.add(new T.HemisphereLight(0xbad7ff,0xa37689,1.14),light,rim);
 const time=horizon(scene), dust=motes(scene);
 const flight=new Flight();
 const spine=body(material), skull=face(material);
@@ -40,6 +41,7 @@ scene.add(pearl,lantern,ring,wave);
 function render(){
   const samples=flight.samples,t=flight.age;
   time.value=t;
+  wind.set(t,.147*Math.sin(t*1.46)-.118*flight.turn,.121*Math.sin(t*1.95)+flight.affection*.122);
   for(let i=0;i<=steps;i++){
     const joint=spine.skeleton.bones[i];
     joint.position.copy(samples[i].p);
@@ -54,8 +56,10 @@ function render(){
   feet.forEach((leg,i)=>{
     const joint=spine.skeleton.bones[i<2?19:76];
     leg.position.copy(joint.position);leg.quaternion.copy(joint.quaternion);
-    leg.rotateX(.42+.37*Math.sin(1.73*t+i*2.5));
-    leg.rotateZ(.18*Math.cos(t*2.11+i*5.67));
+    const side=i%2?1:-1, phase=1.52*t-(i<2?0:2.45)+side*.41;
+    const tuck=clamp((flight.speed-1.6)*.19);
+    leg.rotateX(.41+.31*tuck+.17*Math.sin(phase));
+    leg.rotateZ(side*(.09*Math.cos(phase+.8)-.11*tuck)+flight.turn*.09);
   });
   pearl.position.copy(flight.touch);lantern.position.copy(flight.touch);
   const glow=clamp(flight.lure*1.6);
@@ -119,6 +123,7 @@ document.querySelector('#call').onclick=()=>flight.call();
 const paint=[],swatches=[],indexByColor=new Map(),tint=new T.Color();
 scene.traverse(mesh=>{
   if(mesh.material!==material)return;
+  mesh.customDepthMaterial=depth;
   const attr=mesh.geometry.attributes.color;
   const ids=new Uint32Array(attr.count);
   for(let i=0;i<attr.count;i++){

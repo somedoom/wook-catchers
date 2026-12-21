@@ -24,7 +24,7 @@ Open **Visit Chumbii** in Interaction modes to see the jelly in open water. Lead
 
 ## Visit Ember
 
-Choose **Dragon** in the title bar, or open the Studio URL with `#dragon` at the end. Tap the sky to summon a pearl. Drag it slowly to lead Ember, hold still to let him coil, or draw a circle around the sky to send a glint down his back as he spirals. Stroke near his face to make him close his eyes. Use **Scales** to change his colours. The browser remembers your choice and either endpoint restores red and gold.
+Choose **Dragon** in the title bar, or open the Studio URL with `#dragon` at the end. Tap the sky to summon a pearl. Drag it slowly to lead Ember, hold still to let him coil, or draw a circle around the sky to send a glint down his back as he spirals. Stroke slowly near his face to watch the lids slide over his eyes. Watch his legs tuck closer as he speeds up. Use **Scales** to change his colours. The browser remembers your choice and either endpoint restores red and gold.
 
 **Studio** takes you back to the paint desk. The dragon requires WebGL 2 and loads only when opened. Like Chumbii, he lives outside the recorded mode bank and does not export to the pendant.
 

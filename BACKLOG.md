@@ -8,6 +8,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 12 choices.
 
 Every mode starts black. Deposited material supplies the visible shape, colour and texture. Apply the mode to the material and leave unoccupied pixels black.
 
+## December 13, 2026
+
+Local dragon study on codex/chumbii. Inspect the new facial scales, blink, curled talons, leg tuck and finer tail in motion. Check side views for whisker intersections and watch the tail during tight turns on a physical phone. This is browser-only work.
+
 ## December 11, 2026
 
 Ember is a separate browser pet. The Dragon button opens a WebGL sky with a touch-controlled pearl, coiling, spiral flight, slow strokes and a saved scale colour. Check sustained performance on physical phones and tight reversals with the feathered tail in view. The pendant has no dragon mode. Its playback and export formats are unchanged.

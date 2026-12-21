@@ -340,7 +340,8 @@ def check_dragon(page):
         frame.locator("#guide button").click()
         frame.locator("#home").click()
         page.locator("#dragonDialog").wait_for(state="hidden")
-        assert page.locator("#dragonDialog iframe").get_attribute("src") is None
+        # The close event that unloads WebGL runs after the dialog hides.
+        page.locator("#dragonDialog iframe:not([src])").wait_for(state="attached")
     print("PASS Ember flight, gestures, colour memory and return at two widths", flush=True)
 
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=10"><link rel="stylesheet" href="paint-desk.css?v=5"><link rel="icon" href="assets/paint-desk/palette.png"><link rel="stylesheet" href="medusa.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=10"><link rel="stylesheet" href="paint-desk.css?v=6"><link rel="icon" href="assets/paint-desk/palette.png"><link rel="stylesheet" href="medusa.css"></head>
 <body class="paint-desk">
 <header class="desk-header">
  <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><div class="launchers"><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button><a class="orbit" href="orbit.html" target="_blank" rel="noopener"><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer</a><a class="ouro" href="ouroboros.html" target="_blank" rel="noopener"><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros</a></div></div>
@@ -96,6 +96,19 @@
       <button id="audioDrop" type="button">Change track</button>
       <input id="audioFile" type="file" accept="audio/*,.aac,.aif,.aiff,.flac,.m4a,.mp3,.oga,.ogg,.opus,.wav,.webm" aria-label="Choose an audio track" hidden>
     </div>
+    <div id="layerPanel">
+      <div class="layer-bar"><strong>Layer mixer</strong><canvas id="mixMonitor" width="160" height="160" aria-hidden="true"></canvas><button type="button" id="layerMix" aria-pressed="false">Mix layers</button></div>
+      <div id="layerTools" hidden>
+        <p>The six tiles set the first layer. Drift follows playback.</p>
+        <div id="soundLayers"></div>
+        <div class="layer-bar drift-row">
+          <label><input id="mixDrift" type="checkbox" checked>Drift</label>
+          <label>Depth <input type="range" id="mixDepth" value="45"><output id="depthValue">45%</output></label>
+        </div>
+        <div class="layer-bar"><button type="button" id="mixShuffle">Shuffle unlocked</button><button type="button" id="mixUndo">Undo shuffle</button></div>
+        <p>Lock keeps a layer steady through drift and shuffle. Hidden layers stay out of the mix.</p>
+      </div>
+    </div>
   </div>
 </div>
 </div>
@@ -130,7 +143,7 @@
   </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
-<script type="module" src="studio.js?v=desk6"></script><link rel="stylesheet" href="pendant.css?v=4">
+<script type="module" src="studio.js?v=desk7"></script><link rel="stylesheet" href="pendant.css?v=4">
 <dialog id="exportLoop" aria-labelledby="exportTitle">
  <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
  <div id="loopFile"><strong>Captured loop</strong><span id="fileInfo"></span></div>

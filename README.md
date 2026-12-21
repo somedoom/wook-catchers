@@ -24,6 +24,10 @@ The full desk opens first. Choose Canvas for the pendant and mixer. Materials an
 
 Audio opens a separate view of the same display. Make a loop returns to the desk and points to Play & capture. A local track works independently of a canvas recording. Choose a track, set A and B and switch visualizers. Finish any capture before entering Audio. Return to studio pauses the track and keeps your canvas and take.
 
+In **Audio → Mix layers**, choose up to three visualizers. Each layer has a visibility checkbox and an opacity slider. Choosing a visualizer already in use swaps the layers. Tap ripple or vortex and drag the kaleidoscope on the main display. The smaller phone preview follows the mix.
+
+Drift changes angle, scale and brightness during playback. Turn it off to hold the current transformation. Lock a layer to exclude it from drift and shuffle. Shuffle prefers one broad texture with finer rings or lines and leaves hidden layers alone. Undo shuffle restores the previous choices and opacities. A/B cycling changes only the visible, unlocked first layer and skips modes already used in the mix. Press **Layers on** to return to single mode to cycle all six. Mix settings last until reload and stay separate from loop exports.
+
 The strip under the pendant identifies your brush and effect even when you browse a different shelf. Hover over the display to see pixel coordinates. In Help, open a topic for gesture tips. Choose a visualizer to preview it, then use Choose track or drop a local file onto the audio controls. The timeline and A/B controls appear once a track is loaded. Return to studio pauses the file and focuses the display again. Picking a material also goes back to live painting.
 
 On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank, mode and audio visualizer. The selected material has a green check mark.

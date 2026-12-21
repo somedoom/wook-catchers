@@ -409,3 +409,27 @@ body[data-view=audio] #studio .audio-preview-heading h2 {line-height:1.35}
 @media(max-width:374px){
  .launchers a,.paint-desk #visitChumbii{flex-direction:column;gap:1px}
 }
+
+/* Audio layers share the transport and the round preview. */
+#layerPanel {grid-column:1/-1;min-width:0;border:1px solid var(--edge);background:#ede6f3;box-shadow:var(--lift);padding:7px}
+#layerPanel .layer-bar,#layerPanel label {display:flex;align-items:center;gap:7px}
+#layerPanel .layer-bar {justify-content:space-between;flex-wrap:wrap}
+#layerPanel strong {font:14px var(--pixel)}
+#layerPanel button {min-height:32px}
+#layerPanel #layerMix,#layerPanel #mixShuffle {background:#c2efdd;color:#22362f}
+#layerPanel :is(select,label,output,p) {font:13px/1.3 system-ui}
+#layerPanel .sound-layer {display:grid;grid-template-columns:22px minmax(0,1fr) 70px;align-items:center;gap:4px 7px;border-top:1px solid #c2b3cc;padding:6px 0}
+#layerPanel select {min-width:0;width:100%;height:31px;background:var(--paper);color:var(--ink);border:1px solid var(--edge);box-shadow:var(--sink)}
+#layerPanel .sound-layer label {grid-column:2/-1}
+#layerPanel input[type=range] {min-width:0;flex:1;width:100%;accent-color:#714996}
+#layerPanel input[type=checkbox] {width:17px;height:17px;accent-color:#553985}
+#layerPanel output {width:39px;text-align:right}
+#layerPanel p {margin:5px 0}
+#layerPanel .drift-row {border-block:1px solid #c2b3cc;padding:7px 0;margin-bottom:7px}
+#layerPanel .drift-row label:last-child {flex:1;min-width:125px}
+#mixMonitor {display:none}
+@media(max-width:850px){
+ #layerPanel:has(#layerMix[aria-pressed=true]) #mixMonitor {display:block;width:clamp(78px,24vw,118px);aspect-ratio:1;border-radius:50%;border:2px solid var(--edge);background:black;box-shadow:var(--sink)}
+ #layerPanel .layer-bar:first-child {position:sticky;top:0;z-index:2;background:#ede6f3;padding-block:3px}
+ #layerPanel .layer-bar:first-child strong {font-size:12px}
+}

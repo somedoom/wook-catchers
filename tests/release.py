@@ -399,6 +399,41 @@ def use_silent_track(page):
     print("Audio transport uses a silent test track", flush=True)
 
 
+def check_audio_layers(page):
+    q = page.locator
+    q("#layerMix").click()
+    modes = q("#soundLayers select")
+    def snapshot():
+        return modes.evaluate_all("rows=>rows.map(s=>[s.value,s.parentElement.querySelector('input[type=range]').value])")
+    assert modes.count() == 3
+    q("#soundLayers button").first.click()
+    original = snapshot()
+    q("#mixShuffle").click()
+    changed = snapshot()
+    assert original[0] == changed[0] and changed != original
+    assert len({row[0] for row in changed}) == 3
+    q("#mixUndo").click()
+    assert snapshot() == original
+    modes.nth(1).select_option(original[0][0])
+    assert snapshot()[0][0] == original[1][0]
+    q("#mixDrift").uncheck()
+    q("#mixDepth").fill("70")
+    assert q("#depthValue").inner_text() == "70%"
+    q("#mixDrift").check()
+    page.set_viewport_size({"width":390,"height":844})
+    q("#mixMonitor").wait_for()
+    assert page.evaluate("document.body.scrollWidth<=innerWidth")
+    for box in q("#soundLayers input[type=checkbox]").all():
+        box.uncheck()
+    page.wait_for_function("""()=>!document.querySelector('#screen').getContext('2d')
+        .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3 && v>0)""")
+    for box in q("#soundLayers input[type=checkbox]").all():
+        box.check()
+    page.set_viewport_size({"width":1440,"height":980})
+    q("#layerMix").click()
+    print("PASS audio layers, locks, shuffle, undo, drift controls and black empty mix", flush=True)
+
+
 def check_audio_collapse(page):
     q = page.locator
     audio, toggle = q("#audioTrack"), q("#audioToggle")
@@ -1012,6 +1047,7 @@ def smoke(url):
             button.click()
         use_silent_track(page)
         page.wait_for_function("document.querySelector('#audioTrack').currentTime > 0")
+        check_audio_layers(page)
         check_audio_collapse(page)
         q("#audioBack").click()
         page.set_viewport_size({"width":390,"height":850})

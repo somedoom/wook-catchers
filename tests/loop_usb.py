@@ -17,6 +17,7 @@ def check_loop_usb(browser, url):
           writable:new WritableStream({write(bytes){
             if(!n) {
               const line=new TextDecoder().decode(bytes);
+              if(line==='WOOK?\\n'){reply('ERROR');return;}
               if(!/^LOOP1 [0-9]{3}\\n$/.test(line))throw Error('header');
               n=Number(line.slice(6));reply('NEXT 0');return;
             }

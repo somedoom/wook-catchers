@@ -50,7 +50,7 @@ function loopRow(file){
   try{
    const playback=await getFrames(file.id);
    if(!playback){await refresh();return;}
-   await prepareLoop(playback.timeline,playback.blend,playback.colour);
+   await prepareLoop(playback.timeline,playback.blend,playback.colour,file.procedural??file.bytes);
   }catch{failure('Couldn’t open this loop. Try again in the browser where you saved it.');}
  });
  action('Remove',async()=>{

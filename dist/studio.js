@@ -1317,7 +1317,8 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 import {prepareLoop} from './loop-usb.js';
-$('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
+$('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},
+ encodeCheckpointLoop(recordedLoop,blend,loopGrade)??encodeLoop(recordedLoop,blend,loopGrade));
 import {downloadLoop,saveLoop,simulatorLink} from './loop-files.js';
 const exportDialog=$('exportLoop');
 let exportJob=0;

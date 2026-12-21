@@ -149,3 +149,7 @@ Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and r
 The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
+
+### Local procedural USB transfer
+
+Send loop now negotiates WOOK1 on the procedural receiver. It sends the saved state-bearing WOOK recording when available and keeps the original command file readable. The existing LOOP1 devices receive the compatible frame path and show its touch limitation. The local Loop 4 receiver acknowledges a session load after checking the complete payload. The preview remains separate from the installed library.

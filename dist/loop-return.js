@@ -9,6 +9,7 @@ import {particleFrame} from './iris-particles.js';
 import {isEye} from './eye-motion.js';
 import {makeModeFlow} from './mode-flow.js';
 import {makeResponseRecorder} from './material-touch.js';
+import {drawGrains,makeGrainReturn} from './pixel-melt.js';
 import {transport} from './loop-transport.js';
 
 const {abs,min,max,sin,cos,hypot,PI}=Math,TAU=PI*2;
@@ -201,12 +202,24 @@ export async function closeTake(list,last,first,light,remember){
   const outgoing=difference(a,await pixels(ctx,list.at(-2).a));
   if(gap<=min(incoming,outgoing)*1.05)return list;
  }
- const count=min(24,max(5,Math.ceil(gap*.16)+(compatible?3:8)));
+ const grainJoin=last.mode===9&&first.mode===9&&last.pose?.bank&&last.pose.bank===first.pose?.bank&&
+   !last.transition&&!first.transition;
+ const count=min(24,max(grainJoin?17:5,Math.ceil(gap*.16)+(compatible?3:8)));
  const seconds=(count+1)/FPS;
  let paint;
- if(compatible)paint=makeReturnPainter(last,first,seconds,light);
+ if(grainJoin){
+  const project=makeGrainReturn(last.pose,first.pose,seconds);
+  paint=(target,t)=>{
+   const pose=project(t);
+   drawGrains(target,pose);
+   const colour=numeric(last.colour,first.colour,ease(t));
+   colour.hue=cyclic(last.colour.hue,first.colour.hue,ease(t),360);
+   grade(target,colour);
+   return {mode:9,fold:last.fold,pose};
+  };
+ }else if(compatible)paint=makeReturnPainter(last,first,seconds,light);
  else{
-  // Sealed petals and melted tiles no longer have a live dish. Carry their
+  // Sealed petals and changes of projection have no shared dish. Carry their
   // actual projected parcels across the change of coordinates instead.
   const move=transport({...last,pixels:a},{...first,pixels:b});
   const image=ctx.createImageData(240,240);

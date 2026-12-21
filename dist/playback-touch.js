@@ -1,3 +1,4 @@
+import {makeGrainTouch} from './pixel-melt.js';
 import {makePatternTouch,isPattern} from './pattern-touch.js';
 import {makeMaterialTouch} from './material-touch.js';
 import {createSpecialEyeTouch} from './special-eye-touch.js';
@@ -21,6 +22,7 @@ const rippleShapes = {
 export function createPlaybackTouch(output) {
  const pattern=makePatternTouch(output,samplePixel);
  const motion=makeMaterialTouch(samplePixel);
+ const grains=makeGrainTouch(output);
  const iris=createIrisTouch(output);
  const special=createSpecialEyeTouch(output,samplePixel);
  const usesSpecial=()=>['compound','stardust','oracle'].includes(mode);
@@ -41,7 +43,7 @@ export function createPlaybackTouch(output) {
  }
 
  function reset(next = mode) {
-  special.reset();iris.reset();motion.reset();pattern.reset();
+  grains.reset();special.reset();iris.reset();motion.reset();pattern.reset();
   mode = next;
   eyePoint=null;winceStart=gazeUntil=-Infinity;gazeX=gazeY=dilation=0;
   stroke = releaseAt = null;
@@ -61,6 +63,7 @@ export function createPlaybackTouch(output) {
   if(mode==='kaleidoscope')touchAngle=angle(point);
   stroke={origin:point,dragged:false,lastMove:-Infinity};
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
+  if(mode==='melt')grains.start(point);
   if(isPattern(mode))return pattern.start(point,now);
   if(usesSpecial())return special.start(point,now);
   if(mode==='iris')return iris.start(point,now);
@@ -78,6 +81,7 @@ export function createPlaybackTouch(output) {
   if(distance(point,stroke.origin)>5)stroke.dragged=true;
   if(stroke.dragged){stroke.lastMove=now;stroke.rendered=false;}
   motion.move(point);
+  if(mode==='melt')grains.move(point);
   if(isPattern(mode))return pattern.move(point);
   if(usesSpecial())return special.move(point);
   if(mode==='iris')return iris.move(point);
@@ -127,6 +131,7 @@ export function createPlaybackTouch(output) {
  function finish(now,cancelled){
   releaseAt=stroke=null;
   motion.end(now,cancelled);
+  if(mode==='melt')grains.end(now);
   if(isPattern(mode))return pattern.end(now,cancelled);
   if(usesSpecial())return special.end(now,cancelled);
   if(mode==='iris')return iris.end(now,cancelled);
@@ -154,12 +159,16 @@ export function createPlaybackTouch(output) {
   rotation = scale = morph = hue = 0;
  }
 
- function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null) {
+ function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null, sensor=null) {
   if(releaseAt!==null){
    if(!stroke.rendered)releaseAt=Math.max(releaseAt,now+48);
    if(now>=releaseAt)finish(now,false);
   }
   if(stroke)stroke.rendered=true;
+  if(mode==='melt'&&pose?.bank){
+   if(!grains.draw(now,elapsed,pose,sensor))output.drawImage(source.canvas,0,0);
+   return;
+  }
   const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
   source=motion.draw(source,now,elapsed,profile,strength,mode==='tiles' ? pose?.grid??2 : 1);
   if(isPattern(mode))return pattern.draw(source,now,elapsed,mode,pose);

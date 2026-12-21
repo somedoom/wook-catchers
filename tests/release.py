@@ -1002,6 +1002,8 @@ def smoke(url):
         from pendant import check_pendant
         check_pendant(browser, url)
         from loop_usb import check_loop_usb
+        from pixel_melt import check_pixel_melt
+        check_pixel_melt(browser, url)
         check_loop_usb(browser, url)
         check_mirrors(page)
         check_clear_loop(page)

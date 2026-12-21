@@ -48,9 +48,20 @@ In the browser, draw a circle around a spiral to send bodies through a black hol
 
 **Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
 
+### Pixel melt
+
+Choose **Motion → Pixel melt**. Paint a material, or switch in with an existing scene. The artwork breaks into small grains. Each keeps its own colour and source patch. They roll, collide, settle against the curved rim and stay there until disturbed.
+
+- Choose **Tilt** and drag the display toward the low side. A point near the centre makes the surface nearly level. You can also focus the display and use the arrow keys. **Flip** reverses gravity.
+- **Phone tilt** requests orientation access on compatible devices. Tip the phone to steer while painting. Use manual Tilt if motion events are unavailable. **Paint** returns the display to drawing.
+- **Re-form** draws the grains back to their original patches and holds them there. **Melt again** releases the same grains. The dish holds up to 1,900 grains. Reset clears the canvas.
+- Hold or drag on replay to tip the current pile. Let go to rejoin the moving recording. Enable Phone tilt again for motion-controlled playback. Interactive replay leaves the saved frames intact.
+
+Capture tilt and re-forming with the looping PNG or rendered USB output. The gesture-only .bin file omits these controls and the grain bed. This is a browser simulation. A physical pendant needs its own motion input and compatible playback.
+
 ### Closing a take
 
-**Stop** builds the return once so you can judge it before saving. Studio keeps the opening and ending samples, including any paint already on the screen. For matching modes it steers the material bodies back into place, refolds the pattern and moves ink between footprints. When the projection changes, or for Prism bloom and Pixel melt, it moves the coloured parts of the displayed image into their opening positions. A large change of scene can still look like a morph.
+**Stop** builds the return once so you can judge it before saving. Studio keeps the opening and ending samples, including any paint already on the screen. For matching modes it steers the material bodies back into place, refolds the pattern and moves ink between footprints. Within one Pixel melt dish, the closing movement follows the grains through the collision solver and guides them back to the opening positions. When the projection changes, the dish is replaced or Prism bloom is sealed, it moves the coloured parts of the displayed image into their opening positions. A large change of scene can still look like a morph.
 
 A take that already joins can play as drawn. Otherwise the return adds 5–24 frames at 12 fps, up to two seconds. **Clip blend** only affects cuts inside a recording. Replay and export reuse the finished frames. Live touch during replay stays interactive and separate from the recording.
 

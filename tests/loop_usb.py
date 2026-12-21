@@ -4,6 +4,79 @@ import zlib
 from pathlib import Path
 from zipfile import ZipFile
 
+
+def check_animation(data, count):
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    pos = 8
+    controls = sequence = 0
+    loops = None
+    while pos < len(data):
+        length, kind = struct.unpack_from('>I4s', data, pos)
+        end = pos + 8 + length
+        payload = data[pos+8:end]
+        assert zlib.crc32(data[pos+4:end]) == struct.unpack_from('>I', data, end)[0]
+        if kind == b'acTL':
+            loops = struct.unpack('>II', payload)
+        if kind in (b'fcTL', b'fdAT'):
+            assert struct.unpack_from('>I', payload)[0] == sequence
+            sequence += 1
+        if kind == b'fcTL':
+            assert struct.unpack_from('>IIIIHHBB', payload, 4) == (240,240,0,0,1,12,0,0)
+            controls += 1
+        pos = end + 4
+    assert kind == b'IEND' and loops == (count, 0) and controls == count
+
+
+def check_return(page):
+    page.evaluate("""async () => {
+        const {makeTimeline, captureFrame} = await import('./loops.js');
+        const {closeTake} = await import('./loop-return.js');
+        const a = Array.from({length:18},()=>({})), b = a.map(()=>({}));
+        const cuts = makeTimeline([a,[],b]);
+        if(cuts[0].a!==a[0] || cuts.at(-1).a!==b.at(-1) || cuts.at(-1).b ||
+           cuts.filter(f=>f.b).length!==6) throw Error('Only overlap internal cuts');
+        const c = document.createElement('canvas');
+        c.width = c.height = 240;
+        const ctx = c.getContext('2d',{willReadFrequently:true});
+        async function dot(x) {
+            ctx.fillStyle='black'; ctx.fillRect(0,0,240,240);
+            ctx.fillStyle='white'; ctx.fillRect(x-9,111,18,18);
+            return captureFrame(c);
+        }
+        const start = await dot(60), end = await dot(180);
+        const one = makeTimeline([[start,end,start]]);
+        if(one.length!==3 || one.some(f=>f.b) || await closeTake(one)!==one)
+            throw Error('Already closed take changed');
+        const samples = makeTimeline([[start,end]]);
+        const frames = await closeTake(samples,{mode:9},{mode:20},null,()=>{});
+        if(frames[0].a!==start || frames[1].a!==end || frames.length<=2 ||
+           !frames.slice(2).every(f=>f.returning && !f.b && f.a!==start))
+            throw Error('Endpoints lost or duplicate opening');
+        const mid = await createImageBitmap(frames[1+Math.floor((frames.length-1)/2)].a);
+        ctx.drawImage(mid,0,0); mid.close();
+        const lit = (x,w)=>ctx.getImageData(x,90,w,60).data.some((v,i)=>i%4===0 && v>100);
+        if(!lit(98,44) || lit(45,30) || lit(165,30)) throw Error('Ghosted endpoints');
+
+        // Same-mode closure must redraw the bubble from its stored body.
+        // The white square in the captured samples must become a hollow film.
+        const {makeMaterialPhysics} = await import('./material-physics.js');
+        const {bookmark} = await import('./loop-return.js');
+        const sim = makeMaterialPhysics();
+        sim.emit(2,60,120,.6,42,{dx:0,dy:0,scale:1,held:false});
+        const mark = x=>{
+            Object.assign(sim.bubbles[0],{x,y:120,vx:0,vy:0,r:15});
+            const sample=bookmark(sim,20,4,0,0,{x,y:120},{hue:0,brightness:100,saturation:100});
+            return {...sample,bpm:120};
+        };
+        const first=mark(60),last=mark(180);
+        const fresh=await closeTake(samples,last,first,ctx.createImageData(240,240),()=>{});
+        const film=await createImageBitmap(fresh[1+Math.floor((fresh.length-1)/2)].a);
+        ctx.drawImage(film,0,0); film.close();
+        if(!lit(97,46) || lit(45,30) || lit(165,30) || ctx.getImageData(120,120,1,1).data[0]>170)
+            throw Error('Bubble did not travel through the return');
+    }""")
+
+
 def check_loop_usb(browser, url):
     page=browser.new_context().new_page()
     page.context.add_init_script("""Object.defineProperty(navigator,'serial',{value:{
@@ -28,15 +101,20 @@ def check_loop_usb(browser, url):
       }
     }})""")
     page.goto(url)
+    check_return(page)
     q=page.locator
     for width in (1280,390):
         page.set_viewport_size({'width':width,'height':840})
         assert q('#sendLoop').is_disabled()
         q('#play').click()
         q('#screen').click()
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(300)
+        box=q('#screen').bounding_box()
+        q('#screen').click(position={'x':box['width']*.73,'y':box['height']*.42})
+        page.wait_for_timeout(300)
         q('#stop').click()
         q('#sendLoop').click()
+        assert 'Return to opening' in q('#clipRail').get_attribute('title')
         assert page.evaluate("document.body.scrollWidth<=innerWidth && loopTransfer.scrollWidth<=loopTransfer.clientWidth")
         for bad in [True,False]:
             page.evaluate("s=>window.receiver=s","CHUM1" if bad else "CHUM2" if width==1280 else "LOOP1")
@@ -71,6 +149,10 @@ def check_saved_loop(page, url, packets):
     page.keyboard.press('Escape')
     assert q('#exportLoop').is_hidden()
     q('#export').click()
+    with page.expect_download() as animation:
+        q('#downloadAnimation').click()
+    png = animation.value.path().read_bytes()
+    check_animation(png, len(packets))
     with page.expect_download() as download:
         q('#downloadLoop').click()
     data = download.value.path().read_bytes()
@@ -96,6 +178,9 @@ def check_saved_loop(page, url, packets):
     with chooser.expect_download() as download:
         f('#loopList button').first.click()
     assert download.value.path().read_bytes() == data
+    with chooser.expect_download() as animation:
+        f('#loopList button').filter(has_text='Looping PNG').click()
+    assert animation.value.path().read_bytes() == png
     f('#device').select_option('1.28')
     original = Path(__file__).resolve().parents[1] / 'dist/firmware-kits/1.28-1.zip'
     with chooser.expect_download() as download:

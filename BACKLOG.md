@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## December 20, 2026
+
+Studio closes a new take at Stop. Keep clip blends internal, preserve both endpoints and reuse the generated motion in replay, browser saves, animated PNG and rendered USB frames. Large projection changes use spatial transport and may still show a change of shape. Existing saves and WOOK command formats remain unchanged. Next compare a new saved loop with a prepainted opening across several wraps on a physical pendant. Check timing and the USB size limit separately from procedural command playback.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

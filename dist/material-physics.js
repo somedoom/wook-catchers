@@ -213,7 +213,7 @@ export function makeMaterialPhysics({iris=false}={}) {
     }
   }
 
-  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,
+  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint, checkpoint:matter.checkpoint,
     replaceSite(site) {
       // Iris deposits are independent. A site owns one batch of grains,
       // a single unlinked honey bead, or a film. Ink diffuses freely.

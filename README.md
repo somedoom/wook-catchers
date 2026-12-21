@@ -29,7 +29,7 @@ The strip under the pendant identifies your brush and effect even when you brows
 On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank, mode and audio visualizer. The selected material has a green check mark.
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
-2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. Under **Export**, choose **Download now** for `wook_loop.bin` or **Save for firmware** to keep a copy in this browser.
+2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures or **Save for firmware** to keep both commands and frames in this browser.
 3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
@@ -48,11 +48,17 @@ In the browser, draw a circle around a spiral to send bodies through a black hol
 
 **Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
 
+### Closing a take
+
+**Stop** builds the return once so you can judge it before saving. Studio keeps the opening and ending samples, including any paint already on the screen. For matching modes it steers the material bodies back into place, refolds the pattern and moves ink between footprints. When the projection changes, or for Prism bloom and Pixel melt, it moves the coloured parts of the displayed image into their opening positions. A large change of scene can still look like a morph.
+
+A take that already joins can play as drawn. Otherwise the return adds 5–24 frames at 12 fps, up to two seconds. **Clip blend** only affects cuts inside a recording. Replay and export reuse the finished frames. Live touch during replay stays interactive and separate from the recording.
+
 ### Saved loops
 
-Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. The ZIP keeps them in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
+Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. Use **Looping PNG** on a saved row to download the 240 × 240 animated image. The ZIP keeps only the command files in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
 
-A saved loop includes the command file and captured visual frames for USB playback. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+A saved loop includes the command file and captured visual frames for USB playback. The USB limits of 720 frames and 6 MiB include the return. The compact .bin cannot store that motion or the initial paint layer. Older saved frames stay as recorded. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 
@@ -60,7 +66,7 @@ A saved loop includes the command file and captured visual frames for USB playba
 | --- | --- |
 | Studio controls, canvas, and recording | [`dist/studio.js`](dist/studio.js) |
 | Material motion, scene rendering, and Pixel Melt | [`dist/material-physics.js`](dist/material-physics.js), [`dist/scenes.js`](dist/scenes.js), [`dist/pixel-melt.js`](dist/pixel-melt.js) |
-| Loop timeline, binary export, and live touch during playback | [`dist/loops.js`](dist/loops.js), [`dist/playback-touch.js`](dist/playback-touch.js), [`dist/touch-controls.js`](dist/touch-controls.js) |
+| Loop timeline, binary export, and live touch during playback | [`dist/loops.js`](dist/loops.js), [return motion](dist/loop-return.js), [material transport](dist/loop-transport.js), [PNG export](dist/loop-png.js), [`dist/playback-touch.js`](dist/playback-touch.js), [`dist/touch-controls.js`](dist/touch-controls.js) |
 | Audio analysis and rendering | [`dist/audio-features.js`](dist/audio-features.js), [`dist/audio-visuals.js`](dist/audio-visuals.js) |
 | Regression checks and technical notes | [Request backlog](BACKLOG.md), [simulation references](SIMULATION-REFERENCES.md), [Strangelight loop format](STRANGELIGHT-LOOPS.md) |
 

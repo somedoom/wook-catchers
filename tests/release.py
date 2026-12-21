@@ -1056,6 +1056,8 @@ def smoke(url):
 if __name__ == "__main__":
     from check_chumbii_lock import check_chumbii_lock
     check_chumbii_lock()
+    from check_pendant_art import check_pendant_art
+    check_pendant_art()
     handler = partial(QuietHandler, directory=str(root/"dist"))
     with StudioServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, daemon=True).start()

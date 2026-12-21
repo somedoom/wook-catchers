@@ -124,3 +124,170 @@ At 1–5 s in the [purple-striped jelly](https://commons.wikimedia.org/wiki/File
 - [Black sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), 3–8 s. Two long folded arms trail as the rim tightens. The top edge fix keeps the cord inside the scenery while preserving the full circular swimming area.
 
 The simulator shell and rainbow cord are artwork. Chumbii’s locked animation and renderer files are unchanged. The orbit check sampled 100 poses with no bell surface intersections. Four phases were viewed at 30° intervals at three elevations and from the poles. No physical device was used.
+
+## Pendant renderer review, December 15, 2026
+
+The browser tank and its original references remain unchanged. These observations informed the separate pendant renderer. The touch-triggered rotation, rainbow and glow are artistic controls.
+
+- [Guillaume Paumier’s Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), 2–7 and 4–9.5 seconds. During downward propulsion the bell leads the centre fold. The lower part of the fold continues to bend after its base changes course. This informed the separate timing of the bell and pleat. The local files named chumbii-ref and Pacific_sea_nettle_jellyfish have identical hashes. A later timing correction revisited this same footage at 1–8.7 seconds.
+- [Swimming Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_(Pacific_sea_nettle)_swimming.webm), 1–6 seconds. The upper folds retain their breadth on contraction. The filament root follows the rim before its middle and tip. The second pass increased the width of the folded tissue and kept the free ends flexible.
+- [Purple-striped jelly](https://commons.wikimedia.org/wiki/File:Purple-striped_Jelly_(Chrysaora_colorata).webm), 0–5.5 seconds. The spotted margin changes heading first while the long diagonal filament stays curved and the fold trails. Separate axial rotation from heading, and move each attachment with the opening.
+- [Descending black sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), 0–7.7 seconds. Long arcs remain continuous as the bell alternately narrows and spreads. Initialise strand velocities without a jump.
+- [Pacific nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens-Sea_nettle_(jellyfish).ogv), 34–41.7 seconds and [Eric Polk’s Pacific sea nettles](https://commons.wikimedia.org/wiki/File:Chrysaora_fuscescens_swimming.webm), 1–8.7 seconds. In the side view, the shoulder stays round as the outer band turns in. The long dark strands follow the moving hem while their middle sections trail the mouth arms. The two walls share their attachment vertices, with drag and a gathering force that fades out toward the free tips.
+- [Moon jellyfish at the National Aquarium](https://commons.wikimedia.org/wiki/File:Moon_jellyfish_at_National_Aquarium.webm), 2–9.25 seconds. The side-on animal near the centre narrows and expands the free margin while the crown stays rounded. A fold sweeps after the pulse. Project the actual shoulder and margin separately, including camera pitch and perspective.
+- [Aurelia labiata at Monterey Bay Aquarium](https://commons.wikimedia.org/wiki/File:Aurelia_labiata_swimming.webm), 6–13.25 seconds. In the right-hand animal the edge bends back on itself during the squeeze and releases later while the central folds move independently. The final pass retains a delayed margin and softens the projected lighting across the dome.
+
+For each motion comparison, step through the identical input sequence and inspect the shoulder, the near edge, each attachment and the free trailing ends. At stroke phases 0, .33, .58 and .90 the final target radii averaged across 72 azimuths are respectively 1.437/1.669, 1.272/1.056, 1.400/1.253 and 1.441/1.628 (shoulder/lip, in body units). These are muscle targets. The simulated fringe follows with a delay.
+
+The separate browser GPU audit sampled 100 animation poses and found no intersecting poses. Inspected open, closing, squeeze and refill from 30° yaw increments at 0° and ±45° pitch, plus both poles. The pendant checks cover attachment continuity, the four oral centrelines and finite coordinates. They cannot certify every projected pleat or every physical viewing angle.
+
+### Repeated turns and trailing folds
+
+[Chrysaora quinquecirrha](https://commons.wikimedia.org/wiki/File:Chrysaora_quinquecirrha-Sea_nettle_(jellyfish).ogv), 1–8.25 seconds. The right animal pulls the root to the right. The middle retains an arch and the free end stays to the left through the next pulse. During the matched circle, the pendant’s four folds had been pulled into a column. The revised steering lets the bases follow the jet while the middle and ends retain different bearings. Using angular velocity for lag avoids winding a permanent extra twist into the arms after each circle.
+
+[Compass jellyfish](https://commons.wikimedia.org/wiki/File:Chrysaora_hysoscella-Compass_jellyfish.ogv), 1–8.25 seconds. On each contraction, the thread roots follow the inward lip while the strands below keep their paths. The central folds emerge below the opening before bending away. A test of the new bow found that projecting along its normal could move the centreline after the clearance calculation. The final renderer measures depth again after that displacement, then applies clearance against the moving rim. Checked the same circle through contraction and release in both directions.
+
+### Pendant flow study · 15 December 2026
+
+These Monterey Bay Aquarium recordings guided the local renderer. The source titles do not specify species.
+
+- [Recording 8](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_8_2024-01-11.webm), 1–6.5 seconds. The pale animal on the left moves down and right. The attached fold follows first while the long end still bends left. The first preview kept the folds apart but straightened them too quickly.
+- [Recording 4](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_4_2024-01-11.webm), 0–3.8 seconds. The near edge lifts and spreads while the right thread still arcs down and right. Delayed the margin response and used Studio’s four independent stretch and bend springs. The fine threads still separated from the main flow on a turn.
+- [Recording 5](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_5_2024-01-11.webm), 1–5.7 seconds. During the squeeze the small central curl gathers while the long right strands keep their downward sweep. Shared the wake across the folds and threads. The first shared path still pulled the ends straight during the roll.
+- [Recording 7](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_7_2024-01-11.webm), 1–5.7 seconds. The dark jelly near centre moves left. Its roots move with the bell while the middle bows right and the tips stay by the group above it. Use earlier swim directions and differences in past roll along the strand. Blend direction vectors across turns.
+
+Compared the same clockwise gesture after each change, then captured the reverse. These are qualitative timing references. The native projection has fewer dimensions than Studio’s GPU simulation. The measured spring comparison supplies the same fold inputs to both implementations and does not test hardware speed or optical fidelity.
+
+### Downward turn
+
+- [Monterey Bay recording 6](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm), 1–7.3 seconds. The descending bell pulls the central folds from above. The middle stays in an arch and the far ends sweep back to the left. The first dive test bowed the strands upward but still allowed the folds to double back near the opening.
+- [Brown jellyfish at Tokyo Sea Life Park](https://commons.wikimedia.org/wiki/File:Brown_jellyfish_-_Tokyosealifepark_-_2019_1_8.webm), 1–7.3 seconds. The right edge spreads, curls and rises. The attached strands turn first while the lower strands keep their earlier bearing. The revised solver carries a continuous angle through the turn and limits how far the water trail can lag behind it. The half-length regression check applies only to the seeded test gestures. It is not a rule for real animals.
+
+### Turn recovery and capture timing
+
+- [Chrysaora melanaster](https://commons.wikimedia.org/wiki/File:Chrysaora_melanaster.webm), 1–7.3 seconds. The upper animal’s root moves with the opening while the broad fold remains offset to the right through the next stroke. Tried bending the entire trailing arc from the current axis. This bunched the central folds during a dive, so that variant was rejected.
+- [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 1–7.3 seconds. During the dive the near threads close with the rim. The pale upper ends keep a smaller inclination while the bell pulses beneath them. The final bend samples a progressively older bearing along the plume. This keeps the root and middle from reversing together. The result still has a wider arc than Studio on release.
+
+At 30 Hz the GPU reference previously advanced only half of each recorded interval because verletPhysics.js limits a single update to 1/60 second. For each new recording the harness advances the browser clock twice at 60 Hz for each saved 30 Hz frame. The pointer samples repeat at the same coordinates and cadence in both simulations. The GPU can still miss a draw. The initial orientation noise and later random destination choices are independent. The desktop captures are visual comparisons rather than a guarantee of frame synchronisation.
+
+### Longer wake through the dive, 15 December 2026
+
+- [Jellyfish in a aquarium](https://commons.wikimedia.org/wiki/File:Jellyfish_in_a_aquarium.webm), 1–7.3 seconds. As the near animal tips, the attached fold sweeps with the rim before the trailing lobe catches up. The first longer history improved the sweep but the middle and tip could bend twice in the same direction. In the downward drag, one arm fell below half its projected length on 17 frames.
+- [Pacific sea nettles at Monterey Bay Aquarium](https://commons.wikimedia.org/wiki/File:Sea_Nettle_(%22Chrysaora_Fuscescens%22),_Monterey_Bay_Aquarium.ogv), 7–11.3 seconds. As the left animal contracts, the near thread rises at its root while the middle keeps its long outward bow and the tip still trails below. The new solver eases the combined bend, with a longer delay for water direction than for the spin highlight. Sampled the same three 60 Hz reference takes after the change. No short-arm observations remained in the seeded test window.
+
+The pigment change is an artistic match to Studio. Studio's default Aurelia rotation is stored at every integer angle so the colour button can retain five distinct tissue colours. A custom five-colour upload keeps its exact pigments at its saved angle and restores them after eight button steps. The CHUM2 data does not encode a complete edited browser style for other angles. The lookup table applies to the base colour inputs, before illumination, compositing and RGB565 conversion. Hardware appearance remains unverified.
+
+## Chumbii pendant bell light
+
+Studio supplies the pattern and palette. These six observations informed how much light to let through the dome. Each pass compared the new simulation against the recording. The moving glow is an artistic choice.
+
+1. [Aurelia at Monterey Bay](https://commons.wikimedia.org/wiki/File:Aurelia_sp._swimming_-_MBA.webm), 1–7.3 s. Blue water shows through the centre as pale scallops curl. Separating the two walls kept that opening clear, though the first pass looked pale.
+2. [Moon jellyfish](https://commons.wikimedia.org/wiki/File:Aurelia_aurita-Moon_jellyfish.ogv), 1–7.3 s. The nearer lip stays visible across overlapping tissue. Water colour scattered through the dome brought back depth.
+3. [Sydney Aquarium](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Sydney_Aquarium.ogv), 1–7.3 s. Warm internal folds remain visible behind the right dome. A translucent film joined the simulated fold edges while retaining the fine lines.
+4. [Moon Jellies Swimming](https://commons.wikimedia.org/wiki/File:Moon_Jellies_Swimming.ogv), 1–7.3 s. Gaps between lit areas stay blue in overlapping animals. Shading the incident light kept the gaps darker during turns.
+5. [Drifters of the deep 52](https://commons.wikimedia.org/wiki/File:Drifters_of_the_deep_52.webm), 7–11.7 s. Local warm highlights move with the dome. Eight branching lines followed the simulated bell through a pulse but faded too much at rest.
+6. [Strunjan Bay](https://commons.wikimedia.org/wiki/File:Jellyfish_in_Strunjan_bay.webm), 1–7.3 s. Flecks stay distinct as the dome tilts. A low resting glow and small travelling highlights kept the pattern readable through the simulated roll.
+
+## Chumbii pendant arms and outer strands
+
+Studio is the target for shape and colour. The following recordings informed the movement. The projection, spring weights and colour choices are approximations.
+
+1. [Pacific sea nettles at Monterey Bay](https://commons.wikimedia.org/wiki/File:Sea_Nettle_(%22Chrysaora_Fuscescens%22),_Monterey_Bay_Aquarium.ogv), 5–12 s. A narrow fold near the bell opens farther down. The thin strand at the right moves at the lip first and the free length trails. Anchoring the simulated sheets to the inner profile grouped the roots, but the first moving hems looked too angular.
+2. [Chrysaora melanaster](https://commons.wikimedia.org/wiki/File:Chrysaora_melanaster.webm), 1–9 s. The folded tissue beneath the narrow stalk keeps its volume as the bell banks. Giving the simulated central sheets a continuous body preserved their outline. The outer ends still spread too far apart.
+3. [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 1–9 s. The central folds stay bright through a squeeze while fine lateral strands bow toward them. The third comparison showed fuller coral folds and a tighter middle, with tips that turned back outwards during release.
+4. [Brown jellyfish at Tokyo Sea Life Park](https://commons.wikimedia.org/wiki/File:Brown_jellyfish_-_Tokyosealifepark_-_2019_1_8.webm), 1–9 s. The lip swings outward while a thread below it carries a bend toward its free end. Releasing the simulated tips toward their existing path reduced the abrupt outward fan. During the reverse turn the simulated tips still spread more than in Studio.
+5. [Monterey Bay Aquarium, recording 8](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_8_2024-01-11.webm), 1–9 s. At the left, the light fold lags above the animal as its rim banks. The lower length continues along the previous path. Reviewing late frames against Studio revealed that the signed roll term in the projection was sending the folds across the wake. Correcting this term kept the groups on the same trailing side through both seeded turns. Exact tip curves remain different.
+
+## Chumbii pendant ruffles and free ends
+
+Studio remains the visual target. The recordings below informed movement and silhouette. The coefficients, projected curves and highlights are artistic approximations. Each interval was reviewed in sequence before refining the simulation.
+
+1. [Monterey Bay Aquarium 6](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm), 1–9 s. Small bright folds on the outer edge stay distinct while the larger sheet lifts and refills. The first simulated scallops kept their detail, but the tail still ran straight through the dive.
+2. [Chrysaora melanaster](https://commons.wikimedia.org/wiki/File:Chrysaora_melanaster.webm), 12–16 s. The bright lower fold trails the bank as the free thread curves away. The first attempt to carry that bend downstream turned the central tips too far back on themselves.
+3. [Monterey Bay Aquarium 7](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_7_2024-01-11.webm), 1–7 s. On the lower centre animal, the upper strands follow first and the trailing ends keep their previous direction. Moving the simulated bend farther from the collar improved the outline. A long arm still folded back during the dive.
+4. [Jellyfish in an aquarium](https://commons.wikimedia.org/wiki/File:Jellyfish_in_a_aquarium.webm), 1–9 s. The shorter and longer folds keep different radii under the same pulsing dome. Distributing the turn by fractional arm length kept the long arms apart but left too little reach in the tightest turn.
+5. [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 5–13 s. The fine tips stay behind the rising folds through the change in direction. A shallower bend and a slower return for the fine lengths restored the simulated reach through the dive.
+6. [Pacific sea nettles, Monterey Bay](https://commons.wikimedia.org/wiki/File:Sea_Nettle_(%22Chrysaora_Fuscescens%22),_Monterey_Bay_Aquarium.ogv), 29–37 s. A free tip beside the central folds curls away as the broader sheet turns. Adding a small travelling bend kept the simulated tips distinct. Some faded too early beside the rim.
+7. [Monterey Bay Aquarium 4](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_4_2024-01-11.webm), 0–4.8 s. The right thread leaves the lip, bows and stays visible outside the opening. Using the projected skirt width restored these tips. They still uncurled too early on exit.
+8. [Sydney Aquarium](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Sydney_Aquarium.ogv), 2–10 s. A lower fold keeps turning after the bell starts to level out. Retaining the earlier bank helped the simulated release. A longer replay exposed excessive motion in the eight thin inner threads.
+9. [Marianas exploration](https://commons.wikimedia.org/wiki/File:Jellyfish-_2016_Deepwater_Exploration_of_the_Marianas.webm), 13–21 s. The thin lengths bend progressively, with no abrupt tip reversal when their bases change direction. Easing the inherited arm movement removed the late flick in the 420-frame replays.
+
+### Chumbii • lower ruffle twist, pendant preview
+
+Studio is the comparison target. These observations informed motion only. No footage is in the preview.
+
+1. [Monterey Bay sea nettles](https://commons.wikimedia.org/wiki/File:Sea_Nettle_(%22Chrysaora_Fuscescens%22),_Monterey_Bay_Aquarium.ogv), 41–49 s. The bright fold turns as the portion below bends behind it. Thin strands lag. Giving each free section a damped rotation let the hems cross, but the simulated tips spread too far.
+2. [Monterey Bay Aquarium 6](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm), 10–14 s. One bright fold crosses a trailing sheet while the bases rise together. Sharing lateral motion brought the four tips together through the reverse turn. The hem looked too thin in the clockwise turn.
+3. [Tokyo Sea Life Park](https://commons.wikimedia.org/wiki/File:Brown_jellyfish_-_Tokyosealifepark_-_2019_1_8.webm), 3–11 s. The bell tips over a compact pale bundle. The bundle keeps visible width as it turns. Preserving more width through the edge transition reduced the loss of colour. The clockwise ends still trailed low.
+4. [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 16–24 s. The ruffles trail on a diagonal through a pulse, with gaps between individual folds. Easing lateral coupling as the spin slows and increasing the clockwise sweep brought that turn closer than the third pass. Its average warm silhouette gap remains 0.17 px behind the Ruffles preview. The reverse turn and dive improved over Ruffles.
+
+### Chumbii • four central arms, pendant preview
+
+The browser builds four radial sheets at quarter turns in medusaOralArms.js. The earlier pendant projection gave all the upper hems positive width in the local cross direction. The new projection carries each sheet's own azimuth through the broad portion and projects the curl separately. The browser stays pinned.
+
+1. [Chrysaora melanaster](https://commons.wikimedia.org/wiki/File:Chrysaora_melanaster.webm), 1–7 s. As the bell refills, the pale base widens into diverging edges. One faces outward while the other turns under. The first projected version separated the hems near the collar but the trailing paths still converged.
+2. [Monterey Bay Aquarium 6](https://commons.wikimedia.org/wiki/File:Jellyfish_at_Monterey_Bay_Aquarium_6_2024-01-11.webm), 7–13 s. As the bell dips, the pale fold above it bends sideways and its broad end lags behind. Adding independent radial drift to the seams opened the fan. It spread too far during the simulated roll.
+3. [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 30–33 s. The folds draw together near the bell as it contracts, with visible spacing farther back. Reducing the drift during fast turns and dives kept the four hems facing outward while reducing the excess width. In the clockwise sample the average tip distance from the group centre fell from 18.0 to 15.4 pixels. The earlier Twist preview measured 13.9 pixels. These are simulator measurements. The reference footage informed motion only.
+
+### Chumbii • quiet arms and thread tension, local pendant
+
+1. [Pacific sea nettles at Monterey Bay](https://commons.wikimedia.org/wiki/File:Sea_Nettle_(%22Chrysaora_Fuscescens%22),_Monterey_Bay_Aquarium.ogv), 30–36 s. Follow the hanging animal at the lower centre. As the rim contracts and opens, the broad pale arms trail together and the outside edges curl. The fine lines change direction after the root. Reducing transmission of the fold pulse to the entire arm held the centre length steadier. The first contact trial still let some points cross their edge.
+2. [Sea nettle](https://commons.wikimedia.org/wiki/File:Sea_Nettle.webm), 1–7 s. The bright bundle keeps its length despite the stroke. One dark strand follows the side as the bell turns and curves away farther back. Preserving the incoming side on contact fixed crossings of the sampled locked points during quiet swimming. A long inner tip still jerked late in the simulated reverse turn.
+3. [Chrysaora melanaster](https://commons.wikimedia.org/wiki/File:Chrysaora_melanaster.webm), 4–10 s. The upper rim moves first. The fine loop to the right bows away while the white folds roll together. Give a caught free end room to slip when pulled taut. The updated simulation kept the late tip within the same travel test as before the change.
+
+These observations guide the feel of the motion. The contact radii, tension and damping are artistic choices for a 240 px projection. The renderer approximates each thick arm as a chain of contact segments. It does not simulate a knotted 3D mesh or detect every possible intersection between depth layers.
+
+## Chumbii • Water and release, browser comparison
+
+December 16, 2026. Local pendant simulation. Studio is the sole motion and visual reference for this pass.
+
+In Studio, chumbii-gpu/src/medusaOralArms.js applies water pressure to the faces and gives the free lip more travel than the sewn edge. The shoulder loosens gradually with row and depth. In medusaTentacles.js the threads meet moving strips on all four arms and slip as contact fades. The wake history in dist/chumbii-wake.js and the browser's Verlet motion informed the delay through the turn.
+
+The pendant now tapers restraint through the shoulder, pushes the folds and free edges with local flow and carries the previous water direction into a reversal. Threads test interpolated moving edges on all four arms, drag their neighbours and release as they separate. A 7,200-byte coverage mask gives drawn folds priority whenever the projected depth is ambiguous. This can hide a thread that should cross in front. The 2D solver can still miss contact between samples or between threads.
+
+Compared four 247-frame WebGPU captures from Studio with matching simulated gestures at 30 frames per second from a 60 Hz clock, seed 0x7148. The right-to-left reversal at frame 95 now preserves the trailing arc. Later in that gesture the folds still separate from Studio's path. On both circular turns the warm outline error increased by about a quarter pixel. On the dive it fell by 0.87 pixels. The browser renderer was unchanged. Device timing and appearance remain unverified.
+
+
+## Chumbii • Spring Motion
+
+December 16, 2026. Studio WebGPU supplies the motion and visual reference. The local pendant adjusts all 44 strands as spring pairs in world space. It applies water drag after the spring substeps and transfers motion from nearby moving ruffles in depth. The ruffle hems travel farther in a phase test with their opposite edges held. The new fabric width follows the existing hem and tapers toward the attachment and tip.
+
+The three-dimensional strand paths improve in each matched replay. The projected ruffle centerline and late wake still differ, particularly after rapid changes in direction. The firmware and Studio share the tested touch and roll timing in software. Physical display and input timing remain open.
+
+## Chumbii • Ruffle Anchors
+
+December 16, 2026. The four pendant ruffle roots now follow the camera-facing projection of Studio’s XZY swim rotation, local pitch, local roll and world steering. Studio’s live WebGPU collar vertices supply the reference. Tests check all four anchors and the range of projected extension through the turn and dive.
+
+The mean collar error during quiet swimming fell from 8.39 to 0.84 px. In a measured reversal, the late visible centerline error fell from 32.48 to 19.01 px. The late counterclockwise roll and repeated-touch outer wake still drift. Device timing and appearance require a physical check.
+
+## Chumbii • Turn Detail
+
+December 16, 2026. The crop came from the pendant comparison during the reversing drag at approximately 1.83 seconds. The updated renderer keeps the four upper ruffles attached to their own seams and limits overlapping highlights. The short rim strands clear the physical skirt in the same moving frame as the bell. Studio WebGPU supplies the visual and motion reference. The long inner strands and the full ruffle contour still differ in recovery.
+
+## Chumbii • Water Carry
+
+December 16, 2026. Studio WebGPU replays show that the eight long inner strands need distinct spring counts and a delayed turn through the wake. The pendant uses Studio’s chain spacing, samples the moved chains before applying drag and removes camera motion from fold contact velocity. Its reduced water model carries the jet’s direction down the wake. The reversing release tracks Studio more closely, while the single-dive tip path and repeated-touch delay still differ. Physical touch latency and panel frame pacing remain open.
+
+## Chumbii • Dive Release
+
+December 16, 2026. The pendant places the long strands on the current ruffle surfaces, settles their skirt clearance after the spring step, and allows a fully hidden spline span to follow its physical path outside the display. Studio WebGPU supplied three seeded dive replays of 14 seconds each. The visible inner tips track closer on the single dive and two additional arcs. The reversing-drag tip error increased slightly even though its full visible path improved. Hardware verification remains open.
+
+## Chumbii ribbon and water replay
+
+December 16, 2026. Studio WebGPU supplied ten seeded geometry traces. The pendant follows its longitudinal, diagonal and cross-ribbon springs with two substeps. Each finished ribbon uses the live lattice, a free hem ripple and the bell’s moving clearance. The strands sample the moving ribbon velocity on contact. In the single dive, mean visible ruffle-end error during recovery fell from 26.94 to 1.95 pixels and the fine inner tips moved from 17.24 to 9.76 pixels. Residual tip error is wider during the reversing drag and both extended arcs. The native simulation does not include physical panel transfer or touch-controller timing.
+
+## Chumbii filament wake
+
+December 16, 2026. The 36 rim strands follow Studio’s spring spacing, secondary hem attachment and four-ribbon wake. Matching the live browser replay’s press, move and release samples and idle route brings the bell centers within 0.0005 pixels in the reversing drag and repeated touch. Across ten captures, mean visible outer tip error during recovery moves from 10.61 to 8.76 pixels. Clockwise tip recovery remains farther off in this revision. The hardware frame budget still needs measurement.
+
+## Chumbii inner wake
+
+December 16, 2026. A temporary probe captured Studio’s spring, sheet and water stages separately. A reconstructed step agreed with the recorded GPU position and velocity, which isolated the stitched second span and the moving skirt depth as sources of error in the pendant. The firmware applies fabric contact before clearing the skirt and uses the live stroke phase for the inner wake depth. See the local trajectories for the four matched turns and two extra gestures.
+
+## Chumbii ruffle recovery
+
+December 16, 2026. A pose-matched Studio trace corrected the earlier contact comparison, which had used a different orientation seed. The pendant applies the previous pressure sample to the next spring tick and uses six cloth substeps and the moving skirt for water drag and clearance. Twelve seeded Studio replays validate the motion change at 240 × 240. The browser source stays pinned. Physical board timing and touch latency are pending.
+
+## Chumbii filament light
+
+December 16, 2026. A temporary instrument evaluated both sides of each Studio filament tube with the production vertex shader and projected their midpoint through the live camera. Three pose-matched gestures compared the rendered curves and contrast at 240 × 240. The pendant uses tube coverage, fog, taper and the travelling highlight in its RGB565 line rasterizer. It reduces the lighting spread around the threads. The motion solver stays at the last verified ruffle update.

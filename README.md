@@ -1,6 +1,6 @@
 # Wook Studio handoff
 
-Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 12 selectable modes and 10 shelf materials, loop capture and replay, and a separate audio visualizer panel.
+Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 12 selectable modes and 10 shelf materials. You can capture and replay loops.
 
 Read [the release rules](AGENTS.md) before editing or publishing.
 
@@ -22,19 +22,12 @@ The Medusa model uses a wider bezel opening for the simulator and a rainbow cord
 
 The full desk opens first. Choose Canvas for the pendant and mixer. Materials and Effects keep one shelf beside the display. Palette brings the swatches and colour editor together. Choose All tools to return.
 
-Audio opens a separate view of the same display. Make a loop returns to the desk and points to Play & capture. A local track works independently of a canvas recording. Choose a track, set A and B and switch visualizers. Finish any capture before entering Audio. Return to studio pauses the track and keeps your canvas and take.
+The strip under the pendant identifies your brush and effect even when you browse a different shelf. Hover over the display to see pixel coordinates. In Help, open a topic for gesture tips.
 
-In **Audio → Mix layers**, choose up to three visualizers. Each layer has a visibility checkbox and an opacity slider. Choosing a visualizer already in use swaps the layers. Tap ripple or vortex and drag the kaleidoscope on the main display. The smaller phone preview follows the mix.
-
-Drift changes angle, scale and brightness during playback. Turn it off to hold the current transformation. Lock a layer to exclude it from drift and shuffle. Shuffle prefers one broad texture with finer rings or lines and leaves hidden layers alone. Undo shuffle restores the previous choices and opacities. A/B cycling changes only the visible, unlocked first layer and skips modes already used in the mix. Press **Layers on** to return to single mode to cycle all six. Mix settings last until reload and stay separate from loop exports.
-
-The strip under the pendant identifies your brush and effect even when you browse a different shelf. Hover over the display to see pixel coordinates. In Help, open a topic for gesture tips. Choose a visualizer to preview it, then use Choose track or drop a local file onto the audio controls. The timeline and A/B controls appear once a track is loaded. Return to studio pauses the file and focuses the display again. Picking a material also goes back to live painting.
-
-On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank, mode and audio visualizer. The selected material has a green check mark.
+On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank and mode. The selected material has a green check mark.
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures or **Save for firmware** to keep both commands and frames in this browser.
-3. In **Audio visualizers**, choose a local track from your device. Set the A and B points and enable **Next visualizer each loop** to rotate through the six visualizers on each wrap.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
@@ -73,7 +66,7 @@ A take that already joins can play as drawn. Otherwise the return adds 5–24 fr
 
 Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. Use **Looping PNG** on a saved row to download the 240 × 240 animated image. The ZIP keeps only the command files in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
 
-A saved loop includes the command file and captured visual frames for USB playback. The USB limits of 720 frames and 6 MiB include the return. The compact .bin cannot store that motion or the initial paint layer. Older saved frames stay as recorded. Your audio file stays separate. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+A saved loop includes the command file and captured visual frames for USB playback. The USB limits of 720 frames and 6 MiB include the return. The compact .bin cannot store that motion or the initial paint layer. Older saved frames stay as recorded. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 
@@ -82,12 +75,11 @@ A saved loop includes the command file and captured visual frames for USB playba
 | Studio controls, canvas, and recording | [`dist/studio.js`](dist/studio.js) |
 | Material motion, scene rendering, and Pixel Melt | [`dist/material-physics.js`](dist/material-physics.js), [`dist/scenes.js`](dist/scenes.js), [`dist/pixel-melt.js`](dist/pixel-melt.js) |
 | Loop timeline, binary export, and live touch during playback | [`dist/loops.js`](dist/loops.js), [return motion](dist/loop-return.js), [material transport](dist/loop-transport.js), [PNG export](dist/loop-png.js), [`dist/playback-touch.js`](dist/playback-touch.js), [`dist/touch-controls.js`](dist/touch-controls.js) |
-| Audio analysis and rendering | [`dist/audio-features.js`](dist/audio-features.js), [`dist/audio-visuals.js`](dist/audio-visuals.js) |
 | Regression checks and technical notes | [Request backlog](BACKLOG.md), [simulation references](SIMULATION-REFERENCES.md), [Strangelight loop format](STRANGELIGHT-LOOPS.md) |
 
 ## Verification and pendant integration
 
-The release suite checks black starts in all 12 selectable modes, the 10 visible tools, and touch responses for all 21 material IDs. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and cycling through the six audio visualizers. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
+The release suite checks black starts in all 12 selectable modes, the 10 visible tools, and touch responses for all 21 material IDs. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and the four public work areas. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
 
 Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.
 

@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Public paint desk
+
+The public build has four work areas. Old audio links return to the full desk. Keep track selection, audio analysis and visualizers in the separate local prototype. Check the four phone navigation buttons and preserve active takes when switching views.
+
 ## December 21, 2026 · Local audio mixer
 
 Three audio visualizers share one analyser and one 240 × 240 display. The mixer supports bounded drift, shuffle with locks, undo and a mobile preview. Test long loops on a physical phone for heat and dropped frames. Preserve the existing canvas and loop formats. Audio remains a browser preview.

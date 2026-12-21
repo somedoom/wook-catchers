@@ -114,58 +114,7 @@ h1{font-weight:590;letter-spacing:-.055em}h1 em{font-family:Georgia,'Times New R
 .touch-guide{color:#ddc3ea;font-size:.76rem;text-underline-offset:.2em}
 .touch-setting{flex-wrap:wrap}
 
-#audio-preview{scroll-margin-top:calc(var(--mixer-height, 0px) + 9px)}
-.audio-preview{display:grid;gap:9px;padding:11px 12px 12px;background:#211c28;border-top:1px solid #494050;color:#f5e9fa}
-.audio-preview-heading,.audio-transport{display:flex;align-items:center;justify-content:space-between;gap:9px}
-.audio-preview-heading h2{font-size:.92rem}
-.audio-preview-heading p,.audio-transport p{color:#cdbfd4;font-size:.76rem;line-height:1.35}
-.audio-preview-heading{flex-wrap:wrap}
-.audio-preview-heading>div{min-width:0}
-.audio-heading-actions{display:flex;flex-wrap:wrap;gap:5px;margin-left:auto}
-.audio-controls{display:grid;gap:9px}
-.audio-controls[hidden]{display:none}
-#audioTrackName{overflow-wrap:anywhere}
-#audioBack{flex-shrink:0}
-.audio-preview button{min-height:34px;padding:5px 8px;border-color:#5b4b63;background:#302639;color:#f5e9fa;font-size:.78rem}
-.audio-preview button:hover:not(:disabled){background:#48344f;border-color:#a988b0}
-.audio-preview button[hidden]{display:none}
-.audio-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-.audio-preview .audio-modes button[aria-pressed=true],#audioPlay:not(:disabled){background:#e0bff0;border-color:#e0bff0;color:#30213b}
-.audio-preview .audio-modes button[aria-pressed=true]:hover:not(:disabled),#audioPlay:hover:not(:disabled){background:#edcff8;border-color:#edcff8;color:#25172f}
-.audio-modes button[aria-pressed=true]:focus-visible,#audioPlay:focus-visible{outline-offset:2px}
-#audioPlay{flex-shrink:0}
-.audio-transport p{text-align:right}
-.audio-timeline{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;gap:8px;color:#e2d5ea;font:.75rem var(--mono);font-variant-numeric:tabular-nums}
-.audio-scrubber{position:relative;min-width:0;line-height:0}
-#audioScrub{width:100%;min-width:0;height:32px;margin:0;accent-color:#e0bff0;cursor:pointer;touch-action:none}
-#audioScrub:disabled{cursor:default;opacity:.45}
-#audioScrub:focus-visible{outline:2px solid #b587dc;outline-offset:2px;border-radius:4px}
-.audio-loop-marks{position:absolute;inset:auto 8px 0;height:6px;pointer-events:none;color:#99829f}
-.audio-loop-marks.active{color:#e9b5f7}
-.audio-loop-marks::before{content:'';position:absolute;left:var(--a);right:calc(100% - var(--b));top:2px;border-top:2px solid currentColor}
-.audio-loop-marks i{position:absolute;left:var(--a);height:6px;border-left:2px solid currentColor}
-.audio-loop-marks i+i{left:var(--b)}
-.audio-loop-marks.start-only i+i,.audio-loop-marks.start-only::before{display:none}
-.audio-loop{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-.audio-loop-cycle{display:inline-flex;align-items:center;gap:5px;padding:5px;font-size:.78rem;color:#f5e9fa;cursor:pointer}
-.audio-loop-cycle input{margin:0;accent-color:#e0bff0;cursor:inherit}
-.audio-loop-cycle:has(input:disabled){opacity:.55;cursor:default}
-.audio-loop [role=status]{flex:1 1 120px;color:#d6c4df;font:.74rem var(--mono);line-height:1.35}
-.audio-preview #audioLoopToggle[aria-pressed=true]{background:#e0bff0;border-color:#e0bff0;color:#30213b}
-.audio-source{display:flex;gap:6px;align-items:stretch}
-.audio-source #audioDrop{flex:1;border-style:dashed;color:#e7d7ee}
-.audio-source #audioDrop.is-dragging{background:#47314e;border-color:#e0bff0;color:#fff}
-
-@media (max-width:380px){.audio-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.sim.expanded .audio-preview:has(#audioBack[hidden]){display:none}
-.sim.expanded:has(#audioBack:not([hidden])){overflow-y:auto}
-.sim.expanded:has(#audioBack:not([hidden])) .stage{min-height:156px}
-
-@media(max-width:720px){
- body:has(#audioBack:not([hidden])):not(.expanded-sim) #mixer{position:relative}
- body:has(#audioBack:not([hidden])) #audio-preview{scroll-margin-top:8px}
-
-}
+#simulator{scroll-margin-top:calc(var(--mixer-height, 0px) + 9px)}
 @media(max-width:420px){
  header{height:auto;min-height:58px}
  .head-inner{min-height:58px;gap:6px;padding:5px 0}

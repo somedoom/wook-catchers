@@ -3,7 +3,8 @@ import {makePrismBloom} from './prism-bloom.js';
 import {makeTilt} from './tilt.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
 import {createAudioFeatures} from './audio-features.js?v=6';
-import {audioModes,createAudioVisuals} from './audio-visuals.js?v=desk';
+import {createAudioMixer} from './audio-mixer.js';
+import {audioModes} from './audio-visuals.js?v=desk';
 import {makeModeFlow} from './mode-flow.js';
 import {makeWater} from './water.js';
 import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1';
@@ -187,7 +188,7 @@ const audioScrub=$('audioScrub'),audioElapsed=$('audioElapsed'),audioDuration=$(
 const audioSetA=$('audioSetA'),audioSetB=$('audioSetB'),audioLoopToggle=$('audioLoopToggle');
 const audioLoopClear=$('audioLoopClear'),audioLoopStatus=$('audioLoopStatus'),audioLoopMarks=$('audioLoopMarks');
 const audioLoopCycle=$('audioLoopCycle');
-const audioVisuals=createAudioVisuals(ctx,reduced);
+const audioVisuals=createAudioMixer(ctx,reduced,openAudioPreview);
 const audioButtons=new Map();
 const audioModeOrder=Object.keys(audioModes);
 let audioMode=null,audioTurn=null,audioRequest=0,audioPending=false,audioError='';
@@ -267,8 +268,7 @@ audioLoopClear.onclick=()=>{
 function restartAudioLoop(){
  audioTrack.currentTime=loopA;
  if(audioLoopCycle.checked&&audioMode!==null){
-  const next=(audioModeOrder.indexOf(audioMode)+1)%audioModeOrder.length;
-  openAudioPreview(audioModeOrder[next]);
+  openAudioPreview(audioVisuals.cycle(audioMode));
  }
 }
 
@@ -329,6 +329,7 @@ function syncAudioPreview(){
   button.disabled=unavailable;
  }
  $('audioBack').hidden=!active;
+ $('layerPanel').hidden=unavailable;
  audioDrop.disabled=unavailable;
  $('audioControls').toggleAttribute('data-empty',!localTrackUrl);
  $('soundWelcome').hidden=deskView!=='audio'||!!localTrackUrl;
@@ -377,8 +378,9 @@ function openAudioPreview(value){
  clearContact();
  audioTurn=null;
  audioMode=value;
+ audioVisuals.setBase(value);
  positionAudioControls();
- audioVisuals.reset();
+ if(entering||!audioVisuals.mixing())audioVisuals.reset();
  controls();
  drawAudioPreview(performance.now(),.033);
  if(entering&&deskView!=='audio'&&smallDesk.matches&&!document.body.classList.contains('expanded-sim')){
@@ -419,7 +421,7 @@ $('audioBack').onclick=()=>{
 };
 async function playAudioPreview(){
  if(audioUnavailable())return;
- if(!audioMode)openAudioPreview('ripple');
+ if(!audioMode)openAudioPreview(audioVisuals.base());
  audioError='';
  const request=++audioRequest;
  audioPending=true;
@@ -850,8 +852,8 @@ screen.onpointerdown=e=>{
  if(e.button!==0||activePointer!==null||state==='processing'||!inside(p))return;
  e.preventDefault();screen.focus();screen.setPointerCapture(e.pointerId);activePointer=e.pointerId;
  if(audioMode){
-  if(audioMode==='ripple'||audioMode==='vortex')audioVisuals.touch(p);
-  if(audioMode==='kaleidoscope')audioTurn=Math.atan2(p.y-120,p.x-120);
+  if(audioMode==='ripple'||audioMode==='vortex'||audioVisuals.has('ripple')||audioVisuals.has('vortex'))audioVisuals.touch(p);
+  if(audioMode==='kaleidoscope'||audioVisuals.has('kaleidoscope'))audioTurn=Math.atan2(p.y-120,p.x-120);
   return;
  }
  if(state==='playback'){
@@ -954,7 +956,7 @@ screen.onkeydown=e=>{
  if([' ','Enter'].includes(e.key)){
   e.preventDefault();
   if(audioMode){
-   if(!e.repeat&&(audioMode==='ripple'||audioMode==='vortex'))audioVisuals.touch(keyboard);
+   if(!e.repeat&&(audioMode==='ripple'||audioMode==='vortex'||audioVisuals.has('ripple')||audioVisuals.has('vortex')))audioVisuals.touch(keyboard);
    return;
   }
   if(state!=='playback'){
@@ -1238,6 +1240,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
  <details><summary>Use a local track</summary>
  <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
+ <p>Mix layers combines up to three visualizers on the same track. Selecting an existing layer swaps their positions. Drift slowly turns, scales and fades unlocked layers during playback. Switch it off to hold the current look. Shuffle prefers one broad texture with finer lines and rings. Locks protect against automatic changes. Audio mixes are temporary previews and stay out of canvas loop exports.</p>
  <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
@@ -1328,7 +1331,7 @@ function changeView(next,push=true){
  }
  if(next==='audio'){
   if($('audioControls').hidden)$('audioToggle').click();
-  if(!audioMode)openAudioPreview('ripple');
+  if(!audioMode)openAudioPreview(audioVisuals.base());
   syncAudioPreview();
  }
  positionAudioControls();

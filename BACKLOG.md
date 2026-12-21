@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## December 21, 2026 · Local audio mixer
+
+Three audio visualizers share one analyser and one 240 × 240 display. The mixer supports bounded drift, shuffle with locks, undo and a mobile preview. Test long loops on a physical phone for heat and dropped frames. Preserve the existing canvas and loop formats. Audio remains a browser preview.
+
 ## December 20, 2026
 
 Pixel melt now uses a persistent grain bed, manual and optional device tilt, reversible gravity, re-forming and interactive replay. The browser tests use simulated orientation events. Next compare left, right, level and inverted poses on a real phone and verify the saved timing on authorized hardware. Keep command-only and rendered playback distinct.

@@ -55,7 +55,7 @@
 .paint-desk #timer {padding: 3px 6px;background: #343347;border: 1px solid #302638;font: 15px var(--mono);color: #beeed6}
 .paint-desk #timer span {color: #a6d2c3}
 .paint-desk #recStatus, .paint-desk #touchHint {color: #554e5d}
-.paint-desk :is(.deck-transport button,.pager button,.sim-controls button,.sim-top button,#colourToggle,#resetColour,.colour-target button,.audio-preview button,#jellyTap,.mat-colour button,.free-mode,.bank){
+.paint-desk :is(.deck-transport button,.pager button,.sim-controls button,.sim-top button,#colourToggle,#resetColour,.colour-target button,#jellyTap,.mat-colour button,.free-mode,.bank){
   color: var(--ink);background: var(--chrome);border: 1px solid var(--edge);border-radius: 0;box-shadow: var(--lift)
 }
 .paint-desk .deck-transport button:not(#play), .paint-desk #blends .blend,
@@ -75,13 +75,13 @@
 .paint-desk #blends .blend {color: #534c5c;box-shadow: none;min-height: 26px}
 .paint-desk #blends .blend[aria-pressed=true] {color: #362c57;background: #e5dbf0;box-shadow: inset 0 -2px #755b9a}
 .paint-desk .response-tools {margin: 0;padding: 0 9px 3px}
-.paint-desk :is(.workspace,.paint-palette,#audioTitle) {scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
+.paint-desk :is(.workspace,.paint-palette) {scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
 .paint-desk .workspace {display: grid;grid-template-columns: clamp(190px,20vw,270px) minmax(0,1fr) clamp(194px,19vw,252px);gap: 8px;align-items: start}
 .paint-desk .panel {min-width: 0;border: 1px solid var(--edge);border-radius: 0;box-shadow: 1px 2px #9c92a0;background: var(--paper)}
 .paint-desk .materials,.paint-desk .modes {padding: 8px;scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
 .paint-desk .panel-title,.paint-desk .sim-top {margin: -8px -8px 8px;padding: 4px 7px;min-height: 32px;gap: 6px;flex-wrap: nowrap;background: #dbcfed;color: #332949;border-bottom: 1px solid var(--edge)}
 .paint-desk .materials .panel-title {background: #f0d198}
-.paint-desk .panel-title h2,.paint-desk .sim-top h2,.paint-desk .paint-palette h2,.paint-desk .audio-preview h2 {font: 15px/1.1 var(--pixel);letter-spacing: -.65px}
+.paint-desk .panel-title h2,.paint-desk .sim-top h2,.paint-desk .paint-palette h2 {font: 15px/1.1 var(--pixel);letter-spacing: -.65px}
 .paint-desk .section-icon {background: none;color: inherit;width: 18px;height: 18px}
 .paint-desk .count {font-size: 10px;border: 0;border-radius: 0;background: #ffffff70;color: #3b3342;margin-left: auto}
 .paint-desk .material-grid {gap: 4px;flex: 0;grid-template-columns: 1fr 1fr}
@@ -134,11 +134,6 @@
 #palettePresets button {display: grid;gap: 2px;padding: 3px;min-width: 0;border: 1px solid #8e838d;border-radius: 0;background: #e6e0d4;box-shadow: var(--lift);color: var(--ink);line-height: 1.3;font-size: 12px;font-weight: 400}
 #palettePresets button[aria-pressed=true] {background: #342945;color: white}
 #palettePresets i {display: block;height: 15px;border: 1px solid #453749}
-.paint-desk .audio-preview {background: #ede6f3;border-top: 0;color: var(--ink)}
-.paint-desk .audio-preview :is(p,.audio-timeline,.audio-loop-cycle,[role=status]) {color: #5b5065}
-.paint-desk .audio-preview button {font-size: 12px}
-.paint-desk #audioModes button {font-weight: 400}
-.paint-desk #studio .audio-preview button[aria-pressed=true] {color: #30253f;background: #d2bee9}
 .paint-desk .expanded .paint-palette {display: none}
 @media(min-width:1051px){
   .paint-desk .deck-settings {padding-right: 124px}
@@ -202,20 +197,9 @@
 #palettePresets i {width: 100%}
 #palettePresets button {display: flex;flex-direction: column;align-items: stretch}
 #palettePresets button i {flex: none}
-#audioDock:not(:empty) {margin-top: 9px;border: 1px solid var(--edge);box-shadow: 1px 2px #9c92a0}
-#audioDock .audio-preview {padding: 0;background: var(--paper)}
-#audioDock .audio-preview-heading {padding: 5px 9px;background: #ddd3ed;border-bottom: 1px solid #b5a6bd}
-#audioDock .audio-controls {padding: 0 9px 9px}
-@media(min-width:901px) {
- #audioDock .audio-preview-heading>div:first-child {display: flex;align-items: baseline;gap: 14px}
- #audioDock .audio-controls {grid-template-columns: 1.5fr 1fr;align-items: center}
- #audioDock .audio-modes {grid-column: 1/-1;grid-template-columns: repeat(6,1fr)}
- #audioDock .audio-loop {grid-column: 2;grid-row: 2/4}
- #audioDock .audio-source {grid-column: 1/-1}
-}
 @media(max-width:720px) {
  .paint-desk main {padding-bottom: 54px}
- .menu-bar nav {position: fixed;bottom: 0;left: 0;right: 0;z-index: 6;background: var(--chrome);display: grid;grid-template-columns: repeat(5,1fr);border: 2px solid var(--edge);padding: 3px 3px max(3px,env(safe-area-inset-bottom));gap: 3px}
+ .menu-bar nav {position: fixed;bottom: 0;left: 0;right: 0;z-index: 6;background: var(--chrome);display: grid;grid-template-columns: repeat(4,1fr);border: 2px solid var(--edge);padding: 3px 3px max(3px,env(safe-area-inset-bottom));gap: 3px}
  .menu-bar nav a {display: grid;place-content: center;margin: 0;padding: 9px 0;border: 1px solid #8e8392;box-shadow: var(--lift);font-size: 12px}
  .menu-bar .menu-info {border: 0;width: auto;margin: 0}
  .expanded-sim .menu-bar nav {display: none}
@@ -224,7 +208,6 @@
 
 .studio-credit {padding:14px 4px 6px;text-align:center;color:var(--muted);font-size:13px}
 .studio-credit span {font-weight:600}
-#audioTrackName {overflow-wrap:anywhere;max-width:100%}
 
 /* Paint tools and the display ruler */
 #canvas {scroll-margin-top: calc(var(--mixer-height, 160px) + 9px)}
@@ -239,48 +222,18 @@
 .paint-desk #screen:focus-visible {outline:2px dashed #b8ffdb;outline-offset:3px}
 .paint-desk #studio .material[aria-pressed=true] {background:#d9f0da;border-color:#3f6355}
 .paint-desk #studio #palettePresets button[aria-pressed=true] {background:#342945;color:white}
-.paint-desk #studio :is(.bank,.mode,.free-mode,.material,#audioModes button,#palettePresets button):focus-visible {outline-offset:0}
+.paint-desk #studio :is(.bank,.mode,.free-mode,.material,#palettePresets button):focus-visible {outline-offset:0}
 @media (hover:hover) and (pointer:fine){
- .paint-desk #studio :is(.material,.mode,.bank,.free-mode,#audioModes button,#palettePresets button):not(:disabled,[aria-pressed=true]):hover {background:#fff9db;border-color:#65517c}
+ .paint-desk #studio :is(.material,.mode,.bank,.free-mode,#palettePresets button):not(:disabled,[aria-pressed=true]):hover {background:#fff9db;border-color:#65517c}
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
  .paint-desk .material:hover .tool-pixel {transform:translateY(-2px)}
  .paint-desk .material:active .tool-pixel {transform:translateY(1px)}
 }
 
-/* Give the six sound tools their own pictures, like the effect shelf. */
-.paint-desk #audioModes button {min-width:0;gap:7px;padding:5px 7px;line-height:1.25}
-#audioModes canvas {flex:none;image-rendering:pixelated;box-shadow:0 0 0 1px #181526,1px 1px #fffdf3}
-#audioControls[data-empty] :is(.audio-loop,.audio-source,.audio-timeline) {display:none}
-#audioControls[data-empty] .audio-transport {grid-column:1/-1;justify-content:flex-start;gap:12px}
-#audioControls[data-empty] #audioStatus {text-align:left}
-#studio #audioControls[data-empty] #audioPlay {background:#c2efdd;color:#22362f}
-#studio #audioControls.is-dragging {outline:2px dashed #5f4777;outline-offset:2px;background:#e2d9f0}
-#studio .audio-loop-marks {color:#604888}
-#studio #audioScrub,#studio #audioLoopCycle {accent-color:#695199}
-#studio #audioTrackName {font-size:12px;color:#493e58}
-#studio .audio-preview {min-width:0}
-#studio #audio-preview .audio-preview-heading {gap:4px}
-#studio .audio-heading-actions button {white-space:nowrap}
-@media(max-width:1100px){
- .paint-desk #audioModes button {gap:5px}
-}
 @media(max-width:720px) {
- .paint-desk #audioModes button {flex-direction:column;gap:4px;line-height:1.15;padding:6px 3px}
- #audioModes canvas {width:20px;height:20px}
- #audio-preview .audio-preview {padding:8px;gap:6px}
- #studio .audio-controls {gap:6px}
- #studio .audio-transport {flex-wrap:wrap}
- #studio #audioStatus {flex:1 1 110px}
  #studio .sim-controls:has(#gesture:not([hidden])) #gesture {order:1;flex-basis:100%;text-align:center}
- #studio #audio-preview:has(#audioBack:not([hidden])) #canvas {scroll-margin-top:8px}
- #studio #audio-preview .audio-preview {border-block:1px solid #938697;background:var(--paper)}
- #studio #audio-preview .audio-preview-heading {background:#ddd3ed;margin:-8px -8px 0;padding:6px 8px}
- #studio #audio-preview .audio-preview-heading>div:first-child {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
  .menu-bar nav a.nav-active {background:#514274;box-shadow:var(--sink);color:#fff}
-}
-@media(max-width:380px) {
- .paint-desk #audioModes button {flex-direction:row;min-height:40px}
 }
 
 /* The help window stays independent of the tank and USB dialogs. */
@@ -301,56 +254,20 @@
 #dialogBody summary:hover {background:#fff6cc}
 #dialogBody details p {margin:10px 12px}
 
-/* The five menu commands focus existing tools. The full desk is the default. */
+/* The four menu commands focus existing tools. The full desk is the default. */
 .paint-desk .menu-bar a[aria-current] {background:#493c78;color:#fff;border-radius:0;box-shadow:inset 1px 1px #241e35}
-.menu-bar #allTools[hidden],#soundWelcome[hidden],#drawLoop[hidden]{display:none}
+.menu-bar #allTools[hidden]{display:none}
 .menu-bar #allTools {background:var(--paper);box-shadow:var(--lift);border:1px solid var(--edge);padding:4px 8px}
 .menu-bar #allTools:hover {color:var(--ink);background:#fff7cb}
-#deskNotice {padding:8px 10px;margin:0 0 6px;font-size:13px;background:#fff1c4;border:1px solid var(--edge);box-shadow:var(--sink)}
 .paint-desk[data-view]:not([data-view=""]) #studio {min-height:calc(100dvh - 120px)}
 .paint-desk:where([data-view]:not([data-view=""])) #studio .workspace {grid-template-columns:minmax(0,1fr)}
 body[data-view]:not([data-view=""],[data-view=materials]) #materialShelf,
 body[data-view]:not([data-view=""],[data-view=effects]) #effectShelf,
-body[data-view]:not([data-view=""],[data-view=palette]) #paintPalette,
-body[data-view]:not([data-view=""],[data-view=audio]) #audioDock,
-body[data-view=audio] :is(#mixer,#view,#reset),
-body[data-view=audio] .sim-controls:not(:has(#gesture:not([hidden]))) {display:none}
-body[data-view=audio] .sim-controls {justify-content:center}
-body[data-view=audio] .workspace {margin:0}
-body[data-view=audio] #studio {display:grid;grid-template-columns:minmax(0,1.33fr) minmax(370px,1fr);gap:8px;align-content:start}
-body[data-view=audio] #studio .studio-credit {grid-column:1/-1}
-body[data-view=audio] #audioDock {margin:0;align-self:start;min-width:0}
-body[data-view=audio] #audioDock:empty {display:none}
-body[data-view=audio] #audioDock .audio-controls {grid-template-columns:minmax(0,1fr)}
-body[data-view=audio] #audioDock .audio-modes {grid-template-columns:repeat(2,minmax(0,1fr))}
-body[data-view=audio] #audioDock .audio-loop {grid-column:auto;grid-row:auto}
-body[data-view=audio] #audioDock .audio-preview-heading>div:first-child {display:block;max-width:100%}
-body[data-view=audio] #audioDock .audio-preview-heading {gap:5px}
-body[data-view=audio] #audioDock .audio-preview-heading p {margin:2px 0}
-body[data-view=audio] #audioModes button {justify-content:flex-start;min-height:48px;gap:9px;padding-inline:10px;text-align:left}
-body[data-view=audio] #soundWelcome:not([hidden]) {display:flex;align-items:center;gap:10px;padding:9px;background:#fff2c7;border:1px solid #a6997f;box-shadow:var(--sink)}
-#studio #soundWelcome p {color:var(--ink);font-size:13px;line-height:1.45;margin:0}
-#studio #drawLoop {flex:none}
-body[data-view=audio] .audio-transport {flex-wrap:wrap}
-body[data-view=audio] #audioStatus {flex:1 1 120px}
+body[data-view]:not([data-view=""],[data-view=palette]) #paintPalette {display:none}
 @media(min-width:721px){
  .paint-desk[data-view=materials] #studio .workspace {grid-template-columns:clamp(235px,24vw,340px) minmax(0,1fr)}
  .paint-desk[data-view=effects] #studio .workspace {grid-template-columns:minmax(0,1fr) clamp(245px,24vw,340px)}
  .paint-desk:where([data-view]:not([data-view=""])) #studio .sim:not(.expanded) .stage {min-height:clamp(440px,calc(100dvh - 398px),660px)}
- body[data-view=audio] #studio .sim:not(.expanded) .stage {min-height:clamp(440px,64vh,780px)}
- body[data-view=audio] #audioDock .audio-modes button {font-size:13px}
- body[data-view=audio] #audioDock [data-empty] .audio-modes button {min-height:72px;gap:14px}
- body[data-view=audio] #audioDock [data-empty] canvas {width:36px;height:36px}
-}
-@media(max-width:850px){
- .paint-desk[data-view=audio] #studio {display:block;min-height:0}
- body[data-view=audio] #audioDock {margin-top:5px}
- body[data-view=audio] #audioDock .audio-modes {grid-template-columns:repeat(3,minmax(0,1fr))}
- body[data-view=audio] #studio .sim:not(.expanded) .stage {min-height:440px;padding:6px 0}
- body[data-view=audio] #audioModes button {padding:5px 2px;flex-direction:column;gap:4px;text-align:center;justify-content:center;font-size:12px}
- body[data-view=audio] #studio #audioDock .audio-preview-heading {padding:5px}
- body[data-view=audio] #audioDock .audio-controls {padding:0 5px 5px}
- #studio #soundWelcome p {font-size:12px;line-height:1.3}
 }
 @media(max-width:720px){
  .paint-desk[data-view]:not([data-view=""]) #mixer {position:relative}
@@ -366,7 +283,6 @@ body[data-view=audio] #audioStatus {flex:1 1 120px}
 }
 @media(max-width:380px){
  .menu-bar .menu-info:has(#allTools:not([hidden])) :is(button,a) {font-size:11px;padding-inline:4px}
- #studio #soundWelcome:not([hidden]) {padding:6px;gap:5px}
 }
 
 body[data-view=palette] #paintPalette {padding:10px}
@@ -375,13 +291,6 @@ body[data-view=palette] #paletteSample {height:9px;border-radius:0}
 body[data-view=palette] #studio .sim:not(.expanded) .stage {min-height:clamp(440px,50vh,660px)}
 body[data-view=palette] .mat-colour button {border-radius:0}
 body[data-view=palette] #palettePresets i {height:22px}
-body[data-view=audio] #studio .audio-preview-heading h2 {line-height:1.35}
-@media(min-width:851px){
- body[data-view=audio] #studio {align-content:start}
- body[data-view=audio] #audioDock #soundWelcome {padding:13px}
- body[data-view=audio] #studio #soundWelcome p {font-size:14px}
- body[data-view=audio] #studio .audio-controls {gap:12px}
-}
 
 .launchers{display:flex;gap:6px}
 .launchers a,.paint-desk #visitChumbii{display:flex;align-items:center;justify-content:center;gap:5px;padding:3px 10px 3px 5px;min-height:40px;color:#25263d;font:14px/1.1 var(--pixel);text-decoration:none;border:2px solid #241d33;box-shadow:inset 2px 2px #ffffffc7,inset -2px -2px #2a1d534a;white-space:nowrap}
@@ -408,28 +317,4 @@ body[data-view=audio] #studio .audio-preview-heading h2 {line-height:1.35}
 }
 @media(max-width:374px){
  .launchers a,.paint-desk #visitChumbii{flex-direction:column;gap:1px}
-}
-
-/* Audio layers share the transport and the round preview. */
-#layerPanel {grid-column:1/-1;min-width:0;border:1px solid var(--edge);background:#ede6f3;box-shadow:var(--lift);padding:7px}
-#layerPanel .layer-bar,#layerPanel label {display:flex;align-items:center;gap:7px}
-#layerPanel .layer-bar {justify-content:space-between;flex-wrap:wrap}
-#layerPanel strong {font:14px var(--pixel)}
-#layerPanel button {min-height:32px}
-#layerPanel #layerMix,#layerPanel #mixShuffle {background:#c2efdd;color:#22362f}
-#layerPanel :is(select,label,output,p) {font:13px/1.3 system-ui}
-#layerPanel .sound-layer {display:grid;grid-template-columns:22px minmax(0,1fr) 70px;align-items:center;gap:4px 7px;border-top:1px solid #c2b3cc;padding:6px 0}
-#layerPanel select {min-width:0;width:100%;height:31px;background:var(--paper);color:var(--ink);border:1px solid var(--edge);box-shadow:var(--sink)}
-#layerPanel .sound-layer label {grid-column:2/-1}
-#layerPanel input[type=range] {min-width:0;flex:1;width:100%;accent-color:#714996}
-#layerPanel input[type=checkbox] {width:17px;height:17px;accent-color:#553985}
-#layerPanel output {width:39px;text-align:right}
-#layerPanel p {margin:5px 0}
-#layerPanel .drift-row {border-block:1px solid #c2b3cc;padding:7px 0;margin-bottom:7px}
-#layerPanel .drift-row label:last-child {flex:1;min-width:125px}
-#mixMonitor {display:none}
-@media(max-width:850px){
- #layerPanel:has(#layerMix[aria-pressed=true]) #mixMonitor {display:block;width:clamp(78px,24vw,118px);aspect-ratio:1;border-radius:50%;border:2px solid var(--edge);background:black;box-shadow:var(--sink)}
- #layerPanel .layer-bar:first-child {position:sticky;top:0;z-index:2;background:#ede6f3;padding-block:3px}
- #layerPanel .layer-bar:first-child strong {font-size:12px}
 }

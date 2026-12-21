@@ -332,38 +332,37 @@ def check_clear_loop(page):
 
 def check_work_areas(page):
     q = page.locator
-    page.get_by_role("link", name="Audio", exact=True).click()
-    assert q("#audioModes").is_visible() and q("#soundWelcome").is_visible()
-    assert all(q(item).is_hidden() for item in ("#mixer", "#materialShelf", "#effectShelf", "#paintPalette"))
-    assert q("#audioTrack").get_attribute("src") is None
-    q("#drawLoop").click()
-    assert q("#mixer").is_visible() and q("#play").evaluate("b=>b===document.activeElement")
+    assert q("nav a").all_inner_texts() == ["Canvas", "Materials", "Effects", "Palette"]
+    assert not q("audio, #audioDock, #layerPanel, input[accept*='audio']").count()
+    assert not list((root/"dist").glob("audio-*.js"))
+    for legacy in ("audio", "audio-preview", "audioTitle"):
+        page.goto(page.url.split("#")[0]+"#"+legacy)
+        page.wait_for_url("**/#studio")
+        assert q("#mixer").is_visible() and q("#materialShelf").is_visible()
     q("#play").click()
     q("#screen").click()
-    q("nav a[href='#audio']").click()
-    assert q("#deskNotice").is_visible() and q("#stop").is_enabled()
+    q("nav a[href='#canvas']").click()
+    assert q("#stop").is_enabled()
     q("#stop").click()
     q("#touchHint").wait_for()
-    q("nav a[href='#audio']").click()
-    assert q("#drawLoop").is_hidden()
-    q("#audioBack").click()
+    q("#allTools").click()
     assert q("#export").is_enabled()
     for view, shown in [("materials","#materialShelf"), ("effects","#effectShelf"), ("palette","#paintPalette"), ("canvas","#screen")]:
         q("nav a[href='#"+view+"']").click()
-        assert q(shown).is_visible() and q("#screen").is_visible() and q("#audioDock").is_hidden()
+        assert q(shown).is_visible() and q("#screen").is_visible()
         if view == "palette":
             q("#materialColour").select_option("custom")
             assert q("#paletteSwatches").is_visible()
     q("#allTools").click()
     assert q("#materialShelf #materialColour").is_visible()
-    print("PASS audio-only menu, recording protection, preserved take and focused tools", flush=True)
+    print("PASS public navigation, legacy audio links, preserved take and focused tools", flush=True)
 
 
 def check_paint_desk(page):
     q = page.locator
     assert q("#toolName").inner_text() == "Soap bubbles · Free play"
     q("#guide").click()
-    assert q("#dialog details").count() == 5
+    assert q("#dialog details").count() == 4
     q("#dialog summary").last.click()
     assert q("#dialog details").last.locator("p").first.is_visible()
     q("#close").click()
@@ -373,93 +372,12 @@ def check_paint_desk(page):
     page.get_by_role("button", name="Prism bloom", exact=True).press("Enter")
     assert q(".mode:focus").inner_text() == "Prism bloom"
     assert q("#toolName").inner_text() == "Koi · Prism bloom"
-    assert q("#audioModes canvas").count() == 6 and q("#audioSetA").is_hidden()
-    q("#audioModes button").first.click()
-    assert q("#toolName").inner_text() == "Bass Ripple"
-    q("#audioBack").click()
-    assert q("#screen").evaluate("el=>el===document.activeElement")
+    q("#expand").click()
+    assert q(".sim.expanded").is_visible()
+    q("#expand").click()
     assert q("#toolName").inner_text() == "Koi · Prism bloom"
-    print("PASS paint desk focus, active tools, guide, visualizers and return", flush=True)
+    print("PASS paint desk focus, active tools, and guide", flush=True)
 
-
-def use_silent_track(page):
-    # Exercise the same local file picker used by Studio.
-    import io
-    import wave
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as track:
-        track.setparams((1, 2, 8000, 0, "NONE", "none"))
-        track.writeframes(bytes(16 * 16000))
-    assert page.locator("#audioTrack").get_attribute("src") is None
-    with page.expect_file_chooser() as chooser:
-        page.locator("#audioPlay").click()
-    chooser.value.set_files({"name":"Silence.wav","mimeType":"audio/wav","buffer":buffer.getvalue()})
-    assert page.locator("#audioTrackName").inner_text() == "Silence.wav"
-    assert page.locator("#audioTrack").get_attribute("src").startswith("blob:")
-    print("Audio transport uses a silent test track", flush=True)
-
-
-def check_audio_layers(page):
-    q = page.locator
-    q("#layerMix").click()
-    modes = q("#soundLayers select")
-    def snapshot():
-        return modes.evaluate_all("rows=>rows.map(s=>[s.value,s.parentElement.querySelector('input[type=range]').value])")
-    assert modes.count() == 3
-    q("#soundLayers button").first.click()
-    original = snapshot()
-    q("#mixShuffle").click()
-    changed = snapshot()
-    assert original[0] == changed[0] and changed != original
-    assert len({row[0] for row in changed}) == 3
-    q("#mixUndo").click()
-    assert snapshot() == original
-    modes.nth(1).select_option(original[0][0])
-    assert snapshot()[0][0] == original[1][0]
-    q("#mixDrift").uncheck()
-    q("#mixDepth").fill("70")
-    assert q("#depthValue").inner_text() == "70%"
-    q("#mixDrift").check()
-    page.set_viewport_size({"width":390,"height":844})
-    q("#mixMonitor").wait_for()
-    assert page.evaluate("document.body.scrollWidth<=innerWidth")
-    for box in q("#soundLayers input[type=checkbox]").all():
-        box.uncheck()
-    page.wait_for_function("""()=>!document.querySelector('#screen').getContext('2d')
-        .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3 && v>0)""")
-    for box in q("#soundLayers input[type=checkbox]").all():
-        box.check()
-    page.set_viewport_size({"width":1440,"height":980})
-    q("#layerMix").click()
-    print("PASS audio layers, locks, shuffle, undo, drift controls and black empty mix", flush=True)
-
-
-def check_audio_collapse(page):
-    q = page.locator
-    audio, toggle = q("#audioTrack"), q("#audioToggle")
-    q("#audioSetA").click()
-    page.wait_for_timeout(450)
-    q("#audioSetB").click()
-    marks = q("#audioLoopStatus").inner_text()
-    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
-    for width in (1440, 390, 320):
-        page.set_viewport_size({"width": width, "height": 900})
-        assert page.evaluate("document.body.scrollWidth<=innerWidth")
-        toggle.click()
-        assert toggle.get_attribute("aria-expanded") == "false"
-        assert q("#audioPlay").is_hidden() and q("#audioModes").is_hidden()
-        assert q("#audioBack").is_visible() and q("#screen").is_visible()
-        before = audio.evaluate("track=>track.currentTime")
-        page.wait_for_function("(t)=>document.querySelector('#audioTrack').currentTime!==t",
-                               arg=before)
-        assert "AUDIO PREVIEW" in q("#live").inner_text()
-        toggle.press("Enter")
-        assert toggle.get_attribute("aria-expanded") == "true"
-        assert q("#audioPlay").is_visible()
-        assert q("#audioModes [aria-pressed=true]").count() == 1
-    assert q("#audioLoopStatus").inner_text() == marks
-    assert q("#audioLoopToggle").get_attribute("aria-pressed") == "true"
-    print("PASS audio collapse on desktop and phones, including keyboard and ongoing playback", flush=True)
 
 def check_eye_materials(page):
     page.evaluate("""async () => {
@@ -1042,14 +960,6 @@ def smoke(url):
         check_loop_usb(browser, url)
         check_mirrors(page)
         check_clear_loop(page)
-        assert q("#audioModes button").count() == 6
-        for button in q("#audioModes button").all():
-            button.click()
-        use_silent_track(page)
-        page.wait_for_function("document.querySelector('#audioTrack').currentTime > 0")
-        check_audio_layers(page)
-        check_audio_collapse(page)
-        q("#audioBack").click()
         page.set_viewport_size({"width":390,"height":850})
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         page.goto(url+"touchback.html")
@@ -1057,38 +967,8 @@ def smoke(url):
         assert q("#playbackModes dd").count() == 36
         assert q("#materialGestures dt").all_inner_texts() == shelf
         assert not errors, errors
-        # Isolate simulated analyser levels from the Studio audio graph.
-        probe = browser.new_page()
-        probe.goto(url+"touchback.html")
-        print(probe.evaluate("""async()=>{
- const {createAudioVisuals}=await import('./audio-visuals.js');
- const {createAudioFeatures}=await import('./audio-features.js');
- let energy=false;
- window.AudioContext=class {
-  state='running';sampleRate=48000;
-  createMediaElementSource(){return {connect(){}}}
-  createAnalyser(){return {frequencyBinCount:1024,connect(){},getFloatFrequencyData(out){out.fill(-Infinity);if(energy)out.fill(-20,2,10)},getFloatTimeDomainData(out){out.fill(energy?.45:0)}}}
-  resume(){}
- };
- const input=createAudioFeatures({play(){},readyState:4});
- await input.play();
- const can=document.createElement('canvas');can.width=can.height=240;
- const ctx=can.getContext('2d'), visual=createAudioVisuals(ctx,false);
- const frame=()=>can.toDataURL();
- const draw=(t)=>{let a=input.read(t,.1);visual.draw('history',a,.1,true);return a};
- let a=draw(100);
- if(a.history.values.some(Boolean)||a.hit)throw Error('poster leaked');
- energy=true;
- if(!draw(200).hit||draw(300).hit)throw Error('attack detection');
- for(let i=4;i<30;i++)draw(i*100);
- input.reset(false);energy=false;visual.reset();
- a=draw(3000);const actual=frame();
- const clean=createAudioVisuals(ctx,false);clean.draw('history',a,.1,true);
- if(frame()!==actual)throw Error('stale rings');
- return 'PASS silent start, single transient, sustained input and history cleared after source change';
- }"""), flush=True)
         browser.close()
-        print("PASS shelf, saved palettes, black starts, bubble pop export, audio, mobile and guide", flush=True)
+        print("PASS shelf, saved palettes, black starts, bubble pop export, mobile and guide", flush=True)
 
 
 if __name__ == "__main__":

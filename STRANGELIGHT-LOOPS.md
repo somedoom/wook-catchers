@@ -6,7 +6,7 @@ Wook Studio downloads `wook_loop.bin` from **Export → Commands (.bin)**. It co
 
 Takes selecting Koi (material 19) or Anemones (20) keep the version 9 command layout and six-byte colour trailer. Koi spacing is 42 display pixels and Anemones spacing is 32, scaled by brush size. Seed each placement as in the existing material solver. Each simulation shuffles its own Natural coat deck on the first natural koi and after each set of 16. Reset clears the deck. Palette fish use the active palette and stroke phase, with markings offset along that same track. See `dist/koi-coats.js` and `dist/reef.js` for the seeded markings and motion. Pendant playback requires firmware implementing version 10.
 
-The shelves omit modes 1, 2, 8, 10, 11 and 12 and materials 0, 1, 3 and 8 in addition to previously hidden tools. Their historic IDs remain reserved. Audio visualizers use a separate set of controls.
+The shelves omit modes 1, 2, 8, 10, 11 and 12 and materials 0, 1, 3 and 8 in addition to previously hidden tools. Their historic IDs remain reserved.
 
 ## Mirror tile grids, version 9
 

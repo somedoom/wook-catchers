@@ -121,6 +121,13 @@
 .paint-desk .stage-foot {padding: 4px 9px;border-top: 1px solid #b5aab2}
 .paint-desk .sim-controls {padding: 5px 7px;gap: 6px;flex-wrap: wrap}
 .paint-desk .sim-controls button {min-height: 27px}
+.grain-controls {padding: 6px 8px 9px;background: var(--chrome);border-top:1px solid var(--line);text-align:center}
+.grain-bar, #grainTools:not([hidden]) {display:flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap}
+.paint-desk .grain-bar button {padding:5px 9px;min-height:30px;background:var(--paper);box-shadow:var(--lift);border:1px solid var(--edge);border-radius:0;color:var(--ink);font-size:13px}
+.paint-desk .grain-bar button[aria-pressed=true],.paint-desk .grain-bar button:active {background:#a9e4d7;box-shadow:var(--sink)}
+#gravityArrow:not([hidden]) {display:inline-grid;place-items:center;border-radius:50%;background:var(--ink);color:#85f8cf;width:24px;height:24px;font:700 19px/1 Menlo,monospace}
+#grainHint {display:block;color:var(--muted);font-size:12px;margin-top:5px}
+@media(max-width:480px){.paint-desk .grain-bar button{font-size:12px;padding:6px;min-height:34px}}
 .paint-palette {background: #efebdf;border-block: 1px solid #9b909f;padding: 7px 9px}
 .paint-palette h2 {margin: 0 0 6px}
 #palettePresets {display: grid;grid-template-columns: repeat(6,minmax(0,1fr));gap: 4px}

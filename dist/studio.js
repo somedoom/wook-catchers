@@ -1,5 +1,6 @@
 import {visualizerIcon} from './desk-icons.js';
 import {makePrismBloom} from './prism-bloom.js';
+import {makeTilt} from './tilt.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
 import {createAudioFeatures} from './audio-features.js?v=6';
 import {audioModes,createAudioVisuals} from './audio-visuals.js?v=desk';
@@ -119,15 +120,16 @@ $('modeCount').textContent=visibleModes.length;
 let playbackFolds=null;
 const warpMaterials=createMaterialEffects();
 const bloom=makePrismBloom();
-const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
-let meltDirty=false;
-function meltDeposit(...args){
- pixelMelt.deposit(...args);propertyMelt.deposit(...args);meltDirty=true;
+const pixelMelt=makePixelMelt();
+const fullHint='Dish full. Tilt to move the grains or Reset to clear the dish.';
+function grainActivity(){
+ if(mode!==9||!hasPaint||audioMode||state==='processing'||state==='playback')return;
+ activity();settleUntil=Math.max(settleUntil,lastActivity+meltDuration);
 }
-function meltResponse(){
- meltDirty=false;
- return captureResponse(pigment,(target,layer)=>propertyMelt.draw(target,layer,gesture.now),true);
-}
+const tilt=makeTilt(grainActivity,()=>{
+ if(state==='processing')return;
+ pixelMelt.reform(!pixelMelt.held,performance.now());grainActivity();syncFoldControl();
+});
 const gesture={grid:defaultGrid,x:120,y:120,dx:0,dy:0,focusX:120,focusY:120,engagement:0};
 const eye=makeEyeMotion((...cue)=>{if(state==='recording')recording.add(...cue);});
 gesture.eye=eye.pose;
@@ -568,7 +570,7 @@ function clearContact(){
 }
 function live(){
  if(state!=='playback')return;
- clearContact();playbackTouch.reset();
+ clearContact();playbackTouch.reset();tilt.off();
  state='live';epoch++;status('Ready to record');controls();
 }
 function activity(newClip=false){
@@ -577,6 +579,7 @@ function activity(newClip=false){
 // Shelf positions are separate from the stable physics and loop file IDs.
 const pageSize=6,materialPages=Math.ceil(shelfIds.length/pageSize);
 function chooseMaterial(i){
+ if(mode===9)tilt.manual(false);
  if(state==='recording'&&mat!==i)recording.add('material',i);
  if(i!==mat){physics.release();bloom.brush?.release();}
  mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
@@ -627,6 +630,7 @@ function syncFoldControl(){
                     : liveModes[mode].hint;
  $('gesture').hidden=!hint;
  $('gesture').textContent=hint??'';
+ tilt.show(!audioMode&&(playing?activeMode:mode)===9,playing,pixelMelt.held);
  $('mirrorLabel').hidden=!!audioMode||playing||mode!==7;
  $('mirrorGrid').value=String(gesture.grid);
  $('foldLabel').hidden=!!audioMode||(playing?activeMode!==0:!liveModes[mode].folds);
@@ -641,10 +645,10 @@ function chooseMode(i){
   if(state==='recording'&&i===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
   bloom.reset();
   mode=i;water.enter(mode);
-  pixelMelt.reset();propertyMelt.reset();
+  pixelMelt.reset();tilt.reset();
   if(mode===9&&hasPaint){
    const now=performance.now();
-   meltDeposit(120,120,120,now);
+   pixelMelt.deposit(120,120,120,now);
    settleUntil=now+meltDuration;
   }
   if(isEye(mode)){
@@ -746,7 +750,7 @@ function addMaterial(x,y,pressure,motion){
   const hint=deposit.form.name+' · Tap the centre to draw it in. Sweep past to bend the tips.';
   if($('materialNote').textContent!==hint)$('materialNote').textContent=hint;
  }
- if(mode===9)meltDeposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
+ if(mode===9)pixelMelt.deposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
  irisParticles.add(mat,p.x,p.y,seed,motion,isParticleEye(mode));
 }
 $('matSize').oninput=()=>{
@@ -857,6 +861,7 @@ screen.onpointerdown=e=>{
   playbackTouch.start(p,since);
   return;
  }
+ if(mode===9&&tilt.aiming){tilt.aim(p);return;}
  const film=bubbleAt(p);
  if(film){pendingPop={...film,p,start:e.timeStamp,pressure:e.pressure||.5};return;}
  tapCandidate=isEye(mode)?{...p,start:e.timeStamp}:null;
@@ -904,6 +909,7 @@ screen.onpointermove=e=>{
   movePlayback(p,now);
   return;
  }
+ if(mode===9&&tilt.aiming){tilt.aim(p);return;}
  for(const sample of samples?.length?samples:[e]){
   const target=position(sample);
   if(pendingPop){
@@ -926,6 +932,7 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
   if(previousFrame)previousTouch.end(now,cancelled);
   lastRelease=cancelled?-Infinity:now;
  }
+ else if(e.type==='pointerup'&&mode===9&&tilt.aiming)tilt.aim(position(e));
  else if(e.type==='pointerup'&&pendingPop&&inside(position(e)))popFilm(pendingPop,position(e));
  else if(e.type==='pointerup'&&point&&inside(position(e))){
   const p=position(e);traceTip(p,true);
@@ -937,6 +944,9 @@ screen.ondragover=e=>{if(!audioMode&&e.dataTransfer.types.includes('application/
 screen.ondrop=e=>{e.preventDefault();if(audioMode)return;let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);physics.release();place(position(e),1);winceAt(position(e));physics.release();};
 screen.onkeydown=e=>{
  let vectors={ArrowLeft:[-9,0],ArrowRight:[9,0],ArrowUp:[0,-9],ArrowDown:[0,9]};
+ if(vectors[e.key]&&mode===9&&tilt.aiming&&!audioMode&&state!=='playback'){
+  e.preventDefault();const [x,y]=vectors[e.key];tilt.aim({x:120+x*10,y:120+y*10});return;
+ }
  if(vectors[e.key]){
   e.preventDefault();const [dx,dy]=vectors[e.key],p={x:keyboard.x+dx,y:keyboard.y+dy};
   if(inside(p)){keyboard=p;if(!audioMode&&state!=='playback')place(p);}
@@ -978,8 +988,8 @@ function drawMaterial(){
  }
  else if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
  else if(mode===9){
-  pixelMelt.draw(ctx,raw,gesture.now);
-  if(meltDirty)meltResponse();
+  pixelMelt.draw(ctx,raw,gesture.now,pigment.ids,tilt.gravity);
+  if(pixelMelt.full&&!pixelMelt.held&&$('grainHint').textContent!==fullHint)$('grainHint').textContent=fullHint;
  }
  else if(isEye(mode))irisView(ctx,raw,mode,geometry(),false,gesture);
  else ctx.drawImage(warpMaterials(raw,mode,mode===2?flowTime:flowTime+phase,fold,gesture),0,0);
@@ -1003,7 +1013,7 @@ function drawLive(){
 function startPlayback(){
  if(!timeline.length)return;
  closeAudioPreview();
- clearContact();playbackTouch.reset();
+ clearContact();playbackTouch.reset();tilt.off();
  state='playback';epoch++;playStart=performance.now();
  activeMode=null;
  lastRelease=-Infinity;
@@ -1016,6 +1026,7 @@ $('play').onclick=()=>{
  epoch++;state='recording';opening=ending=null;recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
+ if(mode===9&&hasPaint)grainActivity();
  if(hasPaint&&isEye(mode))eye.snapshot();
  $('mixHint').textContent='Recording take';clearRail();
  updateTime(0);status('Armed · touch the display');controls();drawLive();
@@ -1068,9 +1079,9 @@ function record(now){
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
  const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
- const pose=mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
+ const pose=mode===9?pixelMelt.pose:mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose};
- const response=!hasPaint?null:mode===9?meltResponse():captureResponse(pigment,(target,layer)=>{
+ const response=!hasPaint||mode===9?null:captureResponse(pigment,(target,layer)=>{
   if(mode===4){
    const map=bloom.current.sealed?null:warpMaterials(layer,4,flowTime+phase,fold,gesture,true);
    bloom.draw(target,map,true);
@@ -1158,7 +1169,7 @@ function tick(now){
   const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready&&next!==0?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
-   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
+   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose,tilt.sensor);
   if(previousFrame){
    ctx.globalAlpha=1-mix*mix*(3-2*mix);
    ctx.drawImage(touchLayer,0,0);
@@ -1196,7 +1207,7 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});
@@ -1219,6 +1230,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details><summary>Play with effects</summary>
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
  <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. You can also change Folds during Kaleidoscope replay.</p>
+ <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p></details>
  <details><summary>Capture and replay</summary>
  <p>Choose Play &amp; capture before drawing. Paint already on the display stays in your preview and is left out of the take.</p>
@@ -1238,7 +1250,8 @@ $('export').onclick=()=>{
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
  $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
- const note='PNG and Save for firmware keep the finished animation. The .bin stores gestures only.'+
+ const note='PNG and Save for firmware keep the finished animation. '+
+  (timeline.some(f=>frameModes.get(f.a)?.mode===9)?'The .bin omits tilt, grain positions and re-forming.':'The .bin stores gestures only.')+
   (timeline.length>720?' This loop exceeds the 60 s USB limit.':'');
  $('exportNote').textContent=note;
  const animation=$('downloadAnimation');

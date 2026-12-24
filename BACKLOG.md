@@ -20,6 +20,10 @@ Studio closes a new take at Stop. Keep clip blends internal, preserve both endpo
 
 Export accepts a file name for downloads and browser saves. Firmware kit ZIPs keep the name and number duplicates. Existing unnamed saves retain their numbered labels. Binary formats and pendant navigation are unchanged.
 
+## Pendant flash safety
+
+The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

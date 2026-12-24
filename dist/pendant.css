@@ -48,7 +48,11 @@
 #exportLoop #exportChoices button[hidden]{display:none}
 #downloadProceduralLoop,#previewProceduralLoop{grid-column:1/-1}
 #previewProceduralLoop{text-align:center;color:var(--ink);padding:6px;text-underline-offset:3px}
-#exportLoop #exportChoices #downloadAnimation{grid-column:1/-1;background:#abebcc;font-weight:bold;padding:12px}
+#exportLoop #exportChoices #downloadPendant{background:#abebcc;font-weight:bold;padding:12px 4px}
+#exportLoop #exportChoices #downloadAnimation{padding-inline:5px}
+#loopTransfer #loopTransferStatus{overflow-wrap:anywhere}
+#pendantFile[hidden]{display:none}
+#openPendant{font:600 12px system-ui;padding:5px 9px;min-height:28px;background:var(--chrome);color:var(--ink);border:1px solid #302541;border-radius:0;box-shadow:var(--lift);cursor:pointer}
 #exportLoop button img{image-rendering:pixelated;width:32px;height:32px}
 #exportLoop button:focus-visible{outline:1px dotted var(--edge);outline-offset:-5px}
 #exportLoop #exportNote{margin:10px 0 0;font-size:13px}

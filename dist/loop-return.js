@@ -165,7 +165,7 @@ function makeReturnPainter(a,b,seconds,light){
   colour.hue=cyclic(a.colour.hue,b.colour.hue,s,360);
   grade(ctx,colour);
   const pose=mode===7?{grid:a.grid}:mode===0?{fold}:warp.pose;
-  return {mode,fold,pose,beat,profile:response(pigment,(target,layer)=>draw(target,layer,true)),
+  return {mode,fold,pose,beat,grid:a.grid,scatter:hand.scatter,profile:response(pigment,(target,layer)=>draw(target,layer,true)),
     pupil:eye&&{x:eye.x,y:eye.y},particles:mode===5?particleFrame(sim,eye):null};
  };
 }
@@ -215,7 +215,7 @@ export async function closeTake(list,last,first,light,remember){
    const colour=numeric(last.colour,first.colour,ease(t));
    colour.hue=cyclic(last.colour.hue,first.colour.hue,ease(t),360);
    grade(target,colour);
-   return {mode:9,fold:last.fold,pose};
+   return {mode:9,fold:last.fold,grid:last.grid,pose};
   };
  }else if(compatible)paint=makeReturnPainter(last,first,seconds,light);
  else{

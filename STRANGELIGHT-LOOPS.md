@@ -314,4 +314,24 @@ Validate length, fields and CRC before saving. Only after reading back the exact
 
 ### Standalone LOOP1 frame transport
 
-After READY CHUM1, READY CHUM2 or READY LOOP1 at 115200 baud, send ASCII LOOP1, a space, three decimal digits (001–720) and LF. Wait for NEXT 0. Send each frame as uint32 length, uint32 IEEE CRC-32 of the JPEG (both little endian), then 240 × 240 baseline JPEG bytes. Maximum 32768 bytes per image and 6 MiB per bank including stored lengths. Each NEXT n authorizes frame n, zero based. Require SAVED LOOP1 followed by a space and the unpadded decimal frame count after the last frame. An interruption before commit leaves the old bank active. Allow 12 seconds of idle time before retrying. Pixel melt keeps mode ID 9. Gravity, tilt, grain contacts and re-forming are browser state outside WOOK v1–10. Use rendered LOOP1 for their recorded motion. The rendered path bakes in transitions and colour grading. For new takes it also carries the return generated at Stop by `closeTake` in `dist/loop-return.js`. Count all those frames in the bank. Play the first frame immediately after the last one without another overlap, dwell or duplicate. The animated PNG uses the same sequence before JPEG encoding. Playback uses a single touch ring without material physics, audio or mode-specific gestures. WOOK versions 1–10 are unchanged.
+After READY CHUM1, READY CHUM2 or READY LOOP1 at 115200 baud, send ASCII LOOP1, a space, three decimal digits (001–720) and LF. Wait for NEXT 0. Send each frame as uint32 length, uint32 IEEE CRC-32 of the JPEG (both little endian), then 240 × 240 baseline JPEG bytes. Maximum 32768 bytes per image and 6 MiB per bank including stored lengths. Each NEXT n authorizes frame n, zero based. Require SAVED LOOP1 followed by a space and the unpadded decimal frame count after the last frame. An interruption before commit leaves the old bank active. Allow 12 seconds of idle time before retrying. Pixel melt keeps mode ID 9. Gravity, tilt, grain contacts and re-forming are browser state outside WOOK v1–10. Use rendered LOOP1 for their recorded motion. The rendered path bakes in transitions and colour grading. For new takes it also carries the return generated at Stop by `closeTake` in `dist/loop-return.js`. Count all those frames in the bank. Play the first frame immediately after the last one without another overlap, dwell or duplicate. The animated PNG uses the same sequence before JPEG encoding. Plain LOOP1 playback on legacy boards uses a single touch ring without material physics, audio or mode-specific gestures. WOOK versions 1–10 are unchanged.
+
+
+### Pendant .bin with motion
+
+**Export → Pendant .bin** creates one portable LOOP1 stream. **Send .bin** validates a downloaded copy, then asks for a USB port. The file contains the ASCII header and all frame packets. It excludes the serial capability query and acknowledgements. Each length and CRC covers the entire extended JPEG, including the motion trailer. The original 720-frame, 32,768-byte frame and 6 MiB transfer limits still apply. Available room in a particular slot may be smaller.
+
+Keep the initial receiver banner unchanged. Studio sends `WOOK?` followed by LF after the ordinary ready line. For motion support the receiver replies `READY MOTION1` followed by its ordinary `READY CHUM2` or `READY LOOP1`, one line each. Older loop senders can skip the new line. If the receiver answers with the legacy banner or ERROR, Studio can still send the plain frames from the current take or browser save. A portable file requires an affirmative motion response. WOOK1 receivers retain their procedural transfer path.
+
+Each frame contains a baseline 240 × 240 JPEG through its FF D9 marker, then the following data in order.
+
+| Bytes | Contents |
+| --- | --- |
+| 3 or 4,800 | One material triple or a row-major 40 × 40 map of six-pixel cells. Unsigned bytes encode travel × 150, (buoyancy + 1) × 120 and drift × 240. Zero travel marks an empty cell. |
+| 12 | Mode ID, folds, grid, geometry, radius, radial force, twist, lift, carry, spring, sound gain, tilt gain. Only radial force, twist and lift are signed two’s-complement bytes. |
+| 2 | Little-endian byte count of the material field alone. |
+| 4 | ASCII `WT02`. |
+
+Mode IDs stay in Studio order 0–20. Folds are 4, 6, 8, 10, 12 or 16. Grids run from 1 to 6. Geometry values 0–7 select free, mirrored, tiled, swirl, bloom, eye, heat or grain, and solar motion. Radius spans 12–120 pixels and spring spans 4–36 per second. Carry, sound and tilt use 128 for unit gain. The [compiler](dist/loop-motion.js) chooses the active geometry and forces, including the captured Iris scatter amount. Playback uses the dominant clip’s response on blends, choosing the outgoing clip at an exact tie. The return has its own motion data. Pixel Melt uses the grains’ displayed locations.
+
+The trailer describes how the pendant responds to new input. Recorded pixels include the original grading and visual timing. The file carries no executable code, microphone recording or browser session state. Hardware motion is an approximation of the Studio effects.

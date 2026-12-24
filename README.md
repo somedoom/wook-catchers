@@ -28,10 +28,13 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures (enter a file name or leave it blank for the default) or **Save for firmware** to keep the name, commands and frames in this browser.
+3. Choose **Export → Pendant .bin** to keep a portable copy of the finished frames and the motion for each frame. Use **Send .bin** in desktop Chrome to choose that file again, even in a fresh browser. The firmware page also has **Choose Pendant .bin**. Connect the pendant, choose **Send via USB** and wait for confirmation. This file needs a motion-capable receiver.
+
+**Send loop** sends the current take directly. **Send via USB** next to a browser save works the same way. Studio asks the receiver which format it supports. It sends the [motion file](STRANGELIGHT-LOOPS.md#pendant-bin-with-motion) to a compatible pendant, procedural commands to a WOOK1 receiver or plain frames to older frame receivers. Old browser saves lack a captured material map and retain their original playback options. A downloaded Pendant .bin will stop before transfer if the receiver lacks motion support.
 
 **Auto size for pendant** starts on. It adapts the width and spacing of future strokes to the 240 × 240 canvas, the material and the effect. Try Koi in Free play at 120%, then switch to a two-by-two Mirror tiles grid and place a second fish at 150%. Move **Material size** for a fixed percentage across materials and effects. Check the box again to resume. Existing paint keeps its original size. Captures store the chosen sizes in the existing loop format.
 
-For eligible takes using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use the looping PNG or save the visual frames for USB. The simulator still opens existing tile-based Pixel Melt files.
+For eligible takes using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use Pendant .bin for interactive playback or the looping PNG for the animation. The simulator still opens existing tile-based Pixel Melt files.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
@@ -81,7 +84,7 @@ Choose **Download firmware** in the same browser profile. Under **Saved loops**,
 
 The `Loops` folder keeps the original command files for all checked rows. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available. Older saves can be included in the kit as they were saved.
 
-A saved loop includes the command file, captured visual frames for USB playback, and a procedural simulator file when that take supports it. The USB limits of 720 frames and 6 MiB include the return. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+A new saved loop includes the command file, the captured frames and motion data, and a procedural simulator file when that take supports it. Choose **Pendant .bin** on that row to keep the interactive copy outside browser storage. The USB limits of 720 frames and 6 MiB include the return. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 
@@ -102,11 +105,11 @@ To rebuild Navi, install `ziglang==0.13.0` in a Python environment and run `pyth
 
 The backlog records the specific checks and the playback limitation around fast-moving particle edges.
 
-Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.
+Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. **Commands (.bin)** stores commands for a compatible renderer. **Pendant .bin** carries rendered images and motion parameters for the receiver.
 
 ### Standalone Chumbii + Loop firmware
 
-In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
+In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The legacy standalone board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
 
 ## Pendant firmware verification
 

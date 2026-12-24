@@ -16,6 +16,7 @@ const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
 import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
+import {captureMotion} from './loop-motion.js';
 import {bookmark,closeTake} from './loop-return.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
 import {captureCheckpoint,encodeCheckpointLoop} from './loop-checkpoint.js';
@@ -792,12 +793,13 @@ async function stop(){
   const ready=await Promise.all(clips.map(c=>Promise.all(c)));
   timeline=await closeTake(makeTimeline(ready,glowPhase),ending,opening,studioLight,(blob,info)=>{
    const {mode,fold,pose,profile,pupil,particles,beat}=info;
-   frameModes.set(blob,{mode,fold,pose});
+   frameModes.set(blob,{mode,fold,pose,grid:info.grid,scatter:info.scatter??info.hand?.scatter});
    if(profile)responses.set(blob,profile);
    if(particles)irisFrames.set(blob,particles);
    if(pupil)pupilPoses.set(blob,pupil);
    if(beat!==undefined)glowPhase.set(blob,beat);
   });
+  captureMotion(timeline,frameModes,responses);
   recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
  }catch(error){
@@ -838,7 +840,7 @@ function record(now){
  const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
  const pose=mode===9?pixelMelt.pose:mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
- const recordedMode={mode,fold,pose};
+ const recordedMode={mode,fold,pose,grid:gesture.grid,scatter:gesture.scatter};
  const response=!hasPaint||mode===9?null:captureResponse(pigment,(target,layer)=>{
   if(mode===4){
    const map=bloom.current.sealed?null:warpMaterials(layer,4,flowTime+phase,fold,gesture,true);
@@ -1015,9 +1017,10 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details><summary>Capture and replay</summary>
  <p>Choose Play &amp; capture when you’re ready to record. The opening preview includes paint already on the display. Use Reset first to start on black.</p>
  <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Studio builds a return to the opening as it finishes the take. Blend affects only cuts between clips. Press Replay to check the join. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
- <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
+ <p>Choose Export → Pendant .bin for the finished frames and motion, including changes of material and effect. Open Send .bin in desktop Chrome to send that file by USB to a compatible pendant. You can do this later on another computer. Send loop uses the current take instead.</p>
+ <p>Commands (.bin) saves the original gestures. Save for firmware keeps this take in this browser. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
 `);
-import {prepareLoop} from './loop-usb.js';
+import {prepareLoop,downloadPendant} from './loop-usb.js';
 const hasGrainFrames=()=>timeline.some(({a,b})=>frameModes.get(a)?.mode===9||frameModes.get(b)?.mode===9);
 const proceduralExport=()=>hasGrainFrames()?null:encodeCheckpointLoop(recordedLoop,blend,loopGrade);
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},
@@ -1048,9 +1051,24 @@ $('export').onclick=()=>{
   exportDialog.close();
  }:null;
  $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
- const note='PNG and Save for firmware keep the finished animation. '+
-  (timeline.some(f=>frameModes.get(f.a)?.mode===9)?'The .bin omits tilt, grain positions and re-forming.':'The .bin stores gestures only.')+
+ const note='Pendant .bin includes the finished frames and live motion for compatible firmware. '+
+  'Commands (.bin) stores gestures only.'+
   (timeline.length>720?' This loop exceeds the 60 s USB limit.':'');
+ const pendant=$('downloadPendant');
+ pendant.disabled=timeline.length>720;
+ pendant.onclick=async()=>{
+  pendant.disabled=true;
+  const current=()=>exportDialog.open&&job===exportJob&&!$('cacheLoop').disabled;
+  try{
+   await downloadPendant(playback,{name:loopName.value},percent=>{
+    if(!current())return false;
+    $('exportNote').textContent='Preparing Pendant .bin · '+percent+'%';
+    return true;
+   });
+   if(current())exportDialog.close();
+  }catch(error){if(current())$('exportNote').textContent=error.message;}
+  finally{if(job===exportJob)pendant.disabled=false;}
+ };
  $('exportNote').textContent=note;
  const animation=$('downloadAnimation');
  animation.disabled=false;
@@ -1098,7 +1116,7 @@ $('export').onclick=()=>{
 $('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
 exportDialog.onclose=()=>{
  if(exportDialog.open)return;
- exportJob++;$('downloadAnimation').onclick=$('downloadLoop').onclick=$('downloadProceduralLoop').onclick=$('previewProceduralLoop').onclick=$('cacheLoop').onclick=null;
+ exportJob++;$('downloadPendant').onclick=$('downloadAnimation').onclick=$('downloadLoop').onclick=$('downloadProceduralLoop').onclick=$('previewProceduralLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');

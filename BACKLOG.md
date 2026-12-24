@@ -4,6 +4,12 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Portable motion · local candidate
+
+- **Export → Pendant .bin** carries the finished 12 fps frames, mode, fold and grid settings, force parameters and projected material response. **Send .bin** opens a copy in a fresh browser. Direct and browser-saved sends negotiate receiver support. Commands, procedural checkpoints, legacy JPEG playback and existing ZIP contents remain available.
+- **Checked in Chrome with mock serial** — mixed Soap bubbles and Koi, Free play into Mirror tiles, generated return, byte-identical direct, saved and imported transfers, rejection of damaged files and older receiver fallback. The software checks cover all 21 mode programs. They do not establish identical motion on hardware.
+- **Next on a compatible pendant** — replay a mixed recording through a mirrored cut and the return. Try a tap, sustained drag, lift, tilt and sound. Check repeated sends near the storage limit and confirm old slots survive a rejected file.
+
 ## Public paint desk
 
 The public build has four work areas. Old audio links return to the full desk. Keep track selection, audio analysis and visualizers in the separate local prototype. Check the four phone navigation buttons and preserve active takes when switching views.

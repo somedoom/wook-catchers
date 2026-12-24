@@ -162,6 +162,8 @@ def check_loop_usb(browser, url):
     print('PASS procedural USB sends the exact WOOK download and checksum',flush=True)
     page.context.close()
     print('PASS JPEG loop packets, CRC, failed and confirmed USB on desktop and phone',flush=True)
+    from loop_motion import check_motion
+    check_motion(browser, url)
 
 
 def check_saved_loop(page, url, packets):

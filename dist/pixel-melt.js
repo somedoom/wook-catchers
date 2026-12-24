@@ -38,11 +38,36 @@ function seed(bank,raw,px,py,pixels,ids){
  grad.addColorStop(0,tint(.70,12));grad.addColorStop(.26,tint(1.06,67));
  grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.37,0));
  a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
- const grain={srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
+ const grain={id,srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
   drag:.995-.02*max(0,lift)-.006*drift,slip:.76+.135*speed,
   alpha};
  bank.seeds.push(grain);
  return grain;
+}
+// Pixel melt moves the grains after the original paint has been sampled.
+// Export from their final positions, including grains on the closing path.
+export function grainResponse({bank,points}){
+ const seeds=bank.seeds;
+ if(!points.length)return response(-1);
+ const first=seeds[0].id;
+ let mixed=false;
+ for(let j=0;j<points.length;j+=fields)if(seeds[j/fields].id!==first){mixed=true;break;}
+ if(!mixed)return response(first);
+ const sums=new Float32Array(40*40*4),map=new Uint8Array(40*40*3);
+ for(let j=0;j<points.length;j+=fields){
+  const x=floor(points[j]/6),y=floor(points[j+1]/6);
+  if(x<0||y<0||x>=40||y>=40)continue;
+  const g=seeds[j/fields],w=g.alpha*points[j+6],k=4*(40*y+x);
+  const [travel,lift,drift]=response(g.id);
+  sums[k]+=w;sums[k+1]+=travel*w;sums[k+2]+=lift*w;sums[k+3]+=drift*w;
+ }
+ for(let k=0,i=0;k<sums.length;k+=4,i+=3){
+  const w=sums[k]||1;
+  map[i]=round(150*sums[k+1]/w);
+  map[i+1]=round(120*(1+sums[k+2]/w));
+  map[i+2]=round(240*sums[k+3]/w);
+ }
+ return map;
 }
 export function drawGrains(ctx,{bank,points}){
  const art=bank.art.canvas;

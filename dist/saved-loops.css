@@ -20,3 +20,6 @@
 #backToStudio:hover{background:#fff6ca}
 #backToStudio:active{box-shadow:var(--sink)}
 #backToStudio:focus-visible{outline:2px dotted var(--edge);outline-offset:-4px}
+
+#pendantImport p{font-size:13px;margin:7px 0}
+#pendantImport #openPendant{padding:8px;background:#abebcc}

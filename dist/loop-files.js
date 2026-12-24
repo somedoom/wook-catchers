@@ -38,7 +38,7 @@ export function loopFilename({name,id}){
 }
 export function saveLoop(bytes,playback,procedural=null,name=''){
  return access(['files','frames'],'readwrite',tx=>{
-  const file=tx.objectStore('files').add({bytes,procedural,name:loopStem(name),time:Date.now(),count:playback.timeline.length});
+  const file=tx.objectStore('files').add({bytes,procedural,name:loopStem(name),time:Date.now(),count:playback.timeline.length,motion:playback.timeline.every(frame=>!!frame.motion)});
   file.onsuccess=()=>{
    try{tx.objectStore('frames').add(playback,file.result);}
    catch{tx.abort();}

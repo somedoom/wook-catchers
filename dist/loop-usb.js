@@ -1,22 +1,15 @@
-import {crc32} from './loop-files.js';
+import {crc32,downloadFile,loopFilename} from './loop-files.js';
 import {showFrame,FPS} from './loops.js';
 import {grade} from './colour.js';
+import {loopHeader,packet,parsePendant,maxBytes,maxFrame,maxFrames} from './loop-motion.js';
 
 const dialog=document.querySelector('#loopTransfer');
 const send=document.querySelector('#writeLoop');
 const status=document.querySelector('#loopTransferStatus');
 const encoder=new TextEncoder();
 const bar=dialog.querySelector('progress');
-let frames=[],procedural=null,video=null,busy=false,job=0;
+let frames=[],procedural=null,video=null,busy=false,job=0,fromFile=false;
 const chunkSize=1024, maxProceduralBytes=256*1024;
-
-function packet(bytes){
- const out=new Uint8Array(bytes.length+8), view=new DataView(out.buffer);
- view.setUint32(0,bytes.length,true);
- view.setUint32(4,crc32(bytes),true);
- out.set(bytes,8);
- return out;
-}
 
 function commandFile(bytes){
  if(!bytes)return null;
@@ -25,57 +18,125 @@ function commandFile(bytes){
    data[0]===87 && data[1]===79 && data[2]===79 && data[3]===75?data:null;
 }
 
+function begin(count){
+ dialog.showModal();
+ frames=[];procedural=video=null;fromFile=false;cancelled=false;
+ send.disabled=true;bar.max=count;bar.value=0;
+ return ++job;
+}
+function enable(message){
+ status.textContent=navigator.serial?message:'USB unavailable here. Use desktop Chrome to send a loop.';
+ send.disabled=!navigator.serial;
+}
+
 export async function prepareLoop(timeline,blend,colour,bytes){
  if(!timeline.length||dialog.open)return;
- const token=++job;
- dialog.showModal();
- frames=[];send.disabled=true;
+ const token=begin(timeline.length);
  procedural=commandFile(bytes);
  video={timeline,blend,colour};
- bar.max=timeline.length;bar.value=0;
+ const duration=(timeline.length/FPS).toFixed(1)+' s';
+ const info=timeline.every(f=>f.motion)?
+  'Includes live motion on compatible pendants.':'Frame playback on the pendant. This save has no motion map.';
  if(procedural){
-  status.textContent=navigator.serial?
-   (timeline.length/FPS).toFixed(1)+' s · '+procedural.length.toLocaleString()+' bytes of procedural data.':
-   'USB unavailable here. Use desktop Chrome to send a loop.';
-  send.disabled=!navigator.serial;
+  enable(duration+' · '+procedural.length.toLocaleString()+' bytes of procedural data. '+info);
   return;
  }
  try{
   await prepareVideo(token);
-  if(token!==job)return;
-  status.textContent=navigator.serial?
-   (timeline.length/FPS).toFixed(1)+' s of frame playback.':
-   'USB unavailable here. Use desktop Chrome to send a loop.';
-  send.disabled=!navigator.serial;
+  if(token===job)enable(duration+' · '+info);
  }catch(error){if(token===job)status.textContent=error.message;}
 }
 
-async function prepareVideo(token) {
- const {timeline,blend,colour}=video;
- status.textContent='Preparing frames…';
- bar.max=timeline.length;bar.value=0;
+// Encode once. The negotiated receiver decides whether the JPEG is sent
+// alone or followed by the motion captured for this frame.
+async function renderFrames({timeline,blend,colour},progress){
+ if(!timeline.length||timeline.length>maxFrames)throw Error('Choose a loop of 60 seconds or less.');
  const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
- let total=0;
  const pending=[];
- if(timeline.length>720)throw Error('Choose a loop of 60 seconds or less.');
+ let total=0;
  for(const frame of timeline){
-  if(token!==job||cancelled)throw Error('Transfer stopped.');
   await showFrame(ctx,frame,blend);
   grade(ctx,colour);
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
-  if(!blob || blob.type!=='image/jpeg' || blob.size>32768)throw Error('This frame cannot fit. Try a simpler loop.');
-  const data=packet(new Uint8Array(await blob.arrayBuffer()));
-  total+=data.length;
-  if(total>6*1024*1024)throw Error('Over 6 MiB. Record a shorter loop.');
-  pending.push(data);bar.value=pending.length;
+  let blob;
+  for(const quality of [.82,.72,.58,.43]){
+   blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+   if(!blob || blob.type!=='image/jpeg')throw Error('JPEG frame unavailable in this browser.');
+   if(blob.size+(frame.motion?.length??0)<=maxFrame)break;
+  }
+  if(blob.size>maxFrame)throw Error('This frame cannot fit. Try a simpler loop.');
+  total+=blob.size+8;
+  if(total>maxBytes)throw Error('Over 6 MiB. Record a shorter loop.');
+  pending.push(new Uint8Array(await blob.arrayBuffer()));
+  if(!progress(pending.length))throw Error('Transfer stopped.');
  }
- frames=pending;
+ return pending;
 }
+
+function makePackets(images,timeline,motion){
+ let total=0;
+ return images.map((image,i)=>{
+  const data=packet(image,motion?timeline[i].motion:null);
+  total+=data.length;
+  if(total>maxBytes)throw Error('Over 6 MiB with motion. Record a shorter loop.');
+  return data;
+ });
+}
+
+export async function downloadPendant(playback,file,progress){
+ const {timeline}=playback;
+ if(!timeline.every(f=>f.motion))throw Error('This save has no motion map. Record a new take in Studio.');
+ const images=await renderFrames(playback,n=>progress(Math.round(100*n/timeline.length)));
+ const packets=makePackets(images,timeline,true);
+ const blob=new Blob([loopHeader(packets.length),...packets],{type:'application/octet-stream'});
+ downloadFile(blob,loopFilename(file).replace(/\.bin$/,'.pendant.bin'));
+}
+
+async function prepareVideo(token){
+ status.textContent='Preparing frames…';
+ bar.max=video.timeline.length;bar.value=0;
+ frames=await renderFrames(video,n=>{
+  if(token!==job||cancelled)return false;
+  bar.value=n;
+  return true;
+ });
+}
+
+const picker=document.querySelector('#pendantFile');
+document.querySelector('#openPendant').onclick=()=>picker.click();
+picker.onchange=async()=>{
+ const file=picker.files[0];
+ picker.value='';
+ if(!file||dialog.open)return;
+ const token=begin(1);
+ status.textContent='Checking Pendant .bin…';
+ try{
+  if(file.size>maxBytes+10)throw Error('Over 6 MiB. Choose a smaller Pendant .bin.');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(token!==job)return;
+  const {packets,images}=parsePendant(bytes);
+  // Validate every bounded image before enabling a write, including files
+  // from other browsers. Preserve the original packet bytes for transport.
+  bar.max=images.length;
+  for(const image of images){
+   const bitmap=await createImageBitmap(new Blob([image],{type:'image/jpeg'}));
+   const valid=bitmap.width===240 && bitmap.height===240;
+   bitmap.close();
+   if(!valid)throw Error('Expected 240 × 240 frames.');
+   if(token!==job)return;
+   bar.value++;
+  }
+  frames=packets;fromFile=true;
+  enable(file.name+' · '+(frames.length/FPS).toFixed(1)+' s. Requires a pendant with motion support.');
+ }catch(error){
+  if(token===job)status.textContent=error instanceof DOMException?
+   'Couldn’t decode this Pendant .bin. Try a fresh download.':error.message;
+ }
+};
 
 let cancelled=false;
 dialog.oncancel=e=>{if(busy){e.preventDefault();cancelled=true;}};
-dialog.onclose=()=>{job++;frames=[];procedural=video=null;cancelled=false;};
+dialog.onclose=()=>{if(dialog.open)return;job++;frames=[];procedural=video=null;cancelled=fromFile=false;};
 const close=dialog.querySelector('#closeTransfer');
 close.onclick=()=>{if(busy){cancelled=true;status.textContent='Stopping after this packet…';}else dialog.close();};
 
@@ -140,26 +201,36 @@ send.onclick=async()=>{
   status.textContent='Checking the receiver…';
   const expect=replies(reader);
   const legacy=['READY CHUM1','READY CHUM2','READY LOOP1'];
+  // Keep the first banner compatible with preset tools. A motion-aware
+  // receiver advertises its extension only when queried, followed by its
+  // ordinary ready line so older Studio builds can continue with JPEGs.
   let ready=await expect([...legacy,'READY WOOK1']);
-  if(procedural && ready!=='READY WOOK1'){
+  const hasMotion=fromFile || video.timeline.every(f=>f.motion);
+  if((procedural || hasMotion) && ready!=='READY WOOK1'){
    await sendPacket(writer,encoder.encode('WOOK?\n'));
-   ready=await expect(['READY WOOK1','ERROR',...legacy]);
+   ready=await expect(['READY MOTION1','READY WOOK1','ERROR',...legacy]);
   }
+  const motion=ready==='READY MOTION1';
+  if(motion)await expect(['READY CHUM2','READY LOOP1']);
+  if(fromFile && !motion)throw Error('This receiver needs motion support to load a Pendant .bin. No loop sent.');
   if(ready==='READY WOOK1'){
    await sendCommands(writer,expect);
    return;
   }
   if(!frames.length)await prepareVideo(job);
-  bar.max=frames.length;bar.value=0;
-  await sendPacket(writer,encoder.encode('LOOP1 '+String(frames.length).padStart(3,'0')+'\n'));
+  const useMotion=motion && hasMotion;
+  const packets=fromFile?frames:makePackets(frames,video.timeline,useMotion);
+  bar.max=packets.length;bar.value=0;
+  await sendPacket(writer,loopHeader(packets.length));
   await expect('NEXT 0');
   for(let i=0;i<frames.length;i++){
    status.textContent='Sending frame '+(i+1)+' of '+frames.length+'…';
-   await sendPacket(writer,frames[i]);
+   await sendPacket(writer,packets[i]);
    await expect(i+1===frames.length?'SAVED LOOP1 '+(i+1):'NEXT '+(i+1));
    bar.value=i+1;
   }
-  status.textContent='Loop saved as frames. Live material touch requires procedural firmware.';
+  status.textContent=useMotion?'Loop saved with mode and material motion.':
+   'Loop saved as frames only. Live motion needs both a motion-enabled recording and compatible firmware.';
  }catch(e){
   status.textContent=e.name==='NotFoundError'?'No port selected.':
    e instanceof DOMException?'USB transfer incomplete. Reconnect and retry.':e.message;

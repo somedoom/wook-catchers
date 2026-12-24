@@ -30,7 +30,7 @@ export function makeTimeline(clips,glowPhase,{wrap=false}={}){
  const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]),wrap);
  const list=[];
  valid.forEach((clip,i)=>{
-  const incoming=i?overlap[i-1]:0,out=overlap[i],next=valid[i+1];
+  const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
   for(let n=incoming;n<clip.length;n++){
    const k=n-(clip.length-out);
    list.push({a:clip[n],b:k>=0?next[k]:null,t:k>=0?(k+1)/(out+1):0,clip:i});

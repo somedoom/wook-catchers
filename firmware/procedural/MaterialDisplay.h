@@ -126,6 +126,7 @@ class MaterialDisplay {
 
   bool ready() const { return under_.ready(); }
   bool usesMirror() const { return mode_ == 7; }
+  bool usesKaleidoscope() const { return mode_ == 0; }
   bool usesProjection() const { return mode_==0||projection_.active(); }
   double projectionPhase() const { return projection_.phase(); }
 
@@ -137,10 +138,15 @@ class MaterialDisplay {
 
   template <class PixelReader>
   void projectedRow(int y, Rgba* out, const PixelReader& read) const {
-    for (int x=0; x<displaySide; ++x) {
-      const auto pixel=mode_==0?kaleido_.sample(read,x,y):projection_.sample(read,x,y);
-      out[x]=grade_.apply(onBlack(pixel));
+    // Every supported fold count is even. Reuse the opposite half of
+    // the same scanline even when the caller has no full frame buffer.
+    if (usesKaleidoscope()) {
+      for (int x=displaySide/2; x<displaySide; ++x)
+        out[displaySide-1-x]=out[x]=grade_.apply(onBlack(kaleido_.sample(read,x,y)));
+      return;
     }
+    for (int x=0; x<displaySide; ++x)
+      out[x]=grade_.apply(onBlack(projection_.sample(read,x,y)));
   }
 
   template <class PixelReader>

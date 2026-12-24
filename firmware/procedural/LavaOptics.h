@@ -90,8 +90,8 @@ class LavaOptics {
     if (lamp_) {
       const double spine=std::sin(x*.086+.75*std::sin(y*.067+time_)+time_*.21);
       emission=cap(.19+hot*.39+depth*.34+.1*spine);
-      glint=62*std::pow(1-depth,3)*light+32*std::pow(light,4);
-      r=150+123*emission;g=12+175*std::pow(emission,3);b=27+145*std::pow(1-hot,2);
+      glint=82*std::pow(1-depth,3)*light+32*std::pow(light,4);
+      r=104+162*emission;g=9+202*std::pow(emission,3);b=38+139*std::pow(1-hot,2);
     } else {
       const double fold=std::sin(.101*x+.064*y+1.27*std::sin(y*.073+time_*.4)+.41*std::cos(.174*x));
       const double crease=std::sin(.215*y+fold*1.87+.57*std::cos(x*.26+y*.12)+time_*.32);
@@ -102,8 +102,8 @@ class LavaOptics {
       emission=cap(.07+molten*.74+seam*(1-.64*molten)*(.42+.36*hot)+.09*light);
       emission*=.68+.32*cap(depth*4);
       glint=11*light*crust+7*(1-hot);
-      r=22+234*cap(emission*2.07-.29);
-      g=6+234*std::pow(emission,2.95);b=12+92*std::pow(emission,6);
+      r=20+235*cap(emission*1.76-.24);
+      g=6+234*std::pow(emission,2.95);b=20+118*std::pow(emission,6);
     }
     if (p.dyed) {
       const double colour=p.dyed/density,radiance=.15+1.27*emission;

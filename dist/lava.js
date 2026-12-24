@@ -93,8 +93,8 @@ export function makeLavaSurface(){
         // Smooth luminous wax with a meniscus and a moving internal plume.
         const spine=sin(x*.086+.75*sin(y*.067+time)+time*.21);
         emission=clamp(.19+hot*.39+depth*.34+.1*spine);
-        glint=62*(1-depth)**3*light+32*light**4;
-        r=150+123*emission;g=12+175*emission**3;b=27+145*(1-hot)**2;
+        glint=82*(1-depth)**3*light+32*light**4;
+        r=104+162*emission;g=9+202*emission**3;b=38+139*(1-hot)**2;
       }else{
         // Fold an advected sheet into ropes. Cooling darkens the high plates
         // first, leaving a branching network of exposed incandescent seams.
@@ -107,8 +107,8 @@ export function makeLavaSurface(){
         emission=clamp(.07+molten*.74+seam*(1-.64*molten)*(.42+.36*hot)+.09*light);
         emission*=.68+.32*clamp(depth*4);
         glint=11*light*crust+7*(1-hot);
-        r=22+234*clamp(emission*2.07-.29);
-        g=6+234*emission**2.95;b=12+92*emission**6;
+        r=20+235*clamp(emission*1.76-.24);
+        g=6+234*emission**2.95;b=20+118*emission**6;
       }
       if(dyed[i]){
         const colour=dyed[i]/d;

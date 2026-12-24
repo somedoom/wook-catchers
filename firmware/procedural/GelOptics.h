@@ -19,15 +19,15 @@ inline Rgba shadeGel(int x,int y,double height,double dx,double dy,double time,u
   const auto far=studioSoftbox(coordinate(120+std::cos(folded*.85+time*.04)*radius*.73+nx*15),
                                coordinate(120+std::sin(folded*2.8)*radius*.73+ny*19));
   const double glass=moss?.16:.38+.13*n,fresnel=(1-n)*(1-n);
-  const double shineEnergy=moss?shine*.46*178+caustic*8+fresnel*19:
-                                shine*1.07*196+caustic*(17+13*fresnel)+28+(1-n)*83;
+  const double shineEnergy=moss?shine*.46*184+caustic*13+fresnel*24:
+                                shine*1.07*196+caustic*(17+13*fresnel)+17+(1-n)*92;
   const auto channel=[&](int base,int shift,uint8_t a,uint8_t b) {
     const double refraction=a*(.6+.4*inner)+b*(.4-.4*inner);
     const double pigment=tint?(tint>>shift&255)*(.27+.77*light+.18*caustic):base*(moss?.19+.73*light+.12*caustic:.56+.44*light);
     return clampByte(pigment*(1-glass)+refraction*glass+shineEnergy);
   };
-  return {channel(moss?12:109,16,near.r,far.r),channel(moss?134:208,8,near.g,far.g),
-          channel(moss?102:190,0,near.b,far.b),clampByte(255*unit(height*(moss?1.65:.48)))};
+  return {channel(moss?10:78,16,near.r,far.r),channel(moss?158:218,8,near.g,far.g),
+          channel(moss?113:208,0,near.b,far.b),clampByte(255*unit(height*(moss?1.65:.48)))};
 }
 
 }  // namespace wook

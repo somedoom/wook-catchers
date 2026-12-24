@@ -952,8 +952,12 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
+        from lights import check_lights
+        check_lights(browser, url)
         from pendant import check_pendant
         check_pendant(browser, url)
+        from paint_fit import check_paint_fit
+        check_paint_fit(browser, url)
         from loop_usb import check_loop_usb
         from pixel_melt import check_pixel_melt
         check_pixel_melt(browser, url)

@@ -124,7 +124,7 @@ class KoiRaster : public PathRaster {
     const double ridge=.4+.095*std::sin(gleam+fish.beat*.37);
     for (int y=clip_.top;y<clip_.bottom;++y) for (int x=clip_.left;x<clip_.right;++x) {
       const double t=(frame.local({x+.5,y+.5}).y+6)/12;
-      const double shine=coat.metallic?187:38;
+      const double shine=coat.metallic?200:56;
       Rgba gradient;
       if (t<ridge) {
         const double q=std::max(0.0,t/ridge);

@@ -103,7 +103,7 @@ class SoapOptics {
     const int refX=samplePosition(x-nx*b.r*.34),refY=samplePosition(y-ny*b.r*.34);
     const auto ref=light(refX,refY), underneath=under(refX,refY);
     const double back=underneath.a/255.0;
-    const double rim = unit((rad - .88) * 9);
+    const double rim = unit((rad - .84) * 7);
     const double alpha = unit(edge * (.24 + film * .64 + rim * .23 + gloss * .70 + dot * .8 + back * .62));
     const double dest = output.a / 255.0, total = alpha + dest * (1 - alpha);
     const uint8_t reflection[] = {ref.r, ref.g, ref.b};
@@ -112,8 +112,8 @@ class SoapOptics {
     static constexpr int wavelength[] = {630, 532, 465};
     for (int k = 0; k < 3; ++k) {
       const double spectrum = .5 - .5 * std::cos(tau * path / wavelength[k]);
-      const double brightness = 18 + (47 + 112 * spectrum) * film + (37 + 78 * spectrum) * rim +
-                                reflection[k] * (.07 + .17 * fresnel) + gloss * 186 + dot * 174;
+      const double brightness = 16 + (40 + 149 * spectrum) * film + (19 + 97 * spectrum) * rim +
+                                reflection[k] * (.09 + .12 * fresnel) + gloss * 186 + dot * 174;
       const double coating = f.tint ? brightness * .32 + ((f.tint >> (16 - k * 8)) & 255) *
                                       (.30 + .62 * film) + gloss * 105 + dot * 90 : brightness;
       const double colour=coating+refracted[k]*back*.72;

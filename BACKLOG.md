@@ -8,6 +8,15 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 The public build has four work areas. Old audio links return to the full desk. Keep track selection, audio analysis and visualizers in the separate local prototype. Check the four phone navigation buttons and preserve active takes when switching views.
 
+## Round display and ready-made scenes · local candidate
+
+- **Paint** now chooses stroke size and spacing for the selected brush and projection. Moving Material size switches to manual control. Check Auto size for pendant to resume. Earlier strokes keep their size. The same recording commands carry the percentages. Clear the distance from the previous stroke on release so a large Moon jelly drag cannot leave an out-of-range opening checkpoint.
+- **Display** pairs the material lighting in Studio and the portable loop renderer. Kaleidoscope reuses symmetric projections while leaving touch in screen space. Live painting skips a material mask readback except where the grain simulation needs it. Recording retains the touch mask. The browser check covers all 120 shelf combinations, black starts and visible RGB565 strokes.
+- **Navi** opens in a separate window. Her 240 × 240 renderer takes touch position, contact and elapsed time. Navi cycles through six dance moves, changes colour on tap and circles a held finger. Optional local microphone input adds immediate pulses and adjusts the dance to the beat. Compare native and WebAssembly frames across clock rollover and check microphone shutdown on pause, cancellation and hidden tabs. Keep the downloadable firmware kits separate.
+- **Ouroboros** carries a single travelling bend around the coil and keeps the same joints when play begins. Inner mandala layers fade in at the centre. Check rapid bites, a held start, release and the return to the rim.
+- **Orbit Explorer** distinguishes parking from a flick, accounts for moving stars and shows where a throw crosses a well. Check gold charge, the outward transfer, free flybys, and nested views during linked and onward travel.
+- **Next on hardware** compare short and long drags, first response after a tap, frame pacing through successive bites and dense mixed loops. Confirm colour and fine detail at actual size. Browser and host comparisons alone cannot establish physical touch latency.
+
 ## December 21, 2026 · Local audio mixer
 
 Three audio visualizers share one analyser and one 240 × 240 display. The mixer supports bounded drift, shuffle with locks, undo and a mobile preview. Test long loops on a physical phone for heat and dropped frames. Preserve the existing canvas and loop formats. Audio remains a browser preview.

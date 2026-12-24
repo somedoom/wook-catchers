@@ -25,7 +25,7 @@ class PlasmaRaster {
       const uint32_t root=colourAt(tint);
       tint.offset+=1;
       const uint32_t tip=tint.track?colourAt(tint):root;
-      paint(b,particles,poles.data(),i,count,root?root:0x5665ff,tip?tip:0xff398d);
+      paint(b,particles,poles.data(),i,count,root?root:0x425eff,tip?tip:0xff228d);
     }
   }
 
@@ -212,7 +212,7 @@ class PlasmaRaster {
     paint(8,.074,root,tip);
     paint(4,.17,root,tip);
     paint(1.8,.74,root,tip);
-    const auto core=color(0xfff6ff);
+    const auto core=color(0xe9ffff);
     paint(.66,.92,core,core);
     glow(to,7*width,tip,strength*.81);
     if (bridge) glow(spark,5*width,root,strength*.64);

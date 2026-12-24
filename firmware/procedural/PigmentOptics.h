@@ -140,7 +140,7 @@ class PigmentOptics {
       const double ox=x-b.x,u=(ox*c+oy*s)/rx,v=(oy*c-ox*s)/ry,r2=u*u+v*v;
       if (r2>=1) continue;
       const double rim=std::sqrt(r2)-.89,capX=u+.3,capY=v+.50;
-      const double bump=.025*(1-r2)+.83*std::exp(-(rim*rim)/.003)+.3*std::exp(-(capX*capX+capY*capY)/.024);
+      const double bump=.051*(1-r2)+.76*std::exp(-(rim*rim)/.007)+.41*std::exp(-(capX*capX+capY*capY)/.024);
       if (depth>0) deposit(row,x,bump*depth,tint,17);
     }
   }
@@ -198,8 +198,8 @@ class PigmentOptics {
       const uint32_t face=mixTint(base,rainbow,.08+.56*sheen+.36*glint);
       color=mixTint(mixTint(face,reverse,.92*back),fire,warm);
     }
-    const double gain=tint?.55+.52*sheen+.44*glint:.71+.58*sheen+.38*glint+.46*back;
-    const double white=std::pow(glint,6)*(tint?48:16);
+    const double gain=tint?.55+.52*sheen+.44*glint:.68+.48*sheen+.55*glint+.53*back;
+    const double white=std::pow(glint,6)*(tint?48:34);
     const auto channel=[&](int shift) {
       return uint32_t(std::min(255.0,std::floor(((color>>shift)&255)*gain+white+.5)));
     };

@@ -14,9 +14,9 @@ inline Rgba shadeInk(double height,uint32_t tint,Rgba backdrop) {
     };
     return {channel(16,backdrop.r),channel(8,backdrop.g),channel(0,backdrop.b),alpha};
   }
-  return {clampByte(66+133*transmission+backdrop.r*.075),
-          clampByte(35+112*transmission+backdrop.g*.065),
-          clampByte(147+103*transmission+backdrop.b*.075),alpha};
+  return {clampByte(51+185*transmission+backdrop.r*.075),
+          clampByte(24+164*transmission+backdrop.g*.065),
+          clampByte(161+90*transmission+backdrop.b*.075),alpha};
 }
 
 }  // namespace wook

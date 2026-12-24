@@ -35,8 +35,8 @@ function seed(bank,raw,px,py,pixels,ids){
  const rad=1.03+.36*alpha+.08*noise,half=.88+noise*.42+.15*alpha;
  const tint=(gain,light)=>'rgb('+[r,g,b].map(v=>round(v/mass*gain+light)).join(' ')+')';
  const grad=a.createLinearGradient(0,srcY+1,0,srcY+11);
- grad.addColorStop(0,tint(.8,16));grad.addColorStop(.26,tint(1.07,48));
- grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.48,0));
+ grad.addColorStop(0,tint(.70,12));grad.addColorStop(.26,tint(1.06,67));
+ grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.37,0));
  a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
  const grain={srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
   drag:.995-.02*max(0,lift)-.006*drift,slip:.76+.135*speed,

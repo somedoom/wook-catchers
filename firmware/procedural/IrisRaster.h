@@ -207,11 +207,11 @@ class IrisRaster {
       const double caustic=std::max(0.0,s*.75+c*.54);
       const double arc=std::max(0.0,1-22*std::abs(q-.87+.045*c));
       const double tufts=std::sin(16*u+fibre*2.6+angle*.65);
-      const double base=eye.grains?.08+.055*fibre:eye.slit ? (.55+.34*fibre+.13*tufts)*(1-.65*std::pow(q,6))+
-                                   std::max(0.0,1-12*u)*.75 : .19+.1*fibre+.31*u*u+.45*caustic+arc*caustic;
-      const double shine=eye.slit||eye.grains?0:caustic*caustic*arc*87+std::max(0.0,1-25*u)*65;
+      const double base=eye.grains?.11+.09*fibre:eye.slit ? (.49+.43*fibre+.15*tufts)*(1-.65*std::pow(q,6))+
+                                   std::max(0.0,1-12*u)*.59 : .13+.12*fibre+.32*u*u+.40*caustic+arc*caustic;
+      const double shine=eye.slit||eye.grains?0:caustic*caustic*arc*106+std::max(0.0,1-25*u)*65;
       const double film=pigment.a/255.0,light=(1-.64*std::pow(q,14))*(.96-.18*s);
-      const double texture=film*(eye.grains?1.14:eye.slit?1.04+.3*fibre:1.19);
+      const double texture=film*(eye.grains?1.08:eye.slit?.96+.34*fibre:1.10);
       const int bin=int(angle)%bins;
       const double blend=angle-std::floor(angle);
       const auto channel=[&](int i,int value) {

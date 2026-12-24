@@ -71,12 +71,12 @@ class MaterialProjection {
         const double sign=side<0?-1:side>0?1:0;
         const double shine=std::cos(a-time_*.42-steer_*2.5+sign*.85);
         brightness=(depth<bevel?.76:1.06)+.28*shine+.12*(1-bevel);
-        if (std::abs(depth-bevel)<.018) brightness*=1.35;
+        brightness*=1+.51*std::max(0.0,1-std::abs(depth-bevel)*26);
       } else {
         const double ray=.5+.5*std::cos(9*a+time_*.4);
         const double flare=1-.57*ray*ray*ray*(.5+.5*std::sin(time_*3.2-r*.026));
         sx=120+u*flare;sy=120+v*flare;
-        brightness=1+.18*(1-flare)*4;
+        brightness=.97+(1-flare)*1.04;
       }
     }
     return samplePigment(read,sx,sy,response?1:brightness);

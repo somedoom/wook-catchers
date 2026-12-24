@@ -127,7 +127,7 @@ export function drawCoat(ctx,b,bend,colours){
   const shine=ctx.createLinearGradient(0,-6,0,6);
   const ridge=.4+.095*Math.sin(b.gleam+b.beat*.37);
   shine.addColorStop(0,'#00000066');
-  shine.addColorStop(ridge,coat.metallic?'#ffffffbb':'#ffffff26');
+  shine.addColorStop(ridge,coat.metallic?'#ffffffc8':'#ffffff38');
   shine.addColorStop(.68,'#ffffff00');
   shine.addColorStop(1,'#00000070');
   ctx.fillStyle=shine;ctx.fillRect(-14,-25,29,50);

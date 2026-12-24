@@ -94,7 +94,7 @@ export function makeLiquidOptics() {
         const edge = unit((1 - rad) * b.r + .5);
         if (!edge) continue;
         const nx = u * c - v * s, ny = u * s + v * c, nz = sqrt(max(0, 1 - rad * rad));
-        const fresnel = (1 - nz) ** 1.5;
+        const fresnel = (1 - nz) * sqrt(1 - nz);
         // Two-interface thin film, sampled at three wavelengths. Gravity
         // drains the top first; refraction changes path length at grazing angles.
         const thickness=clampThickness(365+128*ny+59*sin(3*nx-2*ny+phase*.6)
@@ -104,17 +104,18 @@ export function makeLiquidOptics() {
         const film = .2 + .64 * fresnel + .19 * (1 - nz) + .12 * sin(phase+ny*2) ** 2;
         // A long softbox and its smaller reflection describe the curved membrane.
         const streak = (ny + .62 + .40 * nx * nx - .18 * nx) / .071;
-        const gloss = Math.exp(-streak * streak - ((nx + .27) / .43) ** 4);
+        const windowSq = ((nx + .27) / .43) ** 2;
+        const gloss = Math.exp(-streak * streak - windowSq * windowSq);
         const dot = Math.exp(-(((nx + .53) / .13) ** 2 + ((ny + .48) / .12) ** 2));
         const idx = (y * S + x) * 4, ref = pixel(x - nx * b.r * .34, y - ny * b.r * .34);
-        const back = under[ref + 3] / 255, rim = unit((rad - .88) * 9);
+        const back = under[ref + 3] / 255, rim = unit((rad - .84) * 7);
         const alpha = unit(edge * (.24 + film * .64 + rim * .23 + gloss * .70 + dot * .8 + back * .62));
         const dest = out[idx + 3] / 255, total = alpha + dest * (1 - alpha);
         if (!total) continue;
         for (let k = 0; k < 3; k++) {
           const spectrum = .5 - .5 * cos(TAU*path/wavelengths[k]);
-          const light = 18 + (47 + 112 * spectrum) * film + (37 + 78 * spectrum) * rim
-            + env[ref + k] * (.07 + .17 * fresnel) + gloss * 186 + dot * 174;
+          const light = 16 + (40 + 149 * spectrum) * film + (19 + 97 * spectrum) * rim
+            + env[ref + k] * (.09 + .12 * fresnel) + gloss * 186 + dot * 174;
           const coating=tint ? light*.32+(tint>>(16-k*8)&255)*(.30+.62*film)+gloss*105+dot*90 : light;
           const colour = coating + under[ref + k] * back * .72;
           out[idx + k] = (colour * alpha + out[idx + k] * dest * (1 - alpha)) / total;

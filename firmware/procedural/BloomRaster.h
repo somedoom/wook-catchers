@@ -102,7 +102,7 @@ class BloomRaster {
     if (q>1||std::abs(petal)>span) return {};
     const double sx=paint.x+paint.width*petal/(2*span);
     const double sy=paint.y+paint.height*(q-.5)*(inner?-1:1);
-    const double light=.81+.35*(1-std::abs(petal)/span)+.14*std::cos(q*11+time);
+    const double light=.74+.50*(1-std::abs(petal)/span)+.16*std::cos(q*11+time);
     return samplePigment(read,sx,sy,response?1:light);
   }
 };

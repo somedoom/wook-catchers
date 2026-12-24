@@ -35,23 +35,26 @@ export function makeIrisLight(radius,ux,uy){
   function shade(out,src,i,j,u,mode){
     const k=i*4,q=radius[i],a=azimuth[i],b=(a|0)*4,next=(b+4)%sectors.length;
     const mix=a-(a|0),grain=fibre[i],film=src[j+3]/255;
+    // Both vignette powers use the same radius. Avoid two general
+    // exponentiations for each of the roughly 45,000 lit lens samples.
+    const q2=q*q,q6=q2*q2*q2,q14=q6*q6*q2;
     let base,texture,shine=0;
     if(mode===16){
       const tufts=sin(16*u+grain*2.6+a*.65);
       const rim=max(0,1-12*u);
-      base=(.55+.34*grain+.13*tufts)*(1-.65*q**6)+rim*.75;
-      texture=film*(1.04+.3*grain);
+      base=(.49+.43*grain+.15*tufts)*(1-.65*q6)+rim*.59;
+      texture=film*(.96+.34*grain);
     }else if(mode===15){
       const caustic=max(0,uy[i]*.75+ux[i]*.54);
       const arc=max(0,1-22*Math.abs(q-.87+.045*ux[i]));
-      base=.19+.1*grain+.31*u*u+.45*caustic+arc*caustic;
-      shine=caustic*caustic*arc*87+max(0,1-25*u)*65;
-      texture=film*1.19;
+      base=.13+.12*grain+.32*u*u+.40*caustic+arc*caustic;
+      shine=caustic*caustic*arc*106+max(0,1-25*u)*65;
+      texture=film*1.10;
     }else{
-      base=.08+.055*grain;
-      texture=film*1.14;
+      base=.11+.09*grain;
+      texture=film*1.08;
     }
-    const light=(1-.64*q**14)*(.96-.18*uy[i]);
+    const light=(1-.64*q14)*(.96-.18*uy[i]);
     for(let ch=0;ch<3;ch++){
       const tint=sectors[b+ch]*(1-mix)+sectors[next+ch]*mix;
       out[k+ch]=(base*tint*(1-film*.64)+texture*src[j+ch]+shine)*light;

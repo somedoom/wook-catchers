@@ -7,7 +7,7 @@ import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1'
 import {makeIrisView,irisGeometry,irisInput,isParticleEye,samplesIrisClip} from './iris.js';
 import {makeIrisParticles} from './iris-particles.js';
 import {makeEyeMotion,isEye} from './eye-motion.js';
-import {makeStrokeFilter} from './brush.js';
+import {brushForDisplay,makeStrokeFilter} from './brush.js';
 import {naturalColour,packColour,grade} from './colour.js';
 import {makeMaterialPhysics} from './material-physics.js';
 import {makeLiquidOptics} from './liquid-optics.js';
@@ -243,7 +243,12 @@ function controls(){
   : 'Round display. Paint with a pointer, or use arrow keys and Enter to stamp.');
 }
 function releasePaint(mask){
- if(mask&1)physics.release();
+ if(mask&1){
+  // Spacing belongs to a continuous stroke. A large brush can carry
+  // more than the checkpoint's 60px distance limit after a long drag.
+  brushDistance=0;
+  physics.release();
+ }
  if(mask&2)bloom.brush?.release();
  if(mat===13||mat===18||mat===19||mat===20)eachTrace(take=>take.releasePaint(mask));
 }
@@ -269,7 +274,7 @@ function chooseMaterial(i){
  if(mode===9)tilt.manual(false);
  if(mat!==i)eachTrace(take=>take.add('material',i));
  if(i!==mat){physics.release();bloom.brush?.release();}
- mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
+ mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;fitBrush();materialShelf();
 }
 // Keep the selected brush visible even while browsing a different shelf.
 function toolPicture(el,id){
@@ -335,7 +340,7 @@ function chooseMode(i){
    if(state==='recording')recording.add('grid',gesture.grid);
   }
   bloom.reset();
-  mode=i;water.enter(mode);
+  mode=i;water.enter(mode);fitBrush();
   pixelMelt.reset();tilt.reset();
   effectHistory=mode===4?newRecording(performance.now(),true):null;
   if(effectHistory){
@@ -355,6 +360,7 @@ function chooseMode(i){
  modeShelf();
 }
 $('freeMode').onclick=()=>chooseMode(FREE_PLAY);
+const modeIcons=new Map();
 function modeShelf(){
  $('freeMode').setAttribute('aria-pressed',mode===FREE_PLAY);
  bankButtons.forEach((b,i)=>b.setAttribute('aria-pressed',i===modePage));
@@ -365,9 +371,12 @@ function modeShelf(){
  liveBanks[modePage].ids.forEach(i=>{
   const {name}=liveModes[i];
   const b=document.createElement('button');b.className='mode';b.setAttribute('aria-pressed',mode===i);
-  const c=document.createElement('canvas');c.width=70;c.height=56;makeRenderer(c)(i,1.1,0,8,false);
+  if(!modeIcons.has(i)){
+   const c=document.createElement('canvas');c.width=70;c.height=56;
+   makeRenderer(c)(i,1.1,0,8,false);modeIcons.set(i,c);
+  }
   b.title=liveModes[i].instructions;
-  b.append(c,document.createTextNode(name));b.onclick=()=>chooseMode(i);$('modes').append(b);
+  b.append(modeIcons.get(i),document.createTextNode(name));b.onclick=()=>chooseMode(i);$('modes').append(b);
  });
  if(refocus)$('modes').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
  $('modePage').textContent=modePage+1+' / '+liveBanks.length;
@@ -449,17 +458,27 @@ function addMaterial(x,y,pressure,motion){
  if(mode===9)pixelMelt.deposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
  irisParticles.add(mat,p.x,p.y,seed,motion,isParticleEye(mode));
 }
-$('matSize').oninput=()=>{
- const next=$('matSize').valueAsNumber;
+function setBrushSize(next){
  brushDistance*=next/materialSize;
  materialSize=next;
+ $('matSize').value=next;
  $('matSizeValue').value=next+'%';
+}
+// Only change future brush inputs. The recording already serializes the
+// chosen percentage on the next stroke, including during mode fades.
+function fitBrush(){
+ if($('fitBrush').checked)setBrushSize(brushForDisplay(mat,mode,fold,gesture.grid));
+}
+$('fitBrush').onchange=fitBrush;
+$('matSize').oninput=()=>{
+ $('fitBrush').checked=false;
+ setBrushSize($('matSize').valueAsNumber);
 };
 $('mirrorGrid').onchange=()=>{
  const n=Number($('mirrorGrid').value);
  if(mode!==7||state==='playback'||state==='processing'||n===gesture.grid)return;
  activity();
- gesture.grid=n;
+ gesture.grid=n;fitBrush();
  eachTrace(take=>take.add('grid',n));
  if(hasPaint){
   if(state==='recording')recording.freezeDraw();
@@ -472,7 +491,7 @@ $('mirrorGrid').onchange=()=>{
 $('folds').onchange=()=>{
  const count=Number($('folds').value);
  if(state==='playback'){playbackFolds=count;return;}
- fold=count;activity(true);
+ fold=count;fitBrush();activity(true);
  eachTrace(take=>take.add('fold',count));
  drawLive();
 };
@@ -671,8 +690,8 @@ function drawMaterial(){
   gesture.bloom=bloom.current;
  }
  const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
- const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode);
  const properties=state==='recording'||mode===9 ? pigment : null;
+ const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode,!!properties);
  const beat=beatAt(gesture.now);
  if(source.bodies.some(b=>b.mat===18))eachTrace(take=>take.jellyGlow(beat));
  const raw=liquidOptics(layer,source,studioLight,beat,properties);
@@ -966,7 +985,7 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;fitBrush();modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});
@@ -982,7 +1001,8 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Canvas gives you room to draw. Materials, Effects and Palette each keep the display beside the tools you chose. Select All tools to see the full desk.</p>
  <p>Pick a material, then draw on the black display. On a computer, you can also drag a tile straight onto the display.</p>
  <p>Tap bubbles to pop them. Drag to lead koi. Sweep past anemones to bend their tips. Use Tap tempo or Glow BPM to pulse the moon jellies.</p>
- <p>Material size changes the next stroke. Raise stabilization to smooth out a shaky line. With the display focused, use the arrow keys to paint and Enter to stamp.</p></details>
+ <p>Auto size for pendant fits new strokes to the material and effect. Move Material size to keep a fixed width, or check Auto size again. Existing strokes keep their size.</p>
+ <p>Raise stabilization to smooth out a shaky line. With the display focused, use the arrow keys to paint and Enter to stamp.</p></details>
  <details><summary>Change colours</summary>
  <p>Natural gives each koi its own coat and lets glitter shift as it turns. Choose a palette for your next strokes. Rainbow and Custom keep cycling after you lift the brush. Edit the swatches to make your own.</p>
  <p>Colour adjusts the whole canvas as you work or the finished loop during replay.</p></details>
@@ -990,9 +1010,10 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
  <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. You can also change Folds during Kaleidoscope replay.</p>
  <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
- <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p></details>
+ <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p>
+ <p>Open Navi in the title bar. Tap to change her glow, hold to let her circle your finger or drag to guide her. In Ouroboros, tap the serpent’s head and steer toward fruit. <a href="touchback.html#scenes" target="_blank" rel="noopener">Scene gestures</a></p></details>
  <details><summary>Capture and replay</summary>
- <p>Choose Play &amp; capture before drawing. Paint already on the display stays in your preview and is left out of the take.</p>
+ <p>Choose Play &amp; capture when you’re ready to record. The opening preview includes paint already on the display. Use Reset first to start on black.</p>
  <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Studio builds a return to the opening as it finishes the take. Blend affects only cuts between clips. Press Replay to check the join. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
  <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
 `);
@@ -1119,7 +1140,7 @@ window.addEventListener('hashchange',restoreView);
 window.addEventListener('load',()=>{
  if(deskView||location.hash==='#studio')requestAnimationFrame(()=>window.scrollTo(0,0));
 },{once:true});
-materialShelf();modeShelf();populateBlends();controls();
+fitBrush();materialShelf();modeShelf();populateBlends();controls();
 drawLive();
 restoreView();
 requestAnimationFrame(tick);

@@ -199,7 +199,7 @@ export function drawPolyp(ctx,b){
     }else{
       const radius=w*(f.bulb?1.03:f.plume ? .68 : f.green ? .53 : .39);
       dot(ctx,tx,ty,radius*(1+.36*arm.drawIn),tip);
-      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffff9c');
+      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffffbe');
     }
   }
   ctx.rotate(b.rotation);

@@ -57,6 +57,7 @@ class Kaleidoscope {
         const int ix = std::floor(sx), iy = std::floor(sy);
         if (ix < 0 || iy < 0 || ix >= displaySide - 1 || iy >= displaySide - 1) continue;
         const Rgba p[] = {read(ix,iy), read(ix+1,iy), read(ix,iy+1), read(ix+1,iy+1)};
+        if (!(p[0].a|p[1].a|p[2].a|p[3].a)) continue;
         const double fx = sx - ix, fy = sy - iy;
         const double weight[] = {(1-fx)*(1-fy)*p[0].a, fx*(1-fy)*p[1].a,
                                  (1-fx)*fy*p[2].a, fx*fy*p[3].a};
@@ -78,7 +79,7 @@ class Kaleidoscope {
     }
     const double opacity = 1 - left;
     if (!opacity) return {};
-    const double gain = (properties?1:.95+.09*lobe) / opacity;
+    const double gain = (properties?1:.98+.16*lobe) / opacity;
     return {clampByte(rgb[0]*gain),clampByte(rgb[1]*gain),clampByte(rgb[2]*gain),clampByte(opacity*255)};
   }
 

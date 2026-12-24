@@ -166,7 +166,7 @@ class AnemoneRaster : public PathRaster {
     } else {
       const double radius=w*(f.shape==Form::Bulb?1.03:f.shape==Form::Plume?.68:f.shape==Form::Green?.53:.39);
       dot(terminal,radius*(1+.36*draw),frame,tip);
-      dot(terminal-Point{.21*radius,.28*radius},radius*.42,frame,rgba(0xffffff,0x9c));
+      dot(terminal-Point{.21*radius,.28*radius},radius*.42,frame,rgba(0xffffff,0xbe));
     }
   }
 

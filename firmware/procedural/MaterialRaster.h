@@ -11,7 +11,14 @@ inline void drawRaster(MaterialDisplay& optics,Rgba* output,Rgba* pigment) {
     for (int y=0; y<displaySide; ++y) optics.materialRow(y,pigment+y*displaySide);
     const auto read=[&](int x,int y){return throughCanvas(pigment[y*displaySide+x]);};
     optics.profile(read);
-    for (int y=0; y<displaySide; ++y) optics.projectedRow(y,output+y*displaySide,read);
+    // Only the full-frame adapter can reuse the complementary row. Keep
+    // touchback in screen space so asymmetric interactions remain local.
+    const int rows=optics.usesKaleidoscope()?displaySide/2:displaySide;
+    for (int y=0; y<rows; ++y) {
+      auto* row=output+y*displaySide;
+      optics.projectedRow(y,row,read);
+      if (rows!=displaySide) std::copy_n(row,displaySide,output+(displaySide-1-y)*displaySide);
+    }
     return;
   }
   Rgba upper[displaySide],lower[displaySide];

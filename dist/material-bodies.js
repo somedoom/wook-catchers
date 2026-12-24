@@ -66,8 +66,8 @@ function foil(b,clock,offset,tint,strip){
   const reverse=blendTint(0x1421ff,0x20ff09,.5+.5*sin(3*delta+b.phase+offset));
   const face=blendTint(base,rainbow,.08+.56*sheen+.36*glint);
   const colour=tint||blendTint(blendTint(face,reverse,.92*back),fire,warm);
-  const gain=tint ? .55+.52*sheen+.44*glint:.71+.58*sheen+.38*glint+.46*back;
-  const white=glint**6*(tint?48:16);
+  const gain=tint ? .55+.52*sheen+.44*glint:.68+.48*sheen+.55*glint+.53*back;
+  const white=glint**6*(tint?48:34);
   const channel=shift=>Math.min(255,Math.round(((colour>>shift)&255)*gain+white));
   return 0x1000000|(channel(16)<<16)|(channel(8)<<8)|channel(0);
 }

@@ -36,7 +36,7 @@ export function loopStem(value=''){
 export function loopFilename({name,id}){
  return (loopStem(name)||(id?'wook_loop_'+id:'wook_loop'))+'.bin';
 }
-export function saveLoop(bytes,playback,name='',procedural=null){
+export function saveLoop(bytes,playback,procedural=null,name=''){
  return access(['files','frames'],'readwrite',tx=>{
   const file=tx.objectStore('files').add({bytes,procedural,name:loopStem(name),time:Date.now(),count:playback.timeline.length});
   file.onsuccess=()=>{

@@ -1680,8 +1680,8 @@ def check_melt_raster(page,executable):
     times[6:6]=[102103,102104]
     browser_times=[time/100+100.01 for time in times]
     browser_times[6]=1121.0439
-    studio = page.evaluate("""async ({source,times})=>{
-      const {makePixelMelt}=await import('./pixel-melt.js');
+    studio = page.evaluate("""async ({source,times,legacy})=>{
+      const {makePixelMelt}=await import(legacy);
       const {makeLoopRecording}=await import('./loops.js');
       const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240});
       const texture=surface(),ctx=surface().getContext('2d',{willReadFrequently:true});
@@ -1707,7 +1707,7 @@ def check_melt_raster(page,executable):
         if(op===39)births.push(tick);
       }
       return {frames,draws,bounds,births};
-    }""", {"source":base64.b64encode(source).decode(),"times":browser_times})
+    }""", {"source":base64.b64encode(source).decode(),"times":browser_times,"legacy":legacy_melt_module()})
     assert studio["draws"]==times and studio["births"]==[0], studio["draws"]
     assert studio["bounds"]==[[25,17,35,29]],studio["bounds"]
     native = native_output(executable,source,["melt-pigment",*map(str,times)])
@@ -1719,9 +1719,14 @@ def check_melt_raster(page,executable):
     print(f"PASS Pixel Melt texture, falling tiles, trails and stacks, {len(errors)} one-level channel differences")
 
 
+def legacy_melt_module():
+    source=Path(__file__).with_name("legacy-melt-fixture.js").read_bytes()
+    return "data:text/javascript;base64,"+base64.b64encode(source).decode()
+
+
 def check_melt_tile_capture(page):
-    result=page.evaluate("""async ()=>{
-      const {makePixelMelt}=await import('./pixel-melt.js');
+    result=page.evaluate("""async legacy=>{
+      const {makePixelMelt}=await import(legacy);
       const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240}).getContext('2d');
       const paint=surface(),display=surface(),melt=makePixelMelt(),ranges=[];
       const record=(...rect)=>ranges.push(rect);
@@ -1733,129 +1738,41 @@ def check_melt_tile_capture(page):
       melt.deposit(10,2,1,70);
       display.clearRect(0,0,240,240);melt.draw(display,paint.canvas,70,record);
       return {ranges,retained:Array.from(display.getImageData(9,6,1,1).data)};
-    }""")
+    }""", legacy_melt_module())
     assert result["retained"]==[255,0,0,255],result
     assert sorted(result["ranges"])==sorted([[0,0,3,2,0],[0,0,2,2,40],[2,0,3,1,70]]),result
     print("PASS Pixel Melt captures precisely the painted rectangles and keeps the latest birth per tile.")
 
 
-def check_pixel_melt(browser,url,executable):
-    visible=[i+c for i in range(0,240*240*4,4)
-             if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
-             for c in range(3)]
-    for width,history in ((390,True),(1220,False)):
-        context=browser.new_context(viewport={"width":width,"height":850},reduced_motion="reduce")
-        page=context.new_page()
-        page.goto(url)
-        page.get_by_role("button",name="Glitter",exact=True).click()
-        page.locator("#modeBanks").get_by_role("button",name="Motion",exact=True).click()
-        melt=page.get_by_role("button",name="Pixel melt",exact=True)
-        if history:
-            melt.click()
-        screen=page.locator("#screen")
-        box=screen.bounding_box()
-        for x,y in ((.43,.42),(.57,.31),(.44,.59)):
-            screen.click(position={"x":box["width"]*x,"y":box["height"]*y})
-        if history:
-            page.wait_for_timeout(1250)
-        record_capture_pixels(page)
-        page.locator("#play").click()
-        if not history:
-            melt.click()
-        screen.scroll_into_view_if_needed()
-        box=screen.bounding_box()
-        def move(x,y):
-            page.mouse.move(box["x"]+box["width"]*x,box["y"]+box["height"]*y)
-        move(.44,.28)
-        page.mouse.down()
-        for i in range(1,11):
-            move(.44+i*.026,.28+i*.030)
-            page.wait_for_timeout(25)
-        page.mouse.up()
-        page.wait_for_timeout(1580)
-        if not history:
-            page.locator("#freeMode").click()
-            page.wait_for_timeout(140)
-            melt.click()
-            page.wait_for_timeout(430)
-        page.locator("#stop").click()
-        page.locator("#export").click()
-        with page.expect_download() as download:
-            page.locator("#downloadProceduralLoop").click()
-        data=download.value.path().read_bytes()
-        refs=page.evaluate("window.checkpointFrames")
-        assert data[4]==16 and data[11]==(2 if history else 0)
-        assert compare_events(executable,data)==len(refs)+int(history) and len(refs)>=20
-        state=native_output(executable,data,["material-state"])
-        assert state.returncode==0 and state.stdout.splitlines()[0].startswith(b"0 9 ")
-        peak=mean=0
-        for tick,raw in enumerate(refs):
-            expected=base64.b64decode(raw)
-            frame=native_output(executable,data,["material-screen",str(tick)])
-            assert frame.returncode==0 and len(frame.stdout)==len(expected)
-            errors=[abs(frame.stdout[i]-expected[i]) for i in visible]
-            peak=max(peak,max(errors))
-            mean=max(mean,sum(errors)/len(errors))
-            assert sum(error>18 for error in errors)/len(errors)<=.003, (width,tick,max(errors))
-        assert mean<=.13,(width,peak,mean)
-
-        if history:
-            _,count=struct.unpack_from("<II",data,28)
-            bounds=next(i for i in range(36,36+count*4,4) if data[i]==38)
-            out_of_range=data[:bounds+1]+b"\xff\xff\xff"+data[bounds+4:]
-            missing_begin=data[:bounds]+bytes([15,0,0,0])+data[bounds+4:]
-            for malformed in (out_of_range,missing_begin,data[:11]+bytes([1])+data[12:]):
-                assert native_output(executable,malformed).returncode!=0
-            image=base64.b64decode(refs[len(refs)//2])
-            properties=native_output(executable,data,["material-profile",str(len(refs)//2)])
-            assert properties.returncode==0 and len(properties.stdout)==4800
-            assert any(properties.stdout[::3])
-            events=[["s",30,106,160],["e",90],["p",122,32],["f",195,38],
-                    ["s",265,121,130],["f",610,36],["p",805,38],["m",830,160,148],
-                    ["p",865,35],["e",899],["p",1060,40]]
-            code=Path(__file__).with_name("touch-fixture.js").read_text()
-            profile=base64.b64encode(properties.stdout).decode()
-            frames=[refs[len(refs)//2]]*2
-            ref=page.evaluate(code,{"mode":"melt","grid":1,"profile":profile,
-                                    "frames":frames,"events":events})
-            commands="".join(" ".join(map(str,event))+"\n" for event in events).encode()
-            native=native_output(executable,image*2+properties.stdout+commands,["touch-mixed","9","1"])
-            assert native.returncode==0 and len(native.stdout)==len(image)*len(ref)
-            assert any(native.stdout[i:i+len(image)]!=image for i in range(0,len(native.stdout),len(image)))
-            for i,frame in enumerate(ref):
-                expected=base64.b64decode(frame)
-                assert max(abs(native.stdout[i*len(image)+j]-expected[j]) for j in visible)<=1
-
-        viewer=page.context.new_page()
-        viewer.goto(url+"firmware-sim.html")
-        viewer.locator("#loopFile").set_input_files(
-            {"name":"pixel-melt.bin","mimeType":"application/octet-stream","buffer":data})
-        viewer.wait_for_function("document.querySelector('#display').dataset.frame==='0'")
-        slider=viewer.locator("#position")
-        frames=int(slider.get_attribute("max"))+1
-        lengths=[]
-        offset=28
-        for _ in range(struct.unpack_from("<I",data,24)[0]):
-            ticks,cues=struct.unpack_from("<II",data,offset)
-            lengths.append(ticks)
-            offset+=8+cues*4
-        if history:
-            assert lengths.pop(0)==1
-        assert sum(lengths)==len(refs)
-        timeline=" ".join(map(str,[len(lengths),*lengths])).encode()
-        expected=native_output(executable,timeline,["timeline"])
-        assert expected.returncode==0 and frames==len(expected.stdout.splitlines())
-        points=[0,frames//2,frames-1,0]
-        native=native_output(executable,data,["material-mix",*map(str,points)])
-        stride=240*240*4
-        assert native.returncode==0 and len(native.stdout)==stride*len(points)
-        for i,position in enumerate(points):
-            slider.evaluate("(el,n)=>{el.value=n;el.dispatchEvent(new Event('input',{bubbles:true}));}",position)
-            viewer.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=position)
-            assert max(abs(a-b) for a,b in zip(canvas_rgba(viewer),native.stdout[i*stride:(i+1)*stride]))<=2
-        context.close()
-        print(f"PASS Studio Pixel Melt at {width}px, pre-arming paint={history}, {len(refs)} captured frames, "
-              f"maximum/mean RGB errors {peak}/{mean:.3f}")
+def check_pixel_melt_export(browser, url):
+    for width, before_capture in ((390, True), (1220, False)):
+        with browser.new_context(viewport={"width": width, "height": 850}) as context:
+            page = context.new_page()
+            page.goto(url)
+            page.locator("#modeBanks").get_by_role("button", name="Motion", exact=True).click()
+            melt = page.get_by_role("button", name="Pixel melt", exact=True)
+            if before_capture:
+                melt.click()
+            page.locator("#play").click()
+            if not before_capture:
+                melt.click()
+            page.locator("#screen").click()
+            page.locator("#stop").click()
+            page.locator("#export").click()
+            assert page.locator("#downloadProceduralLoop").is_hidden()
+            assert page.locator("#previewProceduralLoop").is_hidden()
+            assert "omits tilt" in page.locator("#exportNote").inner_text()
+            with page.expect_download() as animation:
+                page.locator("#downloadAnimation").click()
+            assert b"acTL" in animation.value.path().read_bytes()
+            page.locator("#cacheLoop").click()
+            page.locator("#exportSaved").wait_for()
+            assert page.evaluate("""async () => {
+                const {getFiles, getFrames} = await import('./loop-files.js');
+                const [record] = await getFiles();
+                return record.procedural === null && (await getFrames(record.id)).timeline.length > 0;
+            }""")
+    print("PASS Pixel Melt exports visual frames and does not offer a legacy procedural approximation")
 
 
 def check_preset_pack(browser,studio,url,executable,procedural):
@@ -2572,7 +2489,7 @@ def main():
                     check_authored_fades(browser,url,executable)
                     check_melt_raster(page,executable)
                     check_melt_tile_capture(page)
-                    check_pixel_melt(browser,url,executable)
+                    check_pixel_melt_export(browser,url)
                     check_prism_bloom(browser,url,executable)
                     check_material_download(browser,url,executable,"Ink drop")
                     check_material_download(browser,url,executable,"Sea foam")

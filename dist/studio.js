@@ -997,9 +997,10 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
 `);
 import {prepareLoop} from './loop-usb.js';
-const proceduralExport=()=>timeline.some(({a,b})=>frameModes.get(a)?.mode===9||frameModes.get(b)?.mode===9)
- ?null:encodeCheckpointLoop(recordedLoop,blend,loopGrade);
-$('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},proceduralExport()??encodeLoop(recordedLoop,blend,loopGrade));
+const hasGrainFrames=()=>timeline.some(({a,b})=>frameModes.get(a)?.mode===9||frameModes.get(b)?.mode===9);
+const proceduralExport=()=>hasGrainFrames()?null:encodeCheckpointLoop(recordedLoop,blend,loopGrade);
+$('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},
+ hasGrainFrames()?null:proceduralExport()??encodeLoop(recordedLoop,blend,loopGrade));
 import {downloadLoop,saveLoop,simulatorLink,loopStem,loopFilename} from './loop-files.js';
 import {downloadAnimation} from './loop-png.js';
 const exportDialog=$('exportLoop');
@@ -1058,7 +1059,7 @@ $('export').onclick=()=>{
   try{
    loopName.disabled=true;
    const name=loopStem(loopName.value);
-   const id=await saveLoop(bytes,playback,name,procedural);
+   const id=await saveLoop(bytes,playback,procedural,name);
    try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
    if(!exportDialog.open||job!==exportJob)return;
    $('exportChoices').hidden=true;

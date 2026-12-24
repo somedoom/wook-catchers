@@ -143,7 +143,7 @@ export function createPlaybackTouch(output) {
 
  }
 
- function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null, sensor=null) {
+ function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null, sensor=null, hidden=null) {
   if(releaseAt!==null){
    if(!stroke.rendered)releaseAt=Math.max(releaseAt,now+48);
    if(now>=releaseAt)finish(now,false);
@@ -152,7 +152,7 @@ export function createPlaybackTouch(output) {
   if(mirrorForces[mode])return mirror.draw(source,now,mode,mode==='tiles'?pose?.grid??2:1,
    mode==='kaleidoscope'&&holdFolds&&pose?.fold!==count?count:0,pose?.fold||count);
   if(mode==='melt'&&pose?.bank){
-   if(!grains.draw(now,elapsed,pose,sensor))output.drawImage(source.canvas,0,0);
+   if(!grains.draw(now,elapsed,pose,sensor,hidden))output.drawImage(source.canvas,0,0);
    return;
   }
   const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
@@ -323,7 +323,7 @@ export function createPlaybackTouch(output) {
   if(mode==='vortex')return motion.sourcePoint(pattern.sourcePoint(p));
   return mode==='lava'||mode==='free'?motion.sourcePoint(p):p;
  }
- return {start, move, end, reset, draw, sourcePoint, setStrength(value){rippleStrength=value;}};
+ return {start, move, end, reset, draw, sourcePoint, grainHit:grains.hit, setStrength(value){rippleStrength=value;}};
 }
 
 function samplePixel(source, dest, index, x, y, mix) {

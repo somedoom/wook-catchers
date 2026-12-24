@@ -17,6 +17,7 @@ const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
 import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
+import {captureFilms,createPops,grainFilms,bloomFilms} from './loop-bubbles.js';
 import {captureMotion} from './loop-motion.js';
 import {bookmark,closeTake} from './loop-return.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
@@ -75,7 +76,7 @@ const touchLayer=document.createElement('canvas');
 touchLayer.width=touchLayer.height=240;
 const touchLayerCtx=touchLayer.getContext('2d');
 let previousFrame=null, handoffStart=0, lastRelease=-Infinity;
-const frameModes = new WeakMap();
+const frameModes = new WeakMap(),pops=createPops();
 let activeMode = null;
 let playbackContact = null;
 let displayedFrame = null, displayedPosition=null;
@@ -103,7 +104,7 @@ function followFrame(key, now) {
  $('touchHint').title = `Tap · ${gestures.tap} Hold · ${gestures.hold} Drag · ${gestures.drag}`;
  syncFoldControl();
  // Carry the original contact time across a cut so a hold stays a hold.
- if (playbackContact) {
+ if (playbackContact&&!playbackContact.film) {
   const {origin, current, since} = playbackContact;
   playbackTouch.start(origin, since, true);
   if (origin !== current) playbackTouch.move(current, now);
@@ -152,8 +153,25 @@ function eyeStir(x,y,dx,dy,size){
  if(isParticleEye(mode))irisParticles.live()?.stir(p.x,p.y,dx,dy,size);
 }
 let tapCandidate=null,hasPaint=false,pendingPop=null;
+function replayFilm(p){
+ return activeMode===9?playbackTouch.grainHit(p,pops.removed):
+  pops.hit(frameModes.get(displayedFrame)?.films,playbackTouch.sourcePoint(p)??p);
+}
 function bubbleAt(p){
+ if(mode===9){
+  const grain=pixelMelt.pick(p);
+  return grain?{grain}:null;
+ }
  if(mode===4){
+  // Older petals are already baked into a full-resolution ring. Pick in
+  // that ring's original coordinates and change only the selected spans.
+  for(let i=bloom.rings.length-1;i>=0;i--){
+   const ring=bloom.rings[i];
+   if(ring===bloom.current&&!ring.sealed||!ring.films)continue;
+   const q={x:120+(p.x-120)/ring.scale,y:120+(p.y-120)/ring.scale};
+   const id=pops.hit(ring.films,q);
+   if(id)return {ring,id};
+  }
   p=bloom.pick(p);
   if(!p)return;
  }
@@ -166,7 +184,6 @@ function bubbleAt(p){
    if(Math.hypot((dx*c+dy*s)/stretch,(dy*c-dx*s)*stretch)<=b.r+2)return {sim,b};
   }
  }
- if(mode===9)return;
  if(mode===FREE_PLAY||mode===3)return hit(p.x,p.y);
  if(!isEye(mode))return warpMaterials.pick(p,hit);
  const q=irisInput(p.x,p.y,geometry(),mode,true);
@@ -179,7 +196,20 @@ function bubbleAt(p){
   if(found)return found;
  }
 }
-function popFilm({sim,b},p){
+function popFilm({sim,b,grain,ring,id},p){
+ if(ring){
+  const film=createPops(),data=ring.films;
+  film.pop(id);
+  ring.image.drawImage(film.draw(ring.image.canvas,data),0,0);
+  let end=0;
+  for(let i=0;i<data.length;i+=8){
+   if(data[i]+256*data[i+1]===id)continue;
+   data.copyWithin(end,i,i+8);end+=8;
+  }
+  ring.films=data.slice(0,end);
+  activity();drawLive();return;
+ }
+ if(grain){pixelMelt.pop(grain);grainActivity();drawLive();return;}
  const index=sim.bubbles.indexOf(b),count=sim.bubbles.length;
  if(!sim.pop(b))return;
  activity();settleUntil=Math.max(settleUntil,performance.now()+650);
@@ -264,6 +294,7 @@ function clearContact(){
  if(pointer!==null&&screen.hasPointerCapture(pointer))screen.releasePointerCapture(pointer);
 }
 function live(){
+ pops.reset();
  if(state!=='playback')return;
  clearContact();playbackTouch.reset();tilt.off();
  state='live';epoch++;status('Ready to record');controls();
@@ -324,7 +355,8 @@ function syncFoldControl(){
                     : liveModes[mode].hint;
  $('gesture').hidden=!hint;
  $('gesture').textContent=hint??'';
- tilt.show((playing?activeMode:mode)===9,playing,pixelMelt.held);
+ const fluidTilt=playing&&[3,6,20].includes(activeMode);
+ tilt.show((playing?activeMode:mode)===9||fluidTilt,playing,pixelMelt.held,fluidTilt);
  $('mirrorLabel').hidden=playing||mode!==7;
  $('mirrorGrid').value=String(gesture.grid);
  $('foldLabel').hidden=(playing?activeMode!==0:!liveModes[mode].folds);
@@ -573,6 +605,12 @@ function movePlayback(p,now){
  if(radius>120)p={x:120+(p.x-120)*120/radius,y:120+(p.y-120)*120/radius};
  const last=playbackContact.current;
  if(p.x===last.x&&p.y===last.y)return;
+ if(playbackContact.film){
+  const {origin,since}=playbackContact;
+  if(Math.hypot(p.x-origin.x,p.y-origin.y)<=6)return;
+  playbackContact.film=null;
+  if(!playbackContact.freeze)playbackTouch.start(origin,since);
+ }
  playbackContact.current=p;
  playbackTouch.move(p,now);
  if(previousFrame)previousTouch.move(p,now);
@@ -586,8 +624,9 @@ screen.onpointerdown=e=>{
   previousFrame=null;
   // The preview holds the exact decoded and interpolated exposure on
   // screen. Keep it intact rather than resampling a neighbouring frame.
-  playbackContact={origin:p,current:p,since,freeze:flatMirror(activeMode)};
-  playbackTouch.start(p,since);
+  const film=replayFilm(p);
+  playbackContact={origin:p,current:p,since,film,freeze:flatMirror(activeMode)};
+  if(!film||flatMirror(activeMode))playbackTouch.start(p,since);
   return;
  }
  if(mode===9&&tilt.aiming){tilt.aim(p);return;}
@@ -649,7 +688,8 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
   const now=performance.now(),cancelled=e.type!=='pointerup';
   if(!cancelled)movePlayback(position(e),now);
   if(playbackContact?.freeze)playStart=now-(displayedPosition??0)*1000/FPS;
-  playbackTouch.end(now,cancelled);
+  if(!cancelled)pops.pop(playbackContact?.film);
+  if(!playbackContact?.film||playbackContact.freeze)playbackTouch.end(now,cancelled||!!playbackContact?.film);
   if(previousFrame)previousTouch.end(now,cancelled);
   lastRelease=cancelled?-Infinity:now;
  }
@@ -688,6 +728,8 @@ screen.onkeydown=e=>{
   if(activePointer===null&&!e.repeat){
    const now=performance.now();
    previousFrame=null;lastRelease=now;
+   const film=replayFilm(keyboard);
+   if(film){pops.pop(film);return;}
    playbackTouch.start(keyboard,now);playbackTouch.end(now);
   }
  }
@@ -703,7 +745,7 @@ function drawMaterial(){
   gesture.bloom=bloom.current;
  }
  const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
- const properties=state==='recording'||mode===9 ? pigment : null;
+ const properties=state==='recording'||mode===9||mode===4 ? pigment : null;
  const layer=pigment.shade(studioLight,flowTime+phase,source,fold,mode,!!properties);
  const beat=beatAt(gesture.now);
  if(source.bodies.some(b=>b.mat===18))eachTrace(take=>take.jellyGlow(beat));
@@ -711,11 +753,12 @@ function drawMaterial(){
  if(mode===4){
   const petals=warpMaterials(raw,4,flowTime+phase,fold,gesture);
   eachTrace(take=>take.bloomDraw(warpMaterials.bloomFootprint));
+  bloom.current.films=captureFilms(pigment,mode,warpMaterials);
   bloom.draw(ctx,petals);
  }
  else if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
  else if(mode===9){
-  pixelMelt.draw(ctx,raw,gesture.now,pigment.ids,tilt.gravity);
+  pixelMelt.draw(ctx,raw,gesture.now,pigment.ids,tilt.gravity,pigment.filmIds);
   if(pixelMelt.full&&!pixelMelt.held&&$('grainHint').textContent!==fullHint)$('grainHint').textContent=fullHint;
  }
  else if(isEye(mode))irisView(ctx,raw,mode,geometry(),false,gesture);
@@ -753,6 +796,7 @@ function drawLive(){
 function startPlayback(){
  if(!timeline.length)return;
  clearContact();playbackTouch.reset();tilt.off();
+ pops.reset();
  state='playback';epoch++;playStart=performance.now();displayedPosition=null;
  activeMode=null;
  lastRelease=-Infinity;
@@ -805,7 +849,7 @@ async function stop(){
   const ready=await Promise.all(clips.map(c=>Promise.all(c)));
   timeline=await closeTake(makeTimeline(ready,glowPhase),ending,opening,studioLight,(blob,info)=>{
    const {mode,fold,pose,profile,pupil,particles,beat}=info;
-   frameModes.set(blob,{mode,fold,pose,grid:info.grid,scatter:info.scatter??info.hand?.scatter});
+   frameModes.set(blob,{mode,fold,pose,films:info.films,grid:info.grid,scatter:info.scatter??info.hand?.scatter});
    if(profile)responses.set(blob,profile);
    if(particles)irisFrames.set(blob,particles);
    if(pupil)pupilPoses.set(blob,pupil);
@@ -853,6 +897,8 @@ function record(now){
  const frame=captureFrame(screen);
  const pose=mode===9?pixelMelt.pose:mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose,grid:gesture.grid,scatter:gesture.scatter};
+ if(hasPaint)recordedMode.films=mode===4?bloomFilms(bloom.rings):mode===9?grainFilms(pose):
+  captureFilms(pigment,mode,warpMaterials,isEye(mode)&&geometry());
  const response=!hasPaint||mode===9?null:captureResponse(pigment,(target,layer)=>{
   if(mode===4){
    const map=bloom.current.sealed?null:warpMaterials(layer,4,flowTime+phase,fold,gesture,true);
@@ -866,7 +912,7 @@ function record(now){
  recording.capture(newClip,glowing?phaseNow:undefined);
  const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
  ending=bookmark(source,mode,fold,flowTime+phase,phaseNow,gesture,canvasGrade,response,now-transitionStart<TRANSITION_MS);
- ending.pose=pose;ending.bpm=bpm;
+ ending.films=recordedMode.films;ending.pose=pose;ending.bpm=bpm;
  opening??=ending;
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
  const pupil=mode===16||mode===15?{x:eye.pose.x,y:eye.pose.y}:null;
@@ -923,10 +969,11 @@ function tick(now){
   }
   if(first.ready&&(!frozen||displayedPosition===null)){
    displayedPosition=position;
-   previewCtx.drawImage(first.canvas,0,0);
+   if(pops.advance(Math.floor(position/timeline.length))&&playbackContact)playbackContact.film=null;
+   previewCtx.drawImage(pops.draw(first.canvas,timeline[i].films),0,0);
    if(second.ready&&i!==next&&next!==0){
     previewCtx.globalAlpha=position%1;
-    previewCtx.drawImage(second.canvas,0,0);
+    previewCtx.drawImage(pops.draw(second.canvas,timeline[next].films),0,0);
     previewCtx.globalAlpha=1;
    }
    const nearest=timeline[second.ready&&next!==0&&position%1>=.5?next:i];
@@ -944,7 +991,7 @@ function tick(now){
   const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready&&next!==0?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
-   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose,tilt.sensor);
+   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose,tilt.sensor,pops.removed);
   if(previousFrame){
    ctx.globalAlpha=1-mix*mix*(3-2*mix);
    ctx.drawImage(touchLayer,0,0);
@@ -1016,7 +1063,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details open><summary>Paint on the pendant</summary>
  <p>Canvas gives you room to draw. Materials, Effects and Palette each keep the display beside the tools you chose. Select All tools to see the full desk.</p>
  <p>Pick a material, then draw on the black display. On a computer, you can also drag a tile straight onto the display.</p>
- <p>Tap bubbles to pop them. Drag to lead koi. Sweep past anemones to bend their tips. Use Tap tempo or Glow BPM to pulse the moon jellies.</p>
+ <p>Tap bubbles to pop them. In a new recording, each popped bubble stays gone until the loop repeats. Dragging past a bubble keeps it intact. Drag to lead koi. Sweep past anemones to bend their tips. Use Tap tempo or Glow BPM to pulse the moon jellies.</p>
  <p>Auto size for pendant fits new strokes to the material and effect. Move Material size to keep a fixed width, or check Auto size again. Existing strokes keep their size.</p>
  <p>Raise stabilization to smooth out a shaky line. With the display focused, use the arrow keys to paint and Enter to stamp.</p></details>
  <details><summary>Change colours</summary>
@@ -1025,6 +1072,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details><summary>Play with effects</summary>
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
  <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. During replay, touch a mirror to pause the picture. Drag inward to fold it, outward to open it, or around the centre to turn the folds. Lift to resume at the same spot. You can still change Kaleidoscope Folds.</p>
+ <p>During Lava lamp, Vortex and Free play replays, enable Phone tilt to slide the mix toward the low edge. Swipe through Lava lamp to pull a plume along.</p>
  <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p>
  <p>Open Navi in the title bar. Tap to change her glow, hold to let her circle your finger or drag to guide her. In Ouroboros, tap the serpent’s head and steer toward fruit. <a href="touchback.html#scenes" target="_blank" rel="noopener">Scene gestures</a></p></details>

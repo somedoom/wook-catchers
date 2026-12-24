@@ -12,6 +12,7 @@ export function createMaterialEffects(){
  const packed=new Uint32Array(result.data.buffer);
  let lace=0;
  const sourcePixel=new Uint16Array(SIZE*SIZE);
+ apply.sourcePixel=sourcePixel;
  apply.pick=(p,hit)=>{
    if(p.x<0||p.x>=SIZE||p.y<0||p.y>=SIZE)return;
    const i=sourcePixel[floor(p.y)*SIZE+floor(p.x)];

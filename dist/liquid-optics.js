@@ -1,3 +1,4 @@
+import {filmId} from './loop-bubbles.js';
 import {drawJelly,JELLY} from './moon-jelly.js';
 import {tintNow,blendTint} from './material-colour.js';
 // Draw one continuous amber surface from particle density, then lens it through the films.
@@ -8,6 +9,7 @@ const clampThickness=v=>max(45,min(650,v));
 const pixel = (x, y) => 4 * (min(239, max(0, y | 0)) * S + min(239, max(0, x | 0)));
 
 export function makeLiquidOptics() {
+  let films;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -81,6 +83,7 @@ export function makeLiquidOptics() {
     }
   }
   function drawFilm(b, out, env, properties) {
+    const id=properties?filmId(b):0;
     const tint=tintNow(b.tint);
     const stretch = b.squash + .012 * sin(b.phase + b.age * 2.7);
     const rx = b.r * (1 - stretch), ry = b.r / (1 - stretch);
@@ -122,6 +125,7 @@ export function makeLiquidOptics() {
         }
         out[idx + 3] = total * 255;
         if(properties){
+          films[idx/4]=id;
           if(alpha>dest*(1-alpha))properties.ids[idx/4]=2;
           properties.rgba[idx+3]=out[idx+3];
         }
@@ -140,6 +144,7 @@ export function makeLiquidOptics() {
         properties.rgba[i]=pixels[i];
       }
     }
+    if(properties)properties.filmUnder=properties.filmIds=null;
     if (!sim.honey.length && !sim.bubbles.length && !sim.bursts.length) return layer;
     ctx.clearRect(0, 0, S, S);
     ctx.drawImage(layer, 0, 0);
@@ -147,6 +152,10 @@ export function makeLiquidOptics() {
     if (sim.honey.length) { under.set(out); drawHoney(sim, out, environment.data, properties); }
     if (sim.bubbles.length) {
       under.set(out);
+      if(properties){
+        films??=new Uint16Array(S*S);films.fill(0);
+        properties.filmIds=films;properties.filmUnder=under;
+      }
       for (const bubble of sim.bubbles) drawFilm(bubble, out, environment.data, properties);
     }
     ctx.putImageData(image, 0, 0);

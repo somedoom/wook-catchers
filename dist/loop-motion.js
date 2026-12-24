@@ -53,6 +53,7 @@ export function captureMotion(timeline,modes,responses){
   const meta=modes.get(key);
   const field=meta.mode===9 && meta.pose?.bank?grainResponse(meta.pose):responses.get(key);
   frame.motion=compileMotion(meta,field);
+  if(meta.films)frame.films=meta.films;
  }
 }
 
@@ -83,6 +84,15 @@ function checkJPEG(data){
   requireValid(data[i]===255);
   const tag=data[i+1],len=view.getUint16(i+2),end=i+2+len;
   requireValid(len>=2 && end<=data.length);
+  if(i===2&&tag===0xef&&end>=10&&view.getUint32(6)===0x57425031){
+   requireValid(len>=6&&(len-6)%8===0);
+   let area=0;
+   for(let j=10;j<end;j+=8){
+    const w=data[j+4],h=data[j+5];
+    area+=w*h;
+    requireValid(view.getUint16(j)!==0&&w&&h&&data[j+2]+w<=240&&data[j+3]+h<=240&&area<=57600);
+   }
+  }
   if(tag===0xc0){
    requireValid(!frame && len===17 && data[i+4]===8 && data[i+9]===3 &&
     view.getUint16(i+5)===240 && view.getUint16(i+7)===240);

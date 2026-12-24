@@ -4,6 +4,10 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Soap bubble playback · local candidate
+
+New takes assign IDs to visible soap films and their reflected copies. A tap hides the selected film for this pass. Movement beyond six display pixels defers to the active gesture. Restart or automatic wrap restores it. Studio retains the map with each recorded frame. Pendant JPEGs carry a bounded WBP1 span map in APP15, inside the existing WT02 size and checksum. Players that skip the marker show the original image. Existing recordings without the map need a fresh take for playback pops. Test mixed-material backgrounds and small projected copies on hardware. Background restoration is an approximation on dense or translucent layers.
+
 ## Fluid playback · local candidate
 
 - Hold to lift a plume in Lava lamp, then drag and reverse. During replay, **Phone tilt** moves the whole mix toward the low side in Lava lamp, Vortex and Free play. A level phone lets the mix settle.

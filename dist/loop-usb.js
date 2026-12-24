@@ -1,3 +1,4 @@
+import {withFilms} from './loop-bubbles.js';
 import {crc32,downloadFile,loopFilename} from './loop-files.js';
 import {pendantTitle,pendantFileTitle,titlePacket} from './loop-title.js';
 import {showFrame,FPS} from './loops.js';
@@ -66,15 +67,16 @@ async function renderFrames({timeline,blend,colour},progress){
   await showFrame(ctx,frame,blend);
   grade(ctx,colour);
   let blob;
+  const extra=frame.films?.length?8+frame.films.length:0;
   for(const quality of [.82,.72,.58,.43]){
    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
    if(!blob || blob.type!=='image/jpeg')throw Error('JPEG frame unavailable in this browser.');
-   if(blob.size+(frame.motion?.length??0)<=maxFrame)break;
+   if(blob.size+extra+(frame.motion?.length??0)<=maxFrame)break;
   }
-  if(blob.size>maxFrame)throw Error('This frame cannot fit. Try a simpler loop.');
-  total+=blob.size+8;
+  if(blob.size+extra>maxFrame)throw Error('This frame cannot fit. Try a simpler loop.');
+  total+=blob.size+extra+8;
   if(total>maxBytes)throw Error('Over 6 MiB. Record a shorter loop.');
-  pending.push(new Uint8Array(await blob.arrayBuffer()));
+  pending.push(withFilms(new Uint8Array(await blob.arrayBuffer()),frame.films));
   if(!progress(pending.length))throw Error('Transfer stopped.');
  }
  return pending;

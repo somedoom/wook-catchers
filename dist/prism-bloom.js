@@ -80,7 +80,7 @@ export function makePrismBloom(onOpen){
  function pose(){
   return rings.map(ring=>({inner:ring.inner*ring.scale,outer:radius*ring.scale,phase:ring.phase}));
  }
- return {reset,stop,advance,stroke,draw,pick,pose,
+ return {reset,stop,advance,stroke,draw,pick,pose,rings,
   get brush(){return brush;},
   get current(){return current;}
  };

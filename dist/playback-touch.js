@@ -1,3 +1,5 @@
+import {makeMirrorTouch} from './mirror-touch.js';
+import {mirrorForces} from './symmetry.js';
 import {makeGrainTouch} from './pixel-melt.js';
 import {makePatternTouch,isPattern} from './pattern-touch.js';
 import {makeMaterialTouch} from './material-touch.js';
@@ -5,11 +7,9 @@ import {createSpecialEyeTouch} from './special-eye-touch.js';
 import {createIrisTouch} from './iris-touch.js';
 import {rippleHoldDelay} from './touch-controls.js';
 
-const size = 240, center = size / 2, tau = 2 * Math.PI;
+const size = 240, center = size / 2;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const radius = point => Math.hypot(point.x - center, point.y - center);
-const angle = point => Math.atan2(point.y - center, point.x - center);
 
 const rippleShapes = {
  tap: {life: 650, reach: 119, width: 8},
@@ -32,15 +32,8 @@ export function createPlaybackTouch(output) {
  let rippleStrength = 1;
  let stroke=null, releaseAt=null;
  let mode = 'ripple', contact, lastTap;
- let pulses = [], rotation = 0, scale = 0, morph = 0, hue = 0;
- let touchAngle=0;
- let turn = 0, zoom = 0, fold = 0, colorShift = 0;
- const angles = new Float32Array(size * size), radii = new Float32Array(size * size);
- for (let i = 0; i < angles.length; i++) {
-  const x = i % size + .5 - center, y = Math.floor(i / size) + .5 - center;
-  angles[i] = Math.atan2(y, x);
-  radii[i] = Math.sqrt(x * x + y * y);
- }
+ let pulses = [], hue = 0, colorShift = 0;
+ const mirror=makeMirrorTouch(output);
 
  function reset(next = mode) {
   grains.reset();special.reset();iris.reset();motion.reset();pattern.reset();
@@ -49,8 +42,7 @@ export function createPlaybackTouch(output) {
   stroke = releaseAt = null;
   contact = lastTap = null;
   pulses = [];
-  rotation = scale = morph = hue = 0;
-  touchAngle = turn = zoom = fold = colorShift = 0;
+  mirror.reset();hue=colorShift=0;
  }
 
  function pulse(point, now, strength, headingX=0, headingY=0, shape="wake") {
@@ -60,8 +52,8 @@ export function createPlaybackTouch(output) {
 
  function start(point, now, continuing=false) {
   if (releaseAt!==null) finish(now,true);
-  if(mode==='kaleidoscope')touchAngle=angle(point);
   stroke={origin:point,dragged:false,lastMove:-Infinity};
+  if(mirrorForces[mode])return mirror.start(point);
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
   if(mode==='melt')grains.start(point);
   if(isPattern(mode))return pattern.start(point,now);
@@ -71,7 +63,7 @@ export function createPlaybackTouch(output) {
   const double = lastTap && now - lastTap.now < 320 && distance(point, lastTap) < 25;
   lastTap = null;
   contact = {start: point, point, since: now, nextDrip: now + 350,
-   wake: point, lastWake: now, rim: radius(point) >= 96, moved: false, double};
+   wake: point, lastWake: now, moved: false, double};
   if(usesGaze()){eyePoint=point;if(!continuing)winceStart=now;return;}
   if(!continuing&&mode!=='ripple')pulse(point, now, double ? 1.7 : 1);
  }
@@ -80,41 +72,31 @@ export function createPlaybackTouch(output) {
   if(!stroke || releaseAt!==null)return;
   if(distance(point,stroke.origin)>5)stroke.dragged=true;
   if(stroke.dragged){stroke.lastMove=now;stroke.rendered=false;}
+  if(mirrorForces[mode])return mirror.move(point);
   motion.move(point);
   if(mode==='melt')grains.move(point);
   if(isPattern(mode))return pattern.move(point);
   if(usesSpecial())return special.move(point);
   if(mode==='iris')return iris.move(point);
   if (!contact || distance(point, contact.point) < 2) return;
-  const previous = contact.point;
   contact.point = point;
   if(usesGaze()){eyePoint=point;return;}
   if (!contact.moved && distance(point, contact.start) < 5) return;
   const firstDrag = !contact.moved;
   contact.moved = true;
   contact.nextDrip = now + 350;
-  if (mode === 'kaleidoscope') {
-   if (contact.rim) {
-    const delta = angle(point) - angle(previous);
-    rotation += Math.atan2(Math.sin(delta), Math.cos(delta));
-   } else {
-    scale = clamp((radius(point) - radius(contact.start)) / 110, -.42, .52);
+  if (mode === 'color') hue = clamp((point.x - contact.start.x) * .027, -2.7, 2.7);
+  if ((mode==='ripple' && firstDrag) || (now - contact.lastWake >= 45 && distance(point, contact.wake) >= 8)) {
+   const from = contact.wake;
+   const length = distance(point, from);
+   const count = Math.min(4, Math.ceil(length / 14));
+   for (let step = 1; step <= count; step++) {
+    const fraction = step / count;
+    pulse({x: from.x + fraction * (point.x - from.x),
+     y: from.y + fraction * (point.y - from.y)}, now, .52 / Math.sqrt(count), (point.x-from.x)/length, (point.y-from.y)/length);
    }
-   morph = .9;
-  } else {
-   if (mode === 'color') hue = clamp((point.x - contact.start.x) * .027, -2.7, 2.7);
-   if ((mode==='ripple' && firstDrag) || (now - contact.lastWake >= 45 && distance(point, contact.wake) >= 8)) {
-    const from = contact.wake;
-    const length = distance(point, from);
-    const count = Math.min(4, Math.ceil(length / 14));
-    for (let step = 1; step <= count; step++) {
-     const fraction = step / count;
-     pulse({x: from.x + fraction * (point.x - from.x),
-      y: from.y + fraction * (point.y - from.y)}, now, .52 / Math.sqrt(count), (point.x-from.x)/length, (point.y-from.y)/length);
-    }
-    contact.wake = point;
-    contact.lastWake = now;
-   }
+   contact.wake = point;
+   contact.lastWake = now;
   }
  }
 
@@ -130,6 +112,7 @@ export function createPlaybackTouch(output) {
 
  function finish(now,cancelled){
   releaseAt=stroke=null;
+  if(mirrorForces[mode])return mirror.end(now,cancelled);
   motion.end(now,cancelled);
   if(mode==='melt')grains.end(now);
   if(isPattern(mode))return pattern.end(now,cancelled);
@@ -154,9 +137,8 @@ export function createPlaybackTouch(output) {
    if(cancelled)winceStart=-Infinity;
   }
   contact = null;
-  // Settle from the equivalent nearest orientation after a multi-turn rim sweep.
-  turn = Math.atan2(Math.sin(turn),Math.cos(turn));
-  rotation = scale = morph = hue = 0;
+  hue=0;
+
  }
 
  function draw(source, now, elapsed, count, holdFolds=false, pupil=null, particles=null, profile=null, pose=null, sensor=null) {
@@ -165,12 +147,14 @@ export function createPlaybackTouch(output) {
    if(now>=releaseAt)finish(now,false);
   }
   if(stroke)stroke.rendered=true;
+  if(mirrorForces[mode])return mirror.draw(source,now,mode,mode==='tiles'?pose?.grid??2:1,
+   mode==='kaleidoscope'&&holdFolds&&pose?.fold!==count?count:0,pose?.fold||count);
   if(mode==='melt'&&pose?.bank){
    if(!grains.draw(now,elapsed,pose,sensor))output.drawImage(source.canvas,0,0);
    return;
   }
   const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
-  source=motion.draw(source,now,elapsed,profile,strength,mode==='tiles' ? pose?.grid??2 : 1);
+  source=motion.draw(source,now,elapsed,profile,strength);
   if(isPattern(mode))return pattern.draw(source,now,elapsed,mode,pose);
   if(usesSpecial())return special.draw(source,now,elapsed,mode);
   if(mode==='iris')return iris.draw(source,now,particles,profile);
@@ -181,18 +165,14 @@ export function createPlaybackTouch(output) {
   const lifetime = mode === 'color' ? 1450 : mode === 'ripple' ? 1150 : 820;
   pulses = pulses.filter(wave => now - wave.now < (mode==='ripple'?wave.shape.life:lifetime));
   if (contact && now >= contact.nextDrip && (mode!=='ripple'||!contact.moved)) {
-   if (mode === 'kaleidoscope') morph = Math.max(morph, .8);
-   else if(mode==='ripple')pulse(contact.start,now,.55,0,0,'drip');
+   if(mode==='ripple')pulse(contact.start,now,.55,0,0,'drip');
    else pulse(contact.point, now, .85);
    contact.nextDrip = now + (mode==='ripple'?440:240);
   }
   const ease = 1 - Math.exp(-Math.max(0, elapsed) / (contact ? 42 : 145));
-  turn += (rotation - turn) * ease;
-  zoom += (scale - zoom) * ease;
-  fold += (morph - fold) * ease;
   colorShift += (hue - colorShift) * ease;
   const pressed=mode==='ripple' && contact && !contact.moved;
-  if (!pressed && !holdFolds && !pulses.length && Math.abs(colorShift) + Math.abs(turn) + Math.abs(zoom) + fold < .008) {
+  if (!pressed && !pulses.length && Math.abs(colorShift) < .008) {
    output.drawImage(source.canvas, 0, 0);
    return;
   }
@@ -214,61 +194,39 @@ export function createPlaybackTouch(output) {
    waves.push({...contact.start,headingX:0,headingY:0,radius,width,extent:radius+width,
     gain:rippleStrength*(.38+.78*charge)});
   }
-  const bloom = mode === 'kaleidoscope'
-   ? waves.reduce((total, wave) => total + .19 * wave.gain * Math.min(1, (now - wave.now) / 85), 0) : 0;
-  const sector = tau / count;
-  // A captured rosette already has mirrors. Stretch one recorded wedge
-  // to the requested count, using the touched sector for material motion.
-  const original=pose?.fold??count;
-  const segment=Math.floor(touchAngle*original/Math.PI);
-  const axis=(segment+(segment&1))*Math.PI/original;
-  const direction=(segment&1?-1:1)*count/original;
-  const kaleidoscope = mode === 'kaleidoscope', colorFlow = mode === 'color';
+  const colorFlow = mode === 'color';
   for (let y = 0; y < size; y++) {
    for (let x = 0; x < size; x++) {
     const index = (y * size + x) * 4;
     let sx = x, sy = y, color = 0, crest = 0;
-    if (kaleidoscope) {
-     const rotated = angles[index / 4] - turn;
-     const wrapped = ((rotated % sector) + sector) % sector;
-     const folded = Math.min(wrapped, sector - wrapped);
-     const mirrored = axis + folded * direction;
-     const radial = radii[index / 4];
-     const petal = Math.cos(rotated * count);
-     const opening = (zoom+.12*fold) * (.55 + .45 * petal) + bloom * (.65 + .35 * petal);
-     const r = radial / (1 + opening * Math.sin(Math.min(1,radial/130)*Math.PI*.85));
-     sx = center - .5 + r * Math.cos(mirrored);
-     sy = center - .5 + r * Math.sin(mirrored);
-    } else {
-     for (const wave of waves) {
-      const dx = x - wave.x, dy = y - wave.y;
-      if (Math.abs(dx) > wave.extent || Math.abs(dy) > wave.extent) continue;
-      const along=dx*wave.headingX+dy*wave.headingY;
-      // A moving fingertip leaves a wider fan behind it and compresses the front.
-      const r = Math.sqrt(dx * dx + dy * dy) + along*.24;
-      if(colorFlow){
-       const width=11+wave.radius*.39;
-       const curl=6*Math.sin(dy*.055+wave.radius*.032);
-       const band=(r-wave.radius*.72+curl)/width;
-       if(Math.abs(band)<2.8){
-        const flow=wave.gain*Math.exp(-band*band);
-        color+=flow*(.67+colorShift*.46);
-        sx-=flow*(.21*dx-.12*dy);
-        sy-=flow*(.21*dy+.12*dx);
-       }
-       continue;
+    for (const wave of waves) {
+     const dx = x - wave.x, dy = y - wave.y;
+     if (Math.abs(dx) > wave.extent || Math.abs(dy) > wave.extent) continue;
+     const along=dx*wave.headingX+dy*wave.headingY;
+     // A moving fingertip leaves a wider fan behind it and compresses the front.
+     const r = Math.sqrt(dx * dx + dy * dy) + along*.24;
+     if(colorFlow){
+      const width=11+wave.radius*.39;
+      const curl=6*Math.sin(dy*.055+wave.radius*.032);
+      const band=(r-wave.radius*.72+curl)/width;
+      if(Math.abs(band)<2.8){
+       const flow=wave.gain*Math.exp(-band*band);
+       color+=flow*(.67+colorShift*.46);
+       sx-=flow*(.21*dx-.12*dy);
+       sy-=flow*(.21*dy+.12*dx);
       }
-      const offset = r - wave.radius;
-      if (Math.abs(offset) > wave.width) continue;
-      const envelope = 1 - (offset / wave.width) ** 2;
-      const strength = wave.gain * envelope * envelope;
-      if (r > 0) {
-       const slope = Math.sin(offset * 4.8 / wave.width) * strength;
-       crest += slope;
-       const shift = 6 * slope / r;
-       sx += dx * shift;
-       sy += dy * shift;
-      }
+      continue;
+     }
+     const offset = r - wave.radius;
+     if (Math.abs(offset) > wave.width) continue;
+     const envelope = 1 - (offset / wave.width) ** 2;
+     const strength = wave.gain * envelope * envelope;
+     if (r > 0) {
+      const slope = Math.sin(offset * 4.8 / wave.width) * strength;
+      crest += slope;
+      const shift = 6 * slope / r;
+      sx += dx * shift;
+      sy += dy * shift;
      }
     }
     samplePixel(data, dest, index, sx, sy, 1);

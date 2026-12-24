@@ -148,6 +148,10 @@ class MaterialTouch {
  public:
   enum class Mode { Free, Mirror, Kaleidoscope, Lava, Crystal, Solar, Vortex, Melt, Glass, Feline, ParticleIris, Bloom };
 
+  static bool flatMirror(Mode mode) {
+    return mode==Mode::Kaleidoscope || mode==Mode::Mirror || mode==Mode::Crystal;
+  }
+
   explicit MaterialTouch(Mode mode = Mode::Free) : mode_(mode) {}
 
   void reset(Mode mode) {
@@ -157,16 +161,15 @@ class MaterialTouch {
     hold_ = dx_ = dy_ = turn_ = pulse_ = rotation_ = 0;
     aim_ = {120,120};
     tapped_ = -10000;
-    waves_ = 0;
-    zoom_ = fold_ = scale_ = morph_ = bloom_ = 0;
-    lastTap_ = false;
+    stamp_=-1;plane_={};shiftX_=shiftY_=0;
     wince_=gazeUntil_=-10000;
     gazeX_=gazeY_=dilation_=blink_=0;
   }
 
   void start(TouchPoint p,double now,bool continuing=false) {
     if (waiting_) finish(now,true);
-    spring_.start(p,now);
+    if (!usesMirrors()) spring_.start(p,now);
+    prior_=p;
     origin_ = point_ = aim_ = p;
     start_ = now;
     rotation_ = 0;
@@ -177,16 +180,6 @@ class MaterialTouch {
       eyePoint_=p;
       if (!continuing) wince_=now;
     }
-    if (mode_ == Mode::Kaleidoscope) {
-      contact_ = p;
-      moved_ = false;
-      doubleTap_ = lastTap_ && now-tapTime_<320 && distance(p,tapPoint_)<25;
-      lastTap_ = false;
-      rim_ = radius(p)>=96;
-      touchAngle_ = angle(p);
-      nextDrip_ = now+350;
-      if (!continuing) pulse(now,doubleTap_?1.7:1);
-    }
   }
 
   void move(TouchPoint p,double now) {
@@ -196,23 +189,12 @@ class MaterialTouch {
       lastMove_=now;
       rendered_=false;
       const double u=point_.x-120, v=point_.y-120, x=p.x-120, y=p.y-120;
-      if (mode_ != Mode::Kaleidoscope && std::hypot(u,v)>16 && std::hypot(x,y)>16)
+      if (!usesMirrors() && std::hypot(u,v)>16 && std::hypot(x,y)>16)
         rotation_+=std::atan2(u*y-v*x,u*x+v*y);
     }
     point_=p;
-    spring_.move(p);
+    if (!usesMirrors()) spring_.move(p);
     if (usesGaze() && distance(p,eyePoint_)>=2) eyePoint_=p;
-    if (mode_ != Mode::Kaleidoscope || distance(p,contact_)<2) return;
-    const auto old=contact_;
-    contact_=p;
-    if (!moved_ && distance(p,origin_)<5) return;
-    moved_=true;
-    nextDrip_=now+350;
-    if (rim_) {
-      const double delta=angle(p)-angle(old);
-      rotation_+=std::atan2(std::sin(delta),std::cos(delta));
-    } else scale_=binding((radius(p)-radius(origin_))/110,-.42,.52);
-    morph_=.9;
   }
 
   void end(double now,bool cancel=false) {
@@ -229,7 +211,12 @@ class MaterialTouch {
     }
     rendered_=true;
     grid_=grid>=1&&grid<=6?grid:1;
-    spring_.advance(now,dt,mode_==Mode::Mirror?grid_:1,response,usesGaze()?.32:.58);
+    if (usesMirrors()) {
+      if (mode_!=Mode::Mirror) grid_=1;
+      advanceMirrors(now);
+      return;
+    }
+    spring_.advance(now,dt,1,response,usesGaze()?.32:.58);
     if (usesGaze()) {
       const double requested=down_?binding((now-start_-180)/850,0,1):0;
       dilation_+=(requested-dilation_)*(1-std::exp(-dt/(requested>dilation_?85:240)));
@@ -241,10 +228,6 @@ class MaterialTouch {
       const double closing=feline?56:85,opening=feline?165:230;
       const double age=std::max(0.0,now-wince_),open=std::max(0.0,1-(age-closing)/opening);
       blink_=age<closing?std::sin(age/closing*pi*.5):open*open;
-      return;
-    }
-    if (mode_==Mode::Kaleidoscope) {
-      advanceKaleidoscope(now,dt);
       return;
     }
     const double ease=1-std::exp(-std::max(0.0,dt)/(down_?60:185));
@@ -269,23 +252,13 @@ class MaterialTouch {
               bool refold=false,double phase=0,TouchPoint pupil={120,120},const BloomPose* bloom=nullptr) const {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
     if (usesGaze()) return gazeSample(displaced,x,y,pupil);
-    if (mode_==Mode::Kaleidoscope) return foldSample(displaced,x,y,folds,original,refold);
+    if (usesMirrors()) return reflection(read,x,y,folds,original,refold && folds!=original && mode_==Mode::Kaleidoscope);
     if (mode_==Mode::Free || mode_==Mode::ParticleIris || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
       return displaced(x,y);
     const int u=x-120,v=y-120,squared=u*u+v*v;
     if (squared>=120*120) return displaced(x,y);
     double sx=x,sy=y;
-    if (mode_==Mode::Mirror) {
-      const double side=double(displaySide)/grid_,scale=side/120;
-      const auto direction=[&](double p){return int(p/side)%2?-1:1;};
-      const double mx=(mirroredAxis(x+.5,side)-mirroredAxis(aim_.x,side))*120;
-      const double my=(mirroredAxis(y+.5,side)-mirroredAxis(aim_.y,side))*120;
-      const double lens=std::exp(-(mx*mx+my*my)/1400)*scale,mag=pulse_*.8+hold_*.56;
-      const double slideX=direction(aim_.x)*dx_*std::min(90.0,26/scale);
-      const double slideY=direction(aim_.y)*dy_*std::min(90.0,26/scale);
-      sx-=direction(x)*lens*(mx*mag+slideX);
-      sy-=direction(y)*lens*(my*mag+slideY);
-    } else if (mode_==Mode::Vortex) {
+    if (mode_==Mode::Vortex) {
       const double w=x-aim_.x,h=y-aim_.y;
       const double near=std::exp(-(w*w+h*h)/3100);
       const double spin=near*(pulse_*1.6+hold_*(1.9+.32*std::sin(time_*4))+dx_*1.6-dy_);
@@ -321,14 +294,6 @@ class MaterialTouch {
         const double petal=.5+.5*whorl*std::cos(8*(a-angle));
         scale-=(hold_*(.15+.13*petal)+pulse_*fan3*fan*(.24+.23*petal))*(1-.84*q*q*q*q);
         twist=turn_*.65+dx_*.36+dy_*(q-.5)*.9+hold_*.07*whorl*std::sin(8*(a-angle));
-      } else if (mode_==Mode::Crystal) {
-        const double arc=(a-phase)*folds/(2*pi),sector=std::floor(arc+.5);
-        const double facet=1-2*std::abs(arc-sector);
-        const double distance=std::acos(binding(std::cos(phase+sector*(2*pi)/folds-aim),-1,1));
-        const double band=(distance-tapAge_*4.6)/.65;
-        const double strike=pulse_*std::exp(-band*band);
-        scale+=facet*((hold_*fan3+strike)*.47+dy_*.32);
-        twist=turn_*.5+dx_*.42+facet*dy_*.14;
       } else {
         const double rays=.7+.3*std::cos(a*9-time_*3);
         scale-=fan3*fan3*rays*(pulse_*.52+hold_*.42);
@@ -344,15 +309,11 @@ class MaterialTouch {
 
  private:
   static constexpr double pi=3.14159265358979323846;
-  struct Wave { double time, power; };
   MaterialSpring spring_;
   Mode mode_;
-  std::array<Wave,14> wave_;
-  size_t waves_=0;
-  TouchPoint tapPoint_{},contact_{};
-  double tapTime_=0,nextDrip_=0,touchAngle_=0;
-  double zoom_=0,fold_=0,scale_=0,morph_=0,bloom_=0;
-  bool lastTap_=false,doubleTap_=false,moved_=false,rim_=false;
+  TouchPoint prior_{},plane_{};
+  double stamp_=-1;
+  int shiftX_=0,shiftY_=0;
   TouchPoint origin_{},point_{},aim_{120,120};
   double start_=0,lastMove_=0,releaseAt_=0,tapped_=-10000;
   double hold_=0,dx_=0,dy_=0,turn_=0,rotation_=0,pulse_=0;
@@ -363,53 +324,59 @@ class MaterialTouch {
   bool down_=false,dragging_=false,rendered_=false,waiting_=false;
 
   static double distance(TouchPoint a,TouchPoint b) { return std::hypot(a.x-b.x,a.y-b.y); }
-  static double radius(TouchPoint p) { return std::hypot(p.x-120,p.y-120); }
   static double angle(TouchPoint p) { return std::atan2(p.y-120,p.x-120); }
 
-  void pulse(double now,double power) {
-    if (waves_==wave_.size()) {
-      for (size_t i=1;i<waves_;++i) wave_[i-1]=wave_[i];
-      --waves_;
+  bool usesMirrors() const {
+    return flatMirror(mode_);
+  }
+  void advanceMirrors(double now) {
+    const int carry=mode_==Mode::Kaleidoscope?108:mode_==Mode::Mirror?151:88;
+    const int spring=mode_==Mode::Kaleidoscope?15:mode_==Mode::Mirror?18:23;
+    const bool pressed=down_||now-tapped_<100;
+    const double dt=stamp_<0?.064:binding((now-stamp_)*.001,0,.12);
+    const double rise=1-std::exp(-dt*spring*(pressed?1:.56));
+    auto update=[&](double& value,double p,double prior) {
+      const double target=pressed?(.12*(p-120)+.55*binding(p-prior,-30,30))*carry/128:0;
+      value+=(target-value)*rise;
+      if (!down_&&now-tapped_>1200) value=0;
+      return int(std::round(binding(value,-16,16)/grid_));
+    };
+    shiftX_=update(plane_.x,point_.x,prior_.x);
+    shiftY_=update(plane_.y,point_.y,prior_.y);
+    if (!shiftX_&&!shiftY_&&grid_>1&&std::max(std::abs(plane_.x),std::abs(plane_.y))>=.5) {
+      if (std::abs(plane_.x)>std::abs(plane_.y)) shiftX_=plane_.x<0?-1:1;
+      else shiftY_=plane_.y<0?-1:1;
     }
-    wave_[waves_++]={now,power};
+    stamp_=now;prior_=point_;
   }
 
-  void advanceKaleidoscope(double now,double dt) {
-    size_t alive=0;
-    bloom_=0;
-    for (size_t i=0;i<waves_;++i) {
-      const double age=now-wave_[i].time;
-      if (age>=820) continue;
-      wave_[alive++]=wave_[i];
-      const double fade=1-std::max(0.0,age)/820;
-      bloom_+=.19*wave_[i].power*fade*fade*std::min(1.0,age/85);
+  // Read a fresh exposure at one integer offset. Fold overshoot back into
+  // each reflecting tile, preserving the spacing of every landmark.
+  template<class Read>
+  Rgba reflection(const Read& read,int x,int y,uint8_t folds,uint8_t original,bool refold) const {
+    if (grid_>1) {
+      const int side=displaySide/grid_;
+      auto tile=[&](int i,int shift) {
+        const int cell=i/side,start=cell*side;
+        const int k=i-start+(cell%2?shift:-shift);
+        return start+(k<0?-1-k:k>=side?2*side-1-k:k);
+      };
+      return read(tile(x,shiftX_),tile(y,shiftY_));
     }
-    waves_=alive;
-    if (down_&&now>=nextDrip_) {
-      morph_=std::max(morph_,.8);
-      nextDrip_=now+240;
+    x-=shiftX_;y-=shiftY_;
+    if (unsigned(x)>=displaySide||unsigned(y)>=displaySide) return {0,0,0,255};
+    if (!refold||!folds||!original) return read(x,y);
+    const double u=x-119.5,v=y-119.5,r=std::hypot(u,v),a=std::atan2(v,u);
+    if (r>=120) return {0,0,0,255};
+    const double period=2*pi/folds,wedge=std::abs(a-period*std::floor(a/period+.5));
+    Rgba colour={0,0,0,255};
+    for (int k=0;k*original<folds;++k) {
+      const double angle=k*period*.5+(k%2?period*.5-wedge:wedge);
+      if (k&&angle>pi/original) continue;
+      colour=read(int(120+r*std::cos(angle)),int(120+r*std::sin(angle)));
+      if (colour.r>=8||colour.g>=4||colour.b>=8) break;
     }
-    const double ease=1-std::exp(-std::max(0.0,dt)/(down_?42:145));
-    turn_+=(rotation_-turn_)*ease;
-    zoom_+=(scale_-zoom_)*ease;
-    fold_+=(morph_-fold_)*ease;
-  }
-
-  template <class Read>
-  Rgba foldSample(const Read& read,int x,int y,uint8_t folds,uint8_t original,bool refold) const {
-    if (!refold&&!waves_&&std::abs(turn_)+std::abs(zoom_)+fold_<.008) return read(x,y);
-    const double u=x+.5-120,v=y+.5-120,r=static_cast<float>(std::sqrt(u*u+v*v));
-    const double rotated=static_cast<float>(std::atan2(v,u))-turn_;
-    const double sector=2*pi/folds;
-    const double wrapped=std::fmod(std::fmod(rotated,sector)+sector,sector);
-    const int segment=std::floor(touchAngle_*original/pi);
-    const double axis=(segment+(segment&1))*pi/original;
-    const double direction=(segment&1?-1.0:1.0)*folds/original;
-    const double mirrored=axis+std::min(wrapped,sector-wrapped)*direction;
-    const double petal=std::cos(rotated*folds);
-    const double opening=(zoom_+.12*fold_)*(.55+.45*petal)+bloom_*(.65+.35*petal);
-    const double radius=r/(1+opening*std::sin(std::min(1.0,r/130)*pi*.85));
-    return touchSample(read,119.5+radius*std::cos(mirrored),119.5+radius*std::sin(mirrored));
+    return colour;
   }
 
   bool usesGaze() const { return mode_==Mode::Glass||mode_==Mode::Feline; }
@@ -443,16 +410,13 @@ class MaterialTouch {
   }
 
   void finish(double now,bool cancel) {
+    if (usesMirrors()) {
+      tapped_=cancel?-10000:now;
+      down_=waiting_=false;
+      return;
+    }
     spring_.end(now,cancel);
-    if (mode_==Mode::Kaleidoscope) {
-      if (down_&&!cancel&&!moved_&&!doubleTap_&&now-start_<300) {
-        lastTap_=true;
-        tapPoint_=origin_;
-        tapTime_=now;
-      }
-      turn_=std::atan2(std::sin(turn_),std::cos(turn_));
-      rotation_=scale_=morph_=0;
-    } else if (usesGaze() && down_) {
+    if (usesGaze() && down_) {
       gazeUntil_=cancel?now:now+420;
       if (cancel) wince_=-10000;
     } else if (down_&&!cancel&&!dragging_&&now-start_<280) tapped_=now;

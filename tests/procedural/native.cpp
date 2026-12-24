@@ -368,7 +368,8 @@ static int materialMix(wook::Source source, int argc, char** argv) {
     const wook::ColourGrade finish(settings.finishGrade);
     for (int y = 0; y < wook::displaySide; ++y) {
       for (int x = 0; x < wook::displaySide; ++x) {
-        const auto rgba = finish.apply(wook::mixPixel(settings.blend, blend.mix, x, y, first, second));
+        const auto rgba = finish.apply(wook::mixPixel(settings.blend, blend.mix, x, y, first, second,
+            outgoing.usesKaleidoscope()||outgoing.usesMirror()));
         if (fwrite(&rgba,sizeof rgba,1,stdout) != 1) return 2;
       }
     }
@@ -421,7 +422,7 @@ static int mixer(const char* kind, int style, double amount) {
   const auto second = [&](int x,int y) { return b[y*wook::displaySide+x]; };
   for (int y = 0; y < wook::displaySide; ++y) {
     for (int x = 0; x < wook::displaySide; ++x) {
-      const auto rgba = wook::mixPixel(style, amount, x, y, first, second);
+      const auto rgba = wook::mixPixel(style, amount, x, y, first, second,std::strcmp(kind,"flat-mix")==0);
       if (fwrite(&rgba,sizeof rgba,1,stdout) != 1) return 2;
     }
   }
@@ -596,7 +597,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (argc == 2 && std::strcmp(argv[1], "timeline") == 0) return mixer(argv[1], 0, 0);
-  if (argc == 4 && std::strcmp(argv[1], "mix") == 0) return mixer(argv[1], std::atoi(argv[2]), std::atof(argv[3]));
+  if (argc == 4 && (std::strcmp(argv[1],"mix")==0||std::strcmp(argv[1],"flat-mix")==0)) return mixer(argv[1], std::atoi(argv[2]), std::atof(argv[3]));
   const bool materialOnly = (argc >= 2 && std::strncmp(argv[1], "material-", 9) == 0);
   const bool brushOnly = argc == 2 && std::strcmp(argv[1], "brush") == 0;
   if (argc == 2 && !brushOnly && !materialOnly) return mirror(std::atoi(argv[1]));

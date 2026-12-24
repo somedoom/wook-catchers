@@ -894,6 +894,8 @@ def smoke(url):
         q("#view").click()
         check_koi(page)
         check_kaleidoscope(page)
+        from flat_mirrors import check_flat_mirrors
+        check_flat_mirrors(page)
         check_plasma_and_moss(page)
         check_anemones_and_lava(page)
         assert q("#modeCount").inner_text() == "12"

@@ -812,7 +812,15 @@ def check_mixer(page, executable, frames):
             errors = [abs(a-b) for a,b in zip(native.stdout,reference)]
             mean, worst = sum(errors) / len(errors), max(errors)
             assert mean <= .4 and worst <= (12 if style==2 else 2), (style,amount,mean,worst)
-    print("PASS native clip overlap and wrap including glow phases, and all three Studio blends")
+    # The mirror variant of Echo trails translates three whole exposures.
+    result=page.evaluate(code, {"lengths":[4,4],"phases":[],"a":frames[0],"b":frames[1],
+                                "styles":[2],"flatEcho":True})
+    for blend in result["blends"]:
+        native=native_output(executable, panels, ["flat-mix","2",str(blend["amount"])])
+        reference=base64.b64decode(blend["rgba"])
+        assert native.returncode==0 and len(native.stdout)==len(reference)
+        assert max(abs(a-b) for a,b in zip(native.stdout,reference))<=4
+    print("PASS native clip overlap and wrap including glow phases, flat mirror echoes and all three Studio blends")
 
 
 def check_mixed_take(page, executable, fixture):
@@ -878,6 +886,11 @@ def check_touchback(page, executable, frames):
     ]
     pictures = frames[:2]
     browser = page.evaluate(code, {"mode":"free","grid":1,"frames":pictures,"events":seam})
+    # A held finger crosses into tiles. The very first pane must already
+    # match a clean tile touch, with no remaining free-play deformation.
+    direct = page.evaluate(code, {"mode":"tiles","grid":5,"frames":pictures,
+                                  "events":[["i",1],["s",10,100,116],["p",555,35]]})
+    assert browser[2]==direct[0]
     trace = "\n".join(" ".join(map(str,event)) for event in seam).encode()
     native = native_output(executable, b"".join(map(base64.b64decode,pictures))+trace, ["touch","0","1"])
     assert native.returncode == 0 and len(native.stdout) == len(browser)*stride
@@ -1008,7 +1021,11 @@ def check_authored_fades(browser,url,executable):
                  if len(row.split())==5 and row.split()[1]=="35"]
         assert display[0][0]==0 and display[0][-1]&1
         assert any(flags&1 and a+b*256<65535 for _,_,a,b,flags in display)
-        assert all(bool(flags&4)!=reduced for _,_,_,_,flags in display)
+        # Free play opens at the default motion preference. Every following
+        # cut touches a mirror (or a frozen view that contains one) and
+        # must keep its landmarks at the original scale, even on desktop.
+        assert bool(display[0][-1]&4)!=reduced
+        assert not any(flags&4 for _,_,_,_,flags in display[1:])
         peak=mean=0
         for tick,item in enumerate(refs):
             ref=base64.b64decode(item)

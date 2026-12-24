@@ -1,4 +1,5 @@
 async ({mode,grid,frames,events,profile,profiles,phase,particleFrame,rings}) => {
+  const {mirrorForces}=await import('./symmetry.js');
   const {createPlaybackTouch}=await import('./playback-touch.js');
   const surface=()=>Object.assign(document.createElement('canvas'),{width:240,height:240})
     .getContext('2d',{willReadFrequently:true});
@@ -15,7 +16,7 @@ async ({mode,grid,frames,events,profile,profiles,phase,particleFrame,rings}) => 
     view=next;
     if(old.mode===next.mode)return;
     previousView=null;
-    if(contact || t-lastRelease<900){
+    if(!mirrorForces[next.mode] && (contact || t-lastRelease<900)){
       // Each response keeps its context. Composite their outputs below.
       [touch,previous]=[previous,touch];
       previousView=old;

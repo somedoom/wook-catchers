@@ -49,7 +49,8 @@ class MaterialTouchSession {
       if (isIris(current_,view_)) iris_[current_]->remember(view_.irisFrame);
       return;
     }
-    previous_ = initialized_ && (pressed_ || now-lastRelease_<900);
+    // The old elastic field cannot bend the incoming mirror.
+    previous_ = initialized_ && !MaterialTouch::flatMirror(view.mode) && (pressed_ || now-lastRelease_<900);
     if (previous_) {
       current_ ^= 1;
       old_ = prior;

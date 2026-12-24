@@ -99,10 +99,8 @@ class MaterialDisplay {
         spray_(player.visibleSoap(), [&](PaintTint tint) { return player.tintAt(tint); }), grade_(player.colour()),
         mode_(player.mode()), hasParticles_(player.visibleParticles().size()!=0 || player.visibleParticles().ink()),
         hasSoap_(player.visibleSoap().filmCount()!=0 || player.visibleSoap().burstCount()!=0),
-        tiles_(player.grid()), kaleido_(player.folds(), player.artTime()),
-        projection_(player.mode(),player.artTime(),player.folds(),player.focusX(),player.focusY()) {
-    if (const auto* shape=player.footprint()) projection_.recordedFootprint(*shape);
-  }
+        tiles_(player.grid()), kaleido_(player.folds(),player.artTime(),mode_==13,player.focusX(),player.focusY()),
+        projection_(player.mode(),player.artTime()) {}
 
   void freeRow(int y, Rgba* out) const {
     materialRow(y, out);
@@ -126,15 +124,13 @@ class MaterialDisplay {
 
   bool ready() const { return under_.ready(); }
   bool usesMirror() const { return mode_ == 7; }
-  bool usesKaleidoscope() const { return mode_ == 0; }
-  bool usesProjection() const { return mode_==0||projection_.active(); }
-  double projectionPhase() const { return projection_.phase(); }
+  bool usesKaleidoscope() const { return mode_ == 0 || mode_ == 13; }
+  bool usesProjection() const { return usesKaleidoscope()||projection_.active(); }
+  double projectionPhase() const { return 0; }
 
+  // Existing raster clients call these hooks. Flat mirrors need no scan.
   template <class PixelReader>
-  void profile(const PixelReader& read) {
-    if (mode_==0) kaleido_.profile(read);
-    else projection_.profile(read);
-  }
+  void profile(const PixelReader&) {}
 
   template <class PixelReader>
   void projectedRow(int y, Rgba* out, const PixelReader& read) const {
@@ -150,7 +146,7 @@ class MaterialDisplay {
   }
 
   template <class PixelReader>
-  void responseProfile(const PixelReader& read) { projection_.profile(read,true); }
+  void responseProfile(const PixelReader&) {}
 
   void materialRow(int y, Rgba* output) const {
     materialFilmRow(y,output);
@@ -178,7 +174,7 @@ class MaterialDisplay {
   template <class Reader>
   Rgba responseAt(int x,int y,const Reader& read) const {
     if (usesMirror()) return throughCanvas(tiles_.sample(read,x,y));
-    if (mode_==0) return throughCanvas(kaleido_.sample(read,x,y,nullptr,true));
+    if (usesKaleidoscope()) return throughCanvas(kaleido_.sample(read,x,y,nullptr,true));
     if (projection_.active()) return throughCanvas(projection_.sample(read,x,y,true));
     return read(x,y);
   }

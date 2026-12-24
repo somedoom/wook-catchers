@@ -1,12 +1,10 @@
 // These gestures deform the current material frame after its local spring
 // response. All offsets decay to zero, so playback never accumulates blur.
-import {mirrorAxis} from './symmetry.js';
 const {sin, cos, atan2, hypot, exp, min, max, abs, PI} = Math;
-const tau = 2 * PI;
 const size = 240;
 const center = 120;
-const patterns = new Set(['oil','vortex','bloom','lava','tiles','weave','melt',
-  'aurora','shell','silk','crystal','solar','free']);
+const patterns = new Set(['oil','vortex','bloom','lava','weave','melt',
+  'aurora','shell','silk','solar','free']);
 export const isPattern = mode => patterns.has(mode);
 
 export function makePatternTouch(output, sample) {
@@ -70,14 +68,8 @@ export function makePatternTouch(output, sample) {
   dest.set(data);
   const aim = atan2(aimY-center,aimX-center);
   const at = hypot(aimX-center,aimY-center);
-  const folds = pose?.fold ?? 10, phase = pose?.phase ?? 0;
+  const phase = pose?.phase ?? 0;
   const time = now/1000;
-  const side=size/(pose?.grid??2), scale=side/center;
-  const tileX=mirrorAxis(aimX,side), tileY=mirrorAxis(aimY,side);
-  const direction=x=>Math.floor(x/side)%2?-1:1;
-  // After crossing a seam, the copy under the finger still follows it.
-  const slideX=direction(aimX)*dx*min(90,26/scale);
-  const slideY=direction(aimY)*dy*min(90,26/scale);
   for (let x=0; x<size; x++) {
    const u=x-center, w=x-aimX;
    const column=exp(-w*w/2400);
@@ -105,15 +97,6 @@ export function makePatternTouch(output, sample) {
       const buoyancy=exp(-(w*w+(h+hold*22)**2)/1500);
       sx-=buoyancy*(dx*32+w*(pulse*.48+hold*.28));
       sy+=buoyancy*(pulse*21+hold*(35+5*sin(time*4))-dy*30);
-      break;
-     }
-     case 'tiles': {
-      const mx=(mirrorAxis(x+.5,side)-tileX)*center;
-      const my=(mirrorAxis(y+.5,side)-tileY)*center;
-      const lens=exp(-(mx*mx+my*my)/1400)*scale;
-      const mag=pulse*.8+hold*.56;
-      sx-=direction(x)*lens*(mx*mag+slideX);
-      sy-=direction(y)*lens*(my*mag+slideY);
       break;
      }
      case 'weave': {
@@ -165,13 +148,6 @@ export function makePatternTouch(output, sample) {
        const front=pulse ? pulse*exp(-((Math.log((r+8)/(max(35,at)+8))+age*2.6)**2)/.17) : 0;
        twist=front*.72+hold*1.55*(1-q)+turn*.72+dx*(1.35-q);
        scale+=.17*hold-.22*dy-.12*front;
-      } else if (mode==='crystal') {
-       const arc=(a-phase)*folds/tau, sector=Math.round(arc);
-       const facet=1-2*abs(arc-sector);
-       const distance=Math.acos(max(-1,min(1,cos(phase+sector*tau/folds-aim))));
-       const strike=pulse ? pulse*exp(-(((distance-age*4.6)/.65)**2)) : 0;
-       scale+=facet*((hold*fan**3+strike)*.47+dy*.32);
-       twist=turn*.5+dx*.42+facet*dy*.14;
       } else if (mode==='solar') {
        const rays=.7+.3*cos(a*9-time*3);
        scale-=fan**6*rays*(pulse*.52+hold*.42);

@@ -1,3 +1,4 @@
+import {mirrorForces} from './symmetry.js';
 // WT02 travels inside each LOOP1 packet. The JPEG stays independently
 // decodable. Existing command and checkpoint WOOK streams never pass here.
 import {crc32} from './loop-files.js';
@@ -8,20 +9,20 @@ import {defaultGrid,foldCounts,mirrorGrids} from './touch-controls.js';
 // Geometry, radius, radial pull, curl, lift, drag, spring, beat, tilt.
 // Keep the public mode IDs in order, including the retired shelf entries.
 const programs=[
- [1, 93,-46, 40,  0,108,15,175, 89], // Kaleidoscope
+ [1, 93,-46, 40,  0,...mirrorForces.kaleidoscope,175, 89], // Kaleidoscope
  [0, 44, 18,  0, -5,202, 8, 57, 76], // Oil paint
  [0, 82,-92,  0,  0, 64,20,202,101], // Ripple pool
  [3,104, 48, 93,  0,124,11,177,142], // Vortex
  [4, 84,-66, 29,  9,110,12,182, 90], // Prism bloom
  [5, 75,-64, 18,  7,118,17,152, 92], // Particle iris
  [6, 57, 32,  9, 68,123, 9,106,161], // Lava lamp
- [2, 64,-36,  0,  0,151,18,144,122], // Mirror tiles
+ [2, 64,-36,  0,  0,...mirrorForces.tiles,144,122], // Mirror tiles
  [0, 44,-30, 31,  0,143,24,178, 84], // Neon weave
  [6, 76,-32,  4,-40,162,12,138,228], // Pixel melt
  [0, 67, 18, 14, 58,142,11,130,114], // Aurora
  [3, 89, 54,-55,  0, 99,13,152, 89], // Spiral shell
  [0, 50,-22, 19,  4,174,16,133,104], // Moire silk
- [1, 68, 48,-18,  0, 88,23,194,148], // Crystal cave
+ [1, 68, 48,-18,  0,...mirrorForces.crystal,194,148], // Crystal cave
  [7, 97,-80, 32, 16,133,17,233,103], // Solar flare
  [5, 78,-28,  0,  0, 95,15, 81,111], // Glass eye
  [5, 64, 33,  0,  0,141,19,112,137], // Feline gaze

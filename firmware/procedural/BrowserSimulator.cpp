@@ -85,7 +85,7 @@ bool renderFrame(uint16_t frame) {
     }
     const uint8_t blend=primary.settings().blend;
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
-      combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
+      combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b,optics.usesKaleidoscope()||optics.usesMirror());
   } else selectTouchView(primary,optics,0);
   if (viewed->mode()==4) view.bloom=viewed->bloom()->pose();
   if (viewed->mode()==5) {

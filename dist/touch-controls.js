@@ -25,7 +25,7 @@ export const liveModes = [
  {name:'Aurora', playback:'aurora', hint:'Lift a ribbon', instructions:'Drag up or down to lift the curtains near your finger. Move sideways to bend their light.'},
  {name:'Spiral shell', playback:'shell', hint:'Curl a spiral', instructions:'Drag sideways to wind the shell tighter or looser. Drag vertically to turn the chambers and bend the stroke.'},
  {name:'Moire silk', playback:'silk', hint:'Comb the silk', instructions:'Draw to ripple the material into overlapping strands.'},
- {name:'Crystal cave', playback:'crystal', folds:true, instructions:'Drag sideways to sweep light across the facets. Drag vertically to change crystal depth. Folds sets the number of repeats.'},
+ {name:'Crystal cave', playback:'crystal', folds:true, instructions:'Drag to turn the paint beneath the flat facets. Sweep sideways to shift the light. Folds sets the number of repeats.'},
  {name:'Solar flare', playback:'solar', hint:'Fan the flare', instructions:'Start off-center and drag around the disc to steer the hot spots as you paint.'},
  {name:'Glass eye', playback:'glass', hint:'Drag to tilt · hold to focus', instructions:'Tap to make the eye wince. Drag to steer the lens. Hold to magnify the paint under the curved glass. Release to ease back into focus.'},
  {name:'Feline gaze', playback:'feline', hint:'Tap to flinch · hold to dilate', instructions:'Tap to make the eye wince. Drag to guide its gaze. Hold to widen the slit pupil and lift to relax it.'},
@@ -48,9 +48,9 @@ export const playbackModes = {
   hold:`Hold still to build a swell and send out drips. Lift after at least ${rippleHoldDelay} ms to launch a broader wave.`
  },
  kaleidoscope: {
-  tap:'Tap to open the pattern briefly. Double-tap for a stronger bloom.',
-  drag:'Start inside the rim and drag out to open the petals or in to gather them. Start near the rim and circle to rotate and flip the mirrors.',
-  hold:'Hold still to sustain the bloom. Lift to let the motion settle. Changing Folds keeps the new symmetry applied between touches.'
+  tap:'Tap off-centre to nudge the whole pattern.',
+  drag:'Drag to slide all the reflections together.',
+  hold:'Hold the pattern to one side. Lift to let it glide back. Change Folds to keep a new symmetry between touches.'
  },
  iris: {
   tap:`Lift within ${irisHoldDelay} ms to scatter the bright grains near your touch.`,
@@ -103,9 +103,9 @@ export const playbackModes = {
   drag:'Guide the rising lobe.'
  },
  tiles: {
-  tap:'Bounce matching reflections across the recorded grid.',
-  hold:'Magnify the matching patch in each tile.',
-  drag:'Move a patch under your finger. Its neighbours follow in mirrored directions, even when you cross a tile edge.'
+  tap:'Tap to nudge the reflections across the grid.',
+  hold:'Hold to keep the neighbouring tiles offset. Lift to centre them.',
+  drag:'Slide the paint under the grid. Neighbouring tiles move in opposite directions.'
  },
  weave: {
   tap:'Pluck the crossing threads.',
@@ -133,9 +133,9 @@ export const playbackModes = {
   drag:'Comb the folds along your stroke.'
  },
  crystal: {
-  tap:'Send a strike between facets.',
-  hold:'Grow nearby tips inward.',
-  drag:'Turn the facets or drag vertically to change their depth.'
+  tap:'Tap off-centre to shift the crystal.',
+  hold:'Hold the facets to one side. Lift to let them settle.',
+  drag:'Drag to slide the entire crystal under your finger.'
  },
  solar: {
   tap:'Launch a fan of rays.',

@@ -4,6 +4,12 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Flat mirrors · local candidate
+
+- Kaleidoscope and Crystal cave reflect straight edges at a fixed scale. The highlights move across the facets. During replay, a drag slides the image in whole pixels and adjacent Mirror tiles move in opposite directions. Changes of mode keep the reflections at the same scale.
+- Chrome checks cover straight marks in 12 exported frames, all six fold counts, mixed material maps, increased Folds, drag and release across all six grids. Retake any old recording with bent reflections already visible in its JPEG frames.
+- On a compatible pendant, check a straight stroke through a drag, lift and loop seam. Compare the edges in Crystal cave with the original Studio capture.
+
 ## Portable motion · local candidate
 
 - **Name on pendant** starts with the Studio name or the selected filename. Edit it just for this send, or leave it blank for a slot label. A receiver advertising NAME1 gets the name and 128 × 24 text mask before the usual frames. The optional packet takes 584 bytes of storage. Downloaded files stay unchanged.

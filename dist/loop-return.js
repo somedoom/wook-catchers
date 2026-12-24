@@ -1,3 +1,4 @@
+import {flatMirror} from './symmetry.js';
 import {FPS,captureFrame} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 import {grade} from './colour.js';
@@ -131,7 +132,7 @@ function makeReturnPainter(a,b,seconds,light){
    const delta=rate*seconds;
    return cyclic(rate*a.time,rate*b.time-delta,s,period)+delta*t;
   }
-  if(mode===0)hand.optics={spin:phase(.27,TAU/fold),tilt:phase(.68),breathe:phase(1.3)};
+  if(mode===0)hand.optics={spin:phase(.27,TAU/fold)};
   if(mode===13&&a.pose?.shape&&b.pose?.shape)hand.shape=numeric(a.pose.shape,b.pose.shape,s);
   hand.waves={sway:phase(.56),roll:phase(.52),lift:phase(.43),flare:phase(.4),pulse:phase(3.2),
     cave:phase(.31),shine:phase(.42)};
@@ -218,6 +219,17 @@ export async function closeTake(list,last,first,light,remember){
    return {mode:9,fold:last.fold,grid:last.grid,pose};
   };
  }else if(compatible)paint=makeReturnPainter(last,first,seconds,light);
+ else if(flatMirror(last.mode)||flatMirror(first.mode)){
+  // Two different sets of planes have no common inverse. Dissolve the
+  // intact exposures without transporting or stretching individual pixels.
+  const image=ctx.createImageData(240,240);
+  paint=(target,t)=>{
+   const w=ease(t);
+   for(let i=0;i<a.length;i++)image.data[i]=mix(a[i],b[i],w);
+   target.putImageData(image,0,0);
+   return t<.5?last:first;
+  };
+ }
  else{
   // Sealed petals and changes of projection have no shared dish. Carry their
   // actual projected parcels across the change of coordinates instead.

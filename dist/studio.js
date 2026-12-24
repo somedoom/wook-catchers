@@ -1,3 +1,4 @@
+import {flatMirror} from './symmetry.js';
 import {makePrismBloom} from './prism-bloom.js';
 import {makeTilt} from './tilt.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
@@ -64,7 +65,7 @@ sceneCtx.fillStyle=softbox;sceneCtx.fillRect(0,0,240,240);
 const studioLight=sceneCtx.getImageData(0,0,240,240);
 const outgoing=document.createElement('canvas');outgoing.width=outgoing.height=240;
 const outgoingCtx=outgoing.getContext('2d');
-let transitionStart=-Infinity;
+let transitionStart=-Infinity,flatCut=false;
 const TRANSITION_MS=680;
 const preview=document.createElement('canvas');preview.width=preview.height=240;
 const previewCtx=preview.getContext('2d',{willReadFrequently:true});
@@ -88,7 +89,8 @@ function followFrame(key, now) {
  // Blend both responses on the same moving footage. Never freeze the last
  // picture or treat a finger held across the boundary as a second tap.
  previousFrame=null;
- if(activeMode!==null && (playbackContact || now-lastRelease<900)){
+ // Keep the old mode's elastic field off the incoming mirror.
+ if(activeMode!==null && !flatMirror(nextMode) && (playbackContact || now-lastRelease<900)){
   [previousTouch,playbackTouch]=[playbackTouch,previousTouch];
   previousFrame=prior;
   handoffStart=now;
@@ -332,6 +334,8 @@ function chooseMode(i){
  activity(mode!==i);
  if(mode!==i){
   if(hasPaint&&state==='recording')recording.freezeDraw();
+  // A frozen, interrupted fade can still contain the old mirror.
+  flatCut=flatMirror(mode)||flatMirror(i)||(flatCut&&performance.now()-transitionStart<TRANSITION_MS);
   outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
   // Earlier paint replays through the effects it actually encountered.
   paintHistory?.add('mode',i);
@@ -483,6 +487,7 @@ $('mirrorGrid').onchange=()=>{
  eachTrace(take=>take.add('grid',n));
  if(hasPaint){
   if(state==='recording')recording.freezeDraw();
+  flatCut=true;
   outgoingCtx.drawImage(screen,0,0);
   transitionStart=performance.now();
   settleUntil=Math.max(settleUntil,transitionStart+TRANSITION_MS);
@@ -728,14 +733,14 @@ function drawLive(){
  const eased=progress*progress*(3-2*progress);
  if(progress<1){
   ctx.save();ctx.globalAlpha=1-eased;
-  const inset=reduced?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
+  const inset=reduced||flatCut?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
  }
  if(state==='recording'){
   if(mode===13){
    recording.focus(gesture.focusX,gesture.focusY);
    if(warpMaterials.pose?.footprint)recording.footprint(warpMaterials.pose.footprint);
   }
-  recording.draw(eased,!reduced);
+  recording.draw(eased,!reduced&&!flatCut);
  }
 }
 function startPlayback(){
@@ -755,7 +760,7 @@ function newRecording(meltOrigin=performance.now(),traceOnly=false){
 }
 $('play').onclick=()=>{
  clearContact();playbackTouch.reset();
- epoch++;state='recording';opening=ending=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
+ epoch++;state='recording';opening=ending=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;flatCut=false;
  const retainEffect=hasPaint&&(mode===4&&bloom.current);
  const history=inkPainted?paintHistory:retainEffect?effectHistory:null;
  recording=newRecording(history?.initial.meltOrigin);
@@ -799,6 +804,7 @@ async function stop(){
    if(pupil)pupilPoses.set(blob,pupil);
    if(beat!==undefined)glowPhase.set(blob,beat);
   });
+  for(const frame of timeline)if(frame.b&&flatMirror(frameModes.get(frame.a)?.mode))frame.flatEcho=true;
   captureMotion(timeline,frameModes,responses);
   recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
@@ -987,7 +993,7 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;fitBrush();modeShelf();drawLive();};
+$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;flatCut=false;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;fitBrush();modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});
@@ -1010,7 +1016,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Colour adjusts the whole canvas as you work or the finished loop during replay.</p></details>
  <details><summary>Play with effects</summary>
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
- <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. You can also change Folds during Kaleidoscope replay.</p>
+ <p>Sweep the rim to turn the paint under a flat Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. During replay, drag to slide the reflections. You can still change Kaleidoscope Folds.</p>
  <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p>
  <p>Open Navi in the title bar. Tap to change her glow, hold to let her circle your finger or drag to guide her. In Ouroboros, tap the serpent’s head and steer toward fruit. <a href="touchback.html#scenes" target="_blank" rel="noopener">Scene gestures</a></p></details>
@@ -1054,7 +1060,7 @@ $('export').onclick=()=>{
  }:null;
  $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
  const note='Pendant .bin includes the finished frames and live motion for compatible firmware. '+
-  'Commands (.bin) stores gestures only.'+
+  (hasGrainFrames()?'Commands (.bin) omits tilt, grain positions and re-forming.':'Commands (.bin) stores gestures only.')+
   (timeline.length>720?' This loop exceeds the 60 s USB limit.':'');
  const pendant=$('downloadPendant');
  pendant.disabled=timeline.length>720;

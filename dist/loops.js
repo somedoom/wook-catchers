@@ -11,7 +11,9 @@ export function captureFrame(canvas){
 export function makeTimeline(clips,glowPhase){
  const valid=clips.filter(c=>c.length);
  const overlap=valid.map((clip,i)=>{
-  const next=valid[(i+1)%valid.length],limit=Math.min(16,Math.floor(clip.length/3),Math.floor(next.length/3));
+  // The opening is a real sample. Only cuts *inside* the take overlap.
+  if(i===valid.length-1)return 0;
+  const next=valid[i+1],limit=Math.min(16,Math.floor(clip.length/3),Math.floor(next.length/3));
   let best=Math.min(6,limit),score=Infinity;
   // Line up the light pulses across a cut. This prevents a bright bell
   // crossfading into a dark one half a beat away.
@@ -26,7 +28,7 @@ export function makeTimeline(clips,glowPhase){
  });
  const list=[];
  valid.forEach((clip,i)=>{
-  const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
+  const incoming=i?overlap[i-1]:0,out=overlap[i],next=valid[i+1];
   for(let n=incoming;n<clip.length;n++){
    const k=n-(clip.length-out);
    list.push({a:clip[n],b:k>=0?next[k]:null,t:k>=0?(k+1)/(out+1):0,clip:i});

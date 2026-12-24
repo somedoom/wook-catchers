@@ -8,7 +8,7 @@ async ({lengths, phases, a, b, levels=[.125,.5,.875], styles=[0,1,2]}) => {
     start++;
     return frame;
   }));
-  const timeline=makeTimeline(clips,phaseMap).map(({a,b,t})=>[a.index,b?.index??65535,t]);
+  const timeline=makeTimeline(clips,phaseMap,{wrap:true}).map(({a,b,t})=>[a.index,b?.index??65535,t]);
   if(!a||!b)return {timeline};
 
   const canvas=Object.assign(document.createElement('canvas'),{width:240,height:240});

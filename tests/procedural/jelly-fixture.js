@@ -51,6 +51,6 @@ async ({dense=false,count=18,every=1}={})=>{
     }))});
   }
   const file=encodeCheckpointLoop(take,0);
-  const timeline=makeTimeline(clips,phases).map(({a,b,t})=>[a.index,b?.index??65535,t]);
+  const timeline=makeTimeline(clips,phases,{wrap:true}).map(({a,b,t})=>[a.index,b?.index??65535,t]);
   return {file:btoa(Array.from(file,b=>String.fromCharCode(b)).join('')),states,timeline};
 }

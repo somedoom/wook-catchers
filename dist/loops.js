@@ -25,9 +25,9 @@ export function chooseOverlaps(lengths,phase,wrap=true){
   return best;
  });
 }
-export function makeTimeline(clips,glowPhase){
+export function makeTimeline(clips,glowPhase,{wrap=false}={}){
  const valid=clips.filter(c=>c.length);
- const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]),false);
+ const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]),wrap);
  const list=[];
  valid.forEach((clip,i)=>{
   const incoming=i?overlap[i-1]:0,out=overlap[i],next=valid[i+1];

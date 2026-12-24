@@ -911,12 +911,22 @@ def check_display_fade(page, executable):
     frames=[base64.b64decode(frame) for frame in result["frames"]]
     stride=len(frames[0])
     assert len(actual.stdout)==stride*len(frames)
+    frozen,base=inputs[:stride],inputs[stride:]
     for k,expected in enumerate(frames):
         output=actual.stdout[k*stride:(k+1)*stride]
         errors=[abs(a-b) for a,b in zip(output,expected)]
         peak=max(errors)
-        if k<len(progress):
+        value=progress[k%len(progress)]
+        if value in (0,65535):
             assert peak==0,(k,peak)
+        elif k<len(progress):
+            # Canvas backends can round an intermediate channel one level
+            # differently. Verify the native unscaled blend independently
+            # against integer source-over with the recorded opacity.
+            opacity=((65535-value)*255+32767)//65535
+            exact=bytes((a*opacity+b*(255-opacity)+127)//255 for a,b in zip(frozen,base))
+            assert output==exact,k
+            assert peak<=1,(k,peak)
         else:
             assert peak<=1 and sum(errors)/len(errors)<.02,(k,peak,sum(errors)/len(errors))
     print("PASS Canvas opacity and subpixel sampling through reduced-motion and expanded display fades.")

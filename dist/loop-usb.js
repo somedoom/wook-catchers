@@ -1,4 +1,5 @@
 import {crc32,downloadFile,loopFilename} from './loop-files.js';
+import {pendantTitle,pendantFileTitle,titlePacket} from './loop-title.js';
 import {showFrame,FPS} from './loops.js';
 import {grade} from './colour.js';
 import {loopHeader,packet,parsePendant,maxBytes,maxFrame,maxFrames} from './loop-motion.js';
@@ -6,6 +7,11 @@ import {loopHeader,packet,parsePendant,maxBytes,maxFrame,maxFrames} from './loop
 const dialog=document.querySelector('#loopTransfer');
 const send=document.querySelector('#writeLoop');
 const status=document.querySelector('#loopTransferStatus');
+const title=document.querySelector('#pendantTitle');
+title.oninput=e=>{
+ if(!e.isComposing && Array.from(title.value).length>48)
+  title.value=Array.from(title.value).slice(0,48).join('');
+};
 const encoder=new TextEncoder();
 const bar=dialog.querySelector('progress');
 let frames=[],procedural=null,video=null,busy=false,job=0,fromFile=false;
@@ -18,7 +24,8 @@ function commandFile(bytes){
    data[0]===87 && data[1]===79 && data[2]===79 && data[3]===75?data:null;
 }
 
-function begin(count){
+function begin(count,name){
+ title.value=pendantTitle(name);
  dialog.showModal();
  frames=[];procedural=video=null;fromFile=false;cancelled=false;
  send.disabled=true;bar.max=count;bar.value=0;
@@ -29,9 +36,9 @@ function enable(message){
  send.disabled=!navigator.serial;
 }
 
-export async function prepareLoop(timeline,blend,colour,bytes){
+export async function prepareLoop(timeline,blend,colour,bytes,name){
  if(!timeline.length||dialog.open)return;
- const token=begin(timeline.length);
+ const token=begin(timeline.length,name);
  procedural=commandFile(bytes);
  video={timeline,blend,colour};
  const duration=(timeline.length/FPS).toFixed(1)+' s';
@@ -108,7 +115,7 @@ picker.onchange=async()=>{
  const file=picker.files[0];
  picker.value='';
  if(!file||dialog.open)return;
- const token=begin(1);
+ const token=begin(1,pendantFileTitle(file.name));
  status.textContent='Checking Pendant .bin…';
  try{
   if(file.size>maxBytes+10)throw Error('Over 6 MiB. Choose a smaller Pendant .bin.');
@@ -192,7 +199,9 @@ async function sendCommands(writer,expect){
 
 send.onclick=async()=>{
  if(busy||(!frames.length&&!procedural))return;
- busy=send.disabled=true;cancelled=false;bar.value=0;close.textContent='Cancel';
+ const name=pendantTitle(title.value);
+ title.value=name;
+ busy=title.disabled=send.disabled=true;cancelled=false;bar.value=0;close.textContent='Cancel';
  let port,reader,writer;
  try{
   port=await navigator.serial.requestPort();
@@ -206,22 +215,37 @@ send.onclick=async()=>{
   // ordinary ready line so older Studio builds can continue with JPEGs.
   let ready=await expect([...legacy,'READY WOOK1']);
   const hasMotion=fromFile || video.timeline.every(f=>f.motion);
-  if((procedural || hasMotion) && ready!=='READY WOOK1'){
+  let named=false;
+  if((procedural || hasMotion || name) && ready!=='READY WOOK1'){
    await sendPacket(writer,encoder.encode('WOOK?\n'));
-   ready=await expect(['READY MOTION1','READY WOOK1','ERROR',...legacy]);
+   ready=await expect(['READY NAME1','READY MOTION1','READY WOOK1','ERROR',...legacy]);
+   if(ready==='READY NAME1'){
+    named=!!name;
+    ready=await expect('READY MOTION1');
+   }
   }
   const motion=ready==='READY MOTION1';
   if(motion)await expect(['READY CHUM2','READY LOOP1']);
   if(fromFile && !motion)throw Error('This receiver needs motion support to load a Pendant .bin. No loop sent.');
   if(ready==='READY WOOK1'){
    await sendCommands(writer,expect);
+   if(name)status.textContent+=' This receiver does not support names.';
    return;
   }
   if(!frames.length)await prepareVideo(job);
   const useMotion=motion && hasMotion;
   const packets=fromFile?frames:makePackets(frames,video.timeline,useMotion);
   bar.max=packets.length;bar.value=0;
-  await sendPacket(writer,loopHeader(packets.length));
+  // A failed title acknowledgement must never trigger an unguarded retry.
+  // Only the initial USB header changes. LOOP1 files and frame bytes are identical.
+  if(named){
+   const label=titlePacket(name);
+   if(packets.reduce((n,p)=>n+p.length,label.length)>maxBytes)
+    throw Error('Over 6 MiB with the name. Shorten the loop or clear its name.');
+   await sendPacket(writer,encoder.encode('LOOP2 '+String(packets.length).padStart(3,'0')+'\n'));
+   await expect('NEXT NAME');
+   await sendPacket(writer,label);
+  }else await sendPacket(writer,loopHeader(packets.length));
   await expect('NEXT 0');
   for(let i=0;i<frames.length;i++){
    status.textContent='Sending frame '+(i+1)+' of '+frames.length+'…';
@@ -231,12 +255,13 @@ send.onclick=async()=>{
   }
   status.textContent=useMotion?'Loop saved with mode and material motion.':
    'Loop saved as frames only. Live motion needs both a motion-enabled recording and compatible firmware.';
+  if(name)status.textContent+=named?' Name saved as “'+name+'”.':' This receiver does not support names.';
  }catch(e){
   status.textContent=e.name==='NotFoundError'?'No port selected.':
    e instanceof DOMException?'USB transfer incomplete. Reconnect and retry.':e.message;
  }finally{
   reader?.releaseLock();writer?.releaseLock();
   if(port)await port.close().catch(()=>{});
-  busy=send.disabled=false;close.textContent='Close';
+  busy=title.disabled=send.disabled=false;close.textContent='Close';
  }
 };

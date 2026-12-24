@@ -25,11 +25,19 @@ export function createMaterialEffects(){
   // Touch properties must use the silhouette of the displayed material.
   if(!properties)lace=foldProfile(data);
   const dst=result.data;
-  const directions=[];
-  for(let k=0;k<count;k++)directions.push([cos(k*period),sin(k*period)]);
-  for(const {x,a,r,pixel} of quadrant){
-   const wedge=abs(a-period*Math.round(a/period));
-   const lobe=cos(count*wedge);
+  // Colour and the recorded touch map share the same folds. Only changing
+  // the mirror count changes the sector axes and their angular profile.
+  if(directions.length!==count){
+   directions.length=0;
+   for(let k=0;k<count;k++)directions.push([cos(k*period),sin(k*period)]);
+   for(let j=0;j<quadrant.length;j++){
+    const a=quadrant[j].a;
+    wedges[j]=abs(a-period*Math.round(a/period));
+    lobes[j]=cos(count*wedges[j]);
+   }
+  }
+  for(let j=0;j<quadrant.length;j++){
+   const {x,r,pixel}=quadrant[j],wedge=wedges[j],lobe=lobes[j];
    const turn=spin+(.09+.14*detail)*sin(r*.033-tilt);
    const bend=(.041+.062*detail)*lobe+(.026+.06*detail)*sin(r*.06-breathe+lace*lobe);
    const radius=r*(1+min(1,(CENTER-r)/26)*bend);
@@ -77,6 +85,7 @@ export function createMaterialEffects(){
  }
  // Four quadrants share the same folded projection and touch source.
  const quadrant=polar.filter(p=>p.x>=CENTER&&p.y>=CENTER);
+ const directions=[],wedges=new Float64Array(quadrant.length),lobes=new Float64Array(quadrant.length);
  const mirrored=new Float64Array(SIZE);
  const sway=new Float64Array(SIZE),roll=new Float64Array(SIZE),liftY=new Float64Array(SIZE);
  let mirrorSide=0;
@@ -92,12 +101,12 @@ export function createMaterialEffects(){
    }
    light[y*cols+x]=sum*.25;
   }
-  const direction=atan2(g.dy,g.dx);
+  const direction=atan2(g.dy,g.dx),along=cos(direction),across=sin(direction);
   for(let y=0;y<cols;y++)for(let x=0;x<cols;x++){
    const i=y*cols+x,l=light[y*cols+max(0,x-1)],r=light[y*cols+min(cols-1,x+1)];
    const u=light[max(0,y-1)*cols+x],d=light[min(cols-1,y+1)*cols+x];
    const a=r-l,b=d-u,n=hypot(a,b);
-   tx[i]=n>2?-b/n:cos(direction);ty[i]=n>2?a/n:sin(direction);
+   tx[i]=n>2?-b/n:along;ty[i]=n>2?a/n:across;
   }
  }
  // Estimate coverage and fragmentation from the live alpha silhouette.
@@ -156,6 +165,7 @@ export function createMaterialEffects(){
   const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
   if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
+  const length=mode===1?2+min(5,hypot(dx,dy)*.34):0;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;
    switch(mode){
@@ -265,7 +275,13 @@ export function createMaterialEffects(){
    const ix=floor(sx),iy=floor(sy);
    if(ix<0||iy<0||ix>=SIZE-1||iy>=SIZE-1){out[pixel+3]=0;continue;}
    if(!properties)sourcePixel[pixel>>2]=iy*SIZE+ix;
-   const at=(iy*SIZE+ix)*4,fx=sx-ix,fy=sy-iy;
+   const at=(iy*SIZE+ix)*4;
+   // Preserve the hit target even in transparent gaps. Empty neighbourhoods
+   // need no colour interpolation on either the visible or the response pass.
+   if(!(data[at+3]|data[at+7]|data[at+SIZE*4+3]|data[at+SIZE*4+7])){
+    out[pixel+3]=0;continue;
+   }
+   const fx=sx-ix,fy=sy-iy;
    const w0=(1-fx)*(1-fy)*data[at+3],w1=fx*(1-fy)*data[at+7];
    const w2=(1-fx)*fy*data[at+SIZE*4+3],w3=fx*fy*data[at+SIZE*4+7];
    const alpha=w0+w1+w2+w3;out[pixel+3]=alpha*opacity;
@@ -275,7 +291,6 @@ export function createMaterialEffects(){
     let value=(data[q]*w0+data[q+4]*w1+data[q+SIZE*4]*w2+data[q+SIZE*4+4]*w3)/alpha;
     if(!properties&&(mode===1||split)){
      const cell=(y>>2)*cols+(x>>2);
-     const length=2+min(5,hypot(dx,dy)*.34);
      const ox=mode===1?Math.round(tx[cell]*length):Math.round((c-1)*split);
      const oy=mode===1?Math.round(ty[cell]*length):0;
      const neighbor=(max(0,min(SIZE-1,iy+oy))*SIZE+max(0,min(SIZE-1,ix+ox)))*4;

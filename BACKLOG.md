@@ -6,6 +6,8 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## Portable motion · local candidate
 
+- **Name on pendant** starts with the Studio name or the selected filename. Edit it just for this send, or leave it blank for a slot label. A receiver advertising NAME1 gets the name and 128 × 24 text mask before the usual frames. The optional packet takes 584 bytes of storage. Downloaded files stay unchanged.
+- **Checked with mock serial** — direct, saved and imported names, 48 Unicode characters, accents, emoji, packet checksums, rejection before sending any frames, and fallback to older receivers. On a physical pendant, check readability, persistence after restart and a near-full named transfer.
 - **Export → Pendant .bin** carries the finished 12 fps frames, mode, fold and grid settings, force parameters and projected material response. **Send .bin** opens a copy in a fresh browser. Direct and browser-saved sends negotiate receiver support. Commands, procedural checkpoints, legacy JPEG playback and existing ZIP contents remain available.
 - **Checked in Chrome with mock serial** — mixed Soap bubbles and Koi, Free play into Mirror tiles, generated return, byte-identical direct, saved and imported transfers, rejection of damaged files and older receiver fallback. The software checks cover all 21 mode programs. They do not establish identical motion on hardware.
 - **Next on a compatible pendant** — replay a mixed recording through a mirrored cut and the return. Try a tap, sustained drag, lift, tilt and sound. Check repeated sends near the storage limit and confirm old slots survive a rejected file.
@@ -16,6 +18,7 @@ The public build has four work areas. Old audio links return to the full desk. K
 
 ## Round display and ready-made scenes · local candidate
 
+- **Painting speed** — reuse mirror angles until the fold count changes, skip interpolation of empty paint and precompute the three response channels for each material. Check that switching folds and erasing paint leave no stale colour or touch response.
 - **Paint** now chooses stroke size and spacing for the selected brush and projection. Moving Material size switches to manual control. Check Auto size for pendant to resume. Earlier strokes keep their size. The same recording commands carry the percentages. Clear the distance from the previous stroke on release so a large Moon jelly drag cannot leave an out-of-range opening checkpoint.
 - **Display** pairs the material lighting in Studio and the portable loop renderer. Kaleidoscope reuses symmetric projections while leaving touch in screen space. Live painting skips a material mask readback except where the grain simulation needs it. Recording retains the touch mask. The browser check covers all 120 shelf combinations, black starts and visible RGB565 strokes.
 - **Eyes** use the painted colours for layered iris fibres, a wavy inner ring and softly lit whites. A small reflection trails the gaze. Check sparse strokes, changing focus and blinking in all three eyes. Keep the pupil centre clear and reflections out of touch masks.

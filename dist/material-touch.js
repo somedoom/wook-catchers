@@ -26,6 +26,9 @@ const traits=[
  [ .53,.16,.47] // Anemones
 ];
 export const response=id=>traits[id]??[1,0,0];
+// ImageData clamps and rounds the three profile channels. Perform that
+// conversion once per material, not once per painted pixel on every frame.
+const channels=new Uint8ClampedArray(traits.flatMap(([a,b,c])=>[a*150,120+b*120,c*240]));
 const size=240,step=6,n=size/step;
 function surface(){
  const c=document.createElement('canvas');c.width=c.height=size;
@@ -45,8 +48,10 @@ export function makeResponseRecorder(){
   if(!mixed&&!force)return response(first);
   const d=image.data;
   for(let i=0;i<ids.length;i++){
-   const j=i*4,v=traits[ids[i]];
-   d[j]=v[0]*150;d[j+1]=120+v[1]*120;d[j+2]=v[2]*240;d[j+3]=rgba[j+3];
+   const j=i*4,k=ids[i]*3;
+   d[j+3]=rgba[j+3];
+   if(!d[j+3])continue;
+   d[j]=channels[k];d[j+1]=channels[k+1];d[j+2]=channels[k+2];
   }
   raw.putImageData(image,0,0);projected.clearRect(0,0,size,size);
   project(projected,raw.canvas);

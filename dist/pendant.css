@@ -28,6 +28,8 @@
 #presetPanel #sendLegacy[hidden]{display:none}
 #presetPanel #sendLegacy{width:100%;margin-bottom:6px;background:#ffecba}
 @media(max-width:370px){#presetPanel #presetPalette{font-size:10px;gap:2px;padding-inline:4px}}
+#loopTransfer .pendant-title{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+#loopTransfer #pendantTitle{flex:1 0 130px;min-width:0;width:auto;height:auto;cursor:text;font:16px Tahoma,Arial,sans-serif;padding:6px 8px;background:#fffdf6;box-shadow:var(--sink);color:var(--ink);border:1px solid var(--edge)}
 #loopTransfer progress{width:100%;accent-color:#147960}
 #loopTransfer #loopTransferStatus{margin-bottom:10px}
 @media(max-width:365px){

@@ -97,6 +97,7 @@ def check_kaleidoscope(page):
         }
         if(visible<200||contrast<20)throw Error('Missing koi or coat colour '+[visible,contrast]);
       }
+      const opening=pixels(render(4));
       for(const count of foldCounts){
         const pattern=pixels(render(count)),map=pixels(render(count,true));
         verify(pattern,count);
@@ -106,6 +107,8 @@ def check_kaleidoscope(page):
         const at=pick(i%240);
         if(!at||pick(239-i%240)!==at||!raw[4*at+3])throw Error('Mirrors target different fish');
       }
+      const restored=pixels(render(4));
+      if(opening.some((v,i)=>v!==restored[i]))throw Error('Stale fold after changing mirror count');
       frame.fillStyle='black';frame.fillRect(0,0,240,240);
       frame.drawImage(render(4),0,0);
       const touch=createPlaybackTouch(replay);

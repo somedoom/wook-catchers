@@ -93,6 +93,19 @@ with sync_playwright() as w:
  fill(false);
  const {makeResponseRecorder}=await import('./material-touch.js');
  const capture=makeResponseRecorder(),ids=new Uint8Array(240*240),rgba=pixels(src);
+ // Test the recorded map independently of replay smoothing. Each six-pixel
+ // column is solid, then every other column is erased in the next frame.
+ for(let i=0;i<ids.length;i++)ids[i]=Math.floor(i%240/6)%21;
+ const probe=rgba.slice();
+ for(const erase of [false,true]){
+  if(erase)for(let i=0;i<ids.length;i++)if(ids[i]%2)probe[i*4+3]=0;
+  const map=capture({ids,rgba:probe},(ctx,layer)=>ctx.drawImage(layer,0,0));
+  for(let j=0;j<1600;j++){
+   const id=j%40%21,[a,b,c]=erase&&id%2?[0,0,0]:response(id);
+   const sample=new Uint8ClampedArray([a*150,120+b*120,c*240]);
+   if(sample.some((v,k)=>map[j*3+k]!==v))throw Error('Captured response '+id);
+  }
+ }
  for(let i=0;i<ids.length;i++)ids[i]=i%240<120?1:2;
  const mixed=capture({ids,rgba},(ctx,layer)=>ctx.drawImage(layer,0,0));
  const signature=profile=>{

@@ -1018,13 +1018,15 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Choose Play &amp; capture when you’re ready to record. The opening preview includes paint already on the display. Use Reset first to start on black.</p>
  <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Studio builds a return to the opening as it finishes the take. Blend affects only cuts between clips. Press Replay to check the join. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
  <p>Choose Export → Pendant .bin for the finished frames and motion, including changes of material and effect. Open Send .bin in desktop Chrome to send that file by USB to a compatible pendant. You can do this later on another computer. Send loop uses the current take instead.</p>
+ <p>Name on pendant starts with the Studio name or the selected filename. You can edit it just for this send. A compatible pendant shows up to 48 characters. Older receivers keep their usual slot labels.</p>
  <p>Commands (.bin) saves the original gestures. Save for firmware keeps this take in this browser. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
 `);
 import {prepareLoop,downloadPendant} from './loop-usb.js';
 const hasGrainFrames=()=>timeline.some(({a,b})=>frameModes.get(a)?.mode===9||frameModes.get(b)?.mode===9);
 const proceduralExport=()=>hasGrainFrames()?null:encodeCheckpointLoop(recordedLoop,blend,loopGrade);
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},
- hasGrainFrames()?null:proceduralExport()??encodeLoop(recordedLoop,blend,loopGrade));
+ hasGrainFrames()?null:proceduralExport()??encodeLoop(recordedLoop,blend,loopGrade),
+ namedTake===recordedLoop?loopStem(loopName.value):'');
 import {downloadLoop,saveLoop,simulatorLink,loopStem,loopFilename} from './loop-files.js';
 import {downloadAnimation} from './loop-png.js';
 const exportDialog=$('exportLoop');

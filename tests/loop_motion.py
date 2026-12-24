@@ -10,7 +10,7 @@ SERIAL = r"""
 Object.defineProperty(navigator,'serial',{value:{
  async requestPort(){
   window.writes=[];window.closedUSB=false;
-  let input,n=0,i=0;
+  let input,n=0,i=0,label=false;
   const reply=s=>input.enqueue(new TextEncoder().encode(s));
   return {
    async open(){},
@@ -20,11 +20,17 @@ Object.defineProperty(navigator,'serial',{value:{
     writes.push(btoa(String.fromCharCode(...bytes)));
     if(text==='WOOK?\n'){
      if(window.plain){reply('ERROR\n');return;}
+     if(window.titles){reply('READY NA');reply('ME1\r\n');}
      reply('READY MOT');reply('ION1\r\nREADY '+(window.loopsOnly?'LOOP1':'CHUM2')+'\n');return;
     }
     if(!n){
-     if(!/^LOOP1 [0-9]{3}\n$/.test(text))throw Error('Unexpected header');
-     n=Number(text.slice(6));reply('NEXT 0\n');return;
+     if(!/^LOOP[12] [0-9]{3}\n$/.test(text))throw Error('Unexpected header');
+     label=text.startsWith('LOOP2');
+     if(label&&!window.titles)throw Error('Unnegotiated title');
+     n=Number(text.slice(6));reply(label?'NEXT NAME\n':'NEXT 0\n');return;
+    }
+    if(label){
+     label=false;reply(window.failName?'ERROR\n':'NEXT 0\n');return;
     }
     reply(++i===n?'SAVED LOOP1 '+n+'\n':'NEXT '+i+'\n');
    }}),
@@ -86,6 +92,31 @@ def reject_bad_files(page, data):
         assert page.locator('#writeLoop').is_disabled()
         page.locator('#closeTransfer').click()
     assert not page.evaluate('window.writes')
+
+
+def verify_name(wire, plain, name):
+    assert wire[:2] == [b'WOOK?\n', b'LOOP2 ' + plain[1][6:]]
+    assert wire[3:] == plain[2:]  # JPEG, motion and CRC bytes unchanged.
+    length, crc = struct.unpack('<II', wire[2][:8])
+    payload = wire[2][8:]
+    assert length == len(payload) == 576 and crc == zlib.crc32(payload)
+    assert payload[:192] == name.encode('utf-8').ljust(192, b'\0')
+    rows = [int.from_bytes(payload[i:i+16], 'big') for i in range(192, 576, 16)]
+    # MSB first, with a margin on both edges of the 128 px display area.
+    assert all(not row & ((1 << 127) | 1) for row in rows)
+    assert any(rows[:12]) and any(rows[12:])
+    return rows
+
+
+def full_bank(data):
+    # 192 packets of 32 KiB including the header. JPEG comments are legal
+    # padding, so the original Studio frame and WT02 map stay decodable.
+    payload = data[18:18 + struct.unpack_from('<I', data, 10)[0]]
+    padding = 32768 - 8 - len(payload)
+    comment = b'\xff\xfe' + struct.pack('>H', padding - 2) + bytes(padding - 4)
+    padded = payload[:2] + comment + payload[2:]
+    packet = struct.pack('<II', len(padded), zlib.crc32(padded)) + padded
+    return b'LOOP1 192\n' + packet * 192
 
 
 def check_motion(browser, url):
@@ -150,6 +181,17 @@ def check_motion(browser, url):
     q('#sendLoop').click()
     wire = send(page)
     assert wire[0] == b'WOOK?\n' and b''.join(wire[1:]) == data
+    page.evaluate('window.titles=true')
+    q('#sendLoop').click()
+    assert q('#pendantTitle').input_value() == 'Koi test'
+    named = send(page, 'Name saved')
+    rows = verify_name(named, wire, 'Koi test')
+    word = [v for v in rows if v]
+    assert 7 <= len(word) <= 18 and len(set(word)) >= 6
+    assert max(v.bit_length() for v in word) < 120
+    q('#sendLoop').click()
+    q('#pendantTitle').fill('')
+    assert send(page) == wire
     q('#export').click()
     q('#cacheLoop').click()
     q('#exportSaved').wait_for()
@@ -161,6 +203,10 @@ def check_motion(browser, url):
     page.evaluate('window.loopsOnly=true')
     q('#loopList button').filter(has_text='Send via USB').click()
     assert send(page) == wire
+    page.evaluate('window.titles=true')
+    q('#loopList button').filter(has_text='Send via USB').click()
+    assert q('#pendantTitle').input_value() == 'Koi test'
+    assert send(page) == named
     # Emulate an old save with no per-frame data. Its rendered JPEG route
     # must still work with a motion receiver, without claiming new physics.
     page.evaluate("""async()=>{
@@ -175,6 +221,9 @@ def check_motion(browser, url):
     q('#loopList button').filter(has_text='Send via USB').click()
     old = send(page, 'saved as frames only')
     assert all(p.endswith(b'\xff\xd9') for p in old[2:])
+    page.evaluate('window.titles=true')
+    q('#loopList button').filter(has_text='Send via USB').click()
+    verify_name(send(page,'Name saved'),old,'Before motion')
     context.close()
     # Fresh context proves the file works without a take or browser save.
     context = browser.new_context(viewport={'width':320,'height':780})
@@ -183,19 +232,53 @@ def check_motion(browser, url):
     page.set_default_timeout(9500)
     page.goto(url)
     q = page.locator
+    page.wait_for_function("typeof pendantFile.onchange==='function'")
     reject_bad_files(page, data)
     with page.expect_file_chooser() as chooser:
         q('#openPendant').click()
     chooser.value.set_files({'name':'copy.bin','mimeType':'application/octet-stream','buffer':data})
     page.wait_for_function('loopTransfer.open && !writeLoop.disabled')
     assert page.evaluate('document.body.scrollWidth<=innerWidth && loopTransfer.scrollWidth<=loopTransfer.clientWidth')
+    assert page.get_by_label('Name on pendant').bounding_box()['height'] >= 30
     page.evaluate('window.plain=true')
     assert send(page,'No loop sent') == [b'WOOK?\n']
     page.evaluate('window.plain=false')
     page.goto(url+'firmware.html')
     assert q('#savedLoops').is_hidden()
+    page.wait_for_function("typeof pendantFile.onchange==='function'")
     q('#pendantFile').set_input_files({'name':'copy.bin','mimeType':'application/octet-stream','buffer':data})
     page.wait_for_function('loopTransfer.open && !writeLoop.disabled')
     assert send(page) == wire
+    page.evaluate('window.titles=true')
+    def upload(name):
+        q('#pendantFile').set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':data})
+        page.wait_for_function('loopTransfer.open && !writeLoop.disabled')
+        assert page.evaluate('loopTransfer.scrollWidth<=loopTransfer.clientWidth')
+        assert page.get_by_label('Name on pendant').bounding_box()['height'] >= 30
+    upload('Koi test.pendant.bin')
+    assert send(page) == named
+    upload('wook_loop_7.pendant.bin')
+    assert q('#pendantTitle').input_value() == ''
+    assert send(page) == wire
+    upload('Moon 🌙.pendant.bin')
+    assert q('#pendantTitle').input_value() == 'Moon 🌙'
+    q('#pendantTitle').fill('  太陽 舞   Cafe\u0301 \u0085 🌙 ')
+    verify_name(send(page),wire,'太陽 舞 Café 🌙')
+    upload('🎆.pendant.bin')
+    icon = verify_name(send(page),wire,'🎆')
+    # Opaque colour emoji still contain interior detail after conversion.
+    assert len(set(icon)) > 3
+    upload('Koi test.pendant.bin')
+    q('#pendantTitle').fill('🌙'*48)
+    verify_name(send(page),wire,'🌙'*48)
+    page.evaluate('window.failName=true')
+    upload('Koi test.pendant.bin')
+    assert send(page,'did not confirm') == named[:3]
+    page.evaluate('window.failName=false')
+    q('#pendantFile').set_input_files({'name':'Full.pendant.bin','mimeType':'application/octet-stream',
+                                       'buffer':full_bank(data)})
+    page.wait_for_function('loopTransfer.open && !writeLoop.disabled')
+    assert send(page,'Over 6 MiB with the name') == [b'WOOK?\n']
     context.close()
+    print('PASS NAME1 direct, saved and imported names, UTF-8, CRC, rejection, blank and legacy compatibility',flush=True)
     print('PASS WT02 programs, mixed return, direct/saved/file USB identity, malformed files and legacy fallback', flush=True)

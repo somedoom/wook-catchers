@@ -410,6 +410,30 @@ def check_eye_materials(page):
         pose.blink=.98;
         if(render(mode,'#ff1010').area>red.area*.3)throw Error('Blink left iris exposed');
         pose.blink=0;
+        // Follow the bright reflection within the pupil, away from the
+        // other highlights on the iris. The glint should trail the gaze.
+        const glint=x=>{
+          const lens=irisGeometry(mode,{...pose,x},0,false);
+          view.clearRect(0,0,240,240);
+          project(view,paint.canvas,mode,lens,false,{eye:pose,scatter:1});
+          const pixels=view.getImageData(0,0,240,240).data;
+          const white=4*(120*240+Math.floor(120+(lens.r+lens.width)/2));
+          if(x===120&&pixels[white]<=pixels[white+2])throw Error('Eye lost its tinted whites');
+          if(pixels[(120*240+x)*4+3])throw Error('Reflection obscured pupil centre');
+          let sum=0,n=0;
+          for(let y=120-(lens.slit?40:lens.hole);y<120;y++)
+            for(let i=x-lens.hole;i<x;i++){
+              const j=(y*240+i)*4;
+              if(pixels[j]>=210&&pixels[j+2]>=220){sum+=i;n++;}
+            }
+          view.clearRect(0,0,240,240);
+          project(view,paint.canvas,mode,lens,true);
+          const mask=view.getImageData(0,0,240,240).data;
+          if((x===120&&mask[white+3])||mask[(120*240+x)*4+3])throw Error('Cornea changed touch mask');
+          return sum/n;
+        };
+        const travel=glint(150)-glint(120);
+        if(!(travel>20&&travel<30))throw Error('Pupil glint lost parallax in eye '+mode+' '+travel);
       }
       const glass=irisGeometry(15,pose,0,false);
       const resting=irisInput(175,120,glass,15,true);
@@ -425,7 +449,7 @@ def check_eye_materials(page):
       const flow=makeModeFlow(),speed=scatter=>flow.set(5,0,10,{eye:pose,scatter}).sample(160,120).x;
       if(speed(2)-speed(0)<100)throw Error('Iris scatter has no effect');
     }""")
-    print("PASS material-driven eyes, blinks, slit tracking, focus and scatter", flush=True)
+    print("PASS material-driven eyes, tinted whites, glint parallax, masks, blinks, slit tracking, focus and scatter", flush=True)
 
 
 def check_chumbii(page):

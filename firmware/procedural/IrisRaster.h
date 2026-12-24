@@ -30,16 +30,17 @@ class IrisRaster {
     if (properties || lit) project(eye,lit);
     std::fill_n(output,pixels,Rgba{0,0,0,static_cast<uint8_t>(properties?0:255)});
     if (!properties && !lit) return;
-    if (lit) {
-      if (eye.grains) dottedLids(eye,output,average(),sampled);
-      else highlights_.lids(eye,output,average(),sampled);
-    }
     const int first=std::max(0,int(std::floor(120-eye.width-3)));
     const int last=std::min(displaySide,int(std::ceil(120+eye.width+3)));
     for (int x=first;x<last;++x) {
       const double u=x+.5-120,x0=std::max(-eye.width,std::min(eye.width,u));
       const double t=lidParameter(x0,eye.width);
       columns_[x]={lidHeight(eye,t),eye.height*3.96*(1-2*t)/lidSlope(t,eye.width)};
+    }
+    if (lit) {
+      cornea(eye,output,first,last);
+      if (eye.grains) dottedLids(eye,output,average(),sampled);
+      else highlights_.lids(eye,output,average(),sampled);
     }
     const bool sampledLens=sampled;
     if (sampledLens) lens_.prepare(eye);
@@ -180,8 +181,53 @@ class IrisRaster {
     return {clampByte(mean_[0]),clampByte(mean_[1]),clampByte(mean_[2]),255};
   }
 
+  // The corneal reflection lags the pupil. Draw it and the material-tinted
+  // whites before the iris so the lens and its existing clip stay untouched.
+  void cornea(const EyeGeometry& eye,Rgba* output,int first,int last) const {
+    const double size=eye.slit?std::min(5.0,eye.hole*.38):eye.hole*.203;
+    const double gx=eye.x-.37*eye.hole+(120-eye.x)*(eye.slit?.028:.081);
+    const double gy=eye.y-(eye.slit?25:eye.hole*.47)+(120-eye.y)*.078;
+    const double red=48+.52*mean_[0],green=48+.52*mean_[1],blue=48+.52*mean_[2];
+    for (int i=first;i<last;++i) {
+      const double p=(i+.5-120)/eye.width,h=columns_[i].h;
+      if (std::abs(p)>=1) continue;
+      const double dx=i+.5-eye.x,edge=dx*dx-eye.radius*eye.radius,glint=i+.5-gx;
+      const double side=.97-.66*p*p;
+      const int start=std::max(0,int(std::ceil(119.5-h)));
+      const int end=std::min(displaySide,int(std::ceil(119.5+h)));
+      for (int j=start;j<end;++j) {
+        const double v=j+.5-120,dy=j+.5-eye.y;
+        const double outside=edge+dy*dy,lip=h-v,top=h+v;
+        auto& pixel=output[j*displaySide+i];
+        if (outside>0) {
+          const double depth=unit(outside/(eye.radius*27));
+          const double globe=std::max(.08,side-.43*v*v/14400);
+          const double light=globe*(.48+.52*depth)*unit(top*.052)*unit(lip*.114);
+          const double wet=std::max(0.0,1-.48*(lip-3.4)*(lip-3.4))*unit(top*.1)*globe*53;
+          pixel={clampByte(red*light+wet),clampByte(green*light+wet),clampByte(blue*light+wet),255};
+        } else {
+          const double gyDist=j+.5-gy;
+          if (std::abs(glint)>size*2.7||std::abs(gyDist)>size*1.65) continue;
+          const double a=(glint+.37*gyDist)/size,b=gyDist/(size*.73),d=a*a+b*b;
+          const double bead=unit(1-5*((a-1.58)*(a-1.58)+(b+.52)*(b+.52)));
+          const double glow=unit(1-d*.218);
+          const double spot=unit(std::max(0.0,2.4-1.94*d)+.32*glow*glow+bead);
+          if (spot<=0) continue;
+          const double light=spot*unit(std::min(top,lip)*.25);
+          pixel={clampByte(233*light),clampByte(251*light),clampByte(255*light),255};
+        }
+      }
+    }
+  }
+
   static double azimuth(int x,int y) {
     return float((std::atan2(y+.5-120,x+.5-120)+tau*.5)*bins/tau);
+  }
+
+  // Match iris-light.js without storing a per-pixel fibre or collar map.
+  static double wave(double t) {
+    const double x=t-std::floor(t+.5);
+    return x*(8-16*std::abs(x));
   }
 
   void project(const EyeGeometry& eye,bool lit) {
@@ -201,22 +247,42 @@ class IrisRaster {
       const double d=119*eye.sourceRadius(q,inner);
       const auto pigment=spokes_[int(120+s*d)*displaySide+int(120+c*d)];
       if (!lit) { pixel=throughCanvas(pigment); continue; }
-      const double u=std::max(0.0,(q-inner)/(1-inner)),a=std::atan2(s,c),angle=azimuth(x,y);
-      const double branch=a+.012*std::sin(a*23+q*6)+.006*std::sin(a*39-q*12);
-      const double fibre=float(.45*std::sin(branch*91+q*4)+.32*std::cos(branch*177-q*7)+.23*std::sin(a*43+q*2));
-      const double caustic=std::max(0.0,s*.75+c*.54);
-      const double arc=std::max(0.0,1-22*std::abs(q-.87+.045*c));
-      const double tufts=std::sin(16*u+fibre*2.6+angle*.65);
-      const double base=eye.grains?.11+.09*fibre:eye.slit ? (.49+.43*fibre+.15*tufts)*(1-.65*std::pow(q,6))+
-                                   std::max(0.0,1-12*u)*.59 : .13+.12*fibre+.32*u*u+.40*caustic+arc*caustic;
-      const double shine=eye.slit||eye.grains?0:caustic*caustic*arc*106+std::max(0.0,1-25*u)*65;
-      const double film=pigment.a/255.0,light=(1-.64*std::pow(q,14))*(.96-.18*s);
-      const double texture=film*(eye.grains?1.08:eye.slit?.96+.34*fibre:1.10);
+      const double u=std::max(0.0,(q-inner)/(1-inner)),angle=azimuth(x,y),t=angle/bins;
+      const double arch=wave(9*t+.15*wave(5*t));
+      const double tuft=wave(26*t+.21*arch-.52*q);
+      const double split=t+.0031*tuft+.0017*wave(43*t+.86*q);
+      const double ray=wave(83*split+.38*q+.055*wave(7*t+2*q));
+      const double thread=wave(171*split-1.13*q+.18*ray+.085*wave(22*t-3*q));
+      const double grain=int(32767*(.32*tuft+.41*ray+.27*thread))/32767.0;
+      const double collar=int(65535*(.31+.072*arch+.048*wave(17*t+.18*tuft)+.024*tuft+.013*thread))/65535.0;
+      const double fold=u-collar,crest=std::max(0.0,1-16*std::abs(fold));
+      const double shoulder=std::max(0.0,1-7*std::abs(fold+.036));
+      const double valley=std::max(0.0,1-13*std::abs(fold-.066));
+      const double ring=std::max(0.0,1-28*std::abs(u-.060-.011*grain));
+      const double raised=crest*crest*(1.07+.52*grain)+.37*shoulder+.66*ring;
+      const double limb=std::min(1.0,(1-q)*6.5);
+      const double cut=.065+.935*limb*limb*(3-2*limb);
+      const double film=pigment.a/255.0;
+      double base,texture,shine=0;
+      if (eye.slit) {
+        base=.45+.57*grain+.29*grain*grain+1.08*raised;
+        texture=film*(.81+.36*grain);
+      } else if (!eye.grains) {
+        const double caustic=std::max(0.0,s*.75+c*.54);
+        const double arc=std::max(0.0,1-22*std::abs(q-.84+.045*c));
+        base=.22+.16*grain+.19*u*u+.38*caustic+arc*caustic+.65*raised;
+        shine=caustic*caustic*arc*106+ring*24;
+        texture=film*(1.02+.13*grain);
+      } else {
+        base=.13+.14*grain+.57*raised;
+        texture=film*1.06;
+      }
+      const double light=cut*(.87+.23*s+.06*c)*(1-.51*valley)*(.14+.86*std::min(1.0,u*27));
       const int bin=int(angle)%bins;
       const double blend=angle-std::floor(angle);
       const auto channel=[&](int i,int value) {
         const double tint=sectors_[bin][i]*(1-blend)+sectors_[(bin+1)%bins][i]*blend;
-        return clampByte((base*tint*(1-film*.64)+texture*value+shine)*light);
+        return clampByte((base*tint*(1-film*.53)+texture*value+shine)*light);
       };
       pixel={channel(0,pigment.r),channel(1,pigment.g),channel(2,pigment.b),255};
     }

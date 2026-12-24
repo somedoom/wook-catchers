@@ -138,7 +138,14 @@ export function makeIrisView(){
   return function draw(ctx,layer,mode,eye,properties=false,gesture){
     const lit=!properties&&(mode===5||mode===15||mode===16);
     if(!project(layer,eye,mode,lit))return;
-    if(lit)light.lids(ctx,eye,mode);
+    if(lit){
+      // Projection has copied the lens to its own canvas. Reuse both the
+      // image bytes and the rotated-source canvas for the corneal light.
+      light.cornea(image.data,eye);
+      ring.putImageData(image,0,0);
+      ctx.drawImage(surround,0,0);
+      light.lids(ctx,eye,mode);
+    }
     ctx.save();
     if(mode===17){
       // Each facet is a separate eye. Its pupil tracks the gaze locally.

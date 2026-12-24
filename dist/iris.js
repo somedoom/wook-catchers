@@ -79,6 +79,23 @@ function clipIris(ctx,eye){
   ctx.clip(path,'evenodd');
 }
 
+let sampledClip;
+export function samplesIrisClip(){
+  if(sampledClip!==undefined)return sampledClip;
+  // A transformed Canvas image can switch to sampled clipping even when
+  // vector draws on the same destination use analytic coverage.
+  const out=document.createElement('canvas'),src=document.createElement('canvas');
+  out.width=out.height=48;src.width=src.height=80;
+  const ctx=out.getContext('2d',{willReadFrequently:true}),paint=src.getContext('2d');
+  const white=paint.createImageData(80,80);white.data.fill(255);paint.putImageData(white,0,0);
+  const ring=new Path2D(),inner=20.247081771;
+  ring.arc(24,24,24,0,TAU);ring.closePath();
+  ring.moveTo(24+inner,24);ring.arc(24,24,inner,0,TAU);ring.closePath();
+  ctx.clip(ring,'evenodd');ctx.drawImage(src,0,0,48,48);
+  sampledClip=ctx.getImageData(33,6,1,1).data[3]===128&&ctx.getImageData(6,14,1,1).data[3]===128;
+  return sampledClip;
+}
+
 export function makeIrisView(){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;
   const brush=canvas.getContext('2d'),image=brush.createImageData(SIZE,SIZE);

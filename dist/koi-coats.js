@@ -45,6 +45,8 @@ export function markKoi(b,random,coats){
   const custom=!!b.tint;
   const coat=custom?{patch:true,wrap:random()<.4}:coats.choose(random);
   b.coat=coat;
+  b.coatIndex=custom?255:koiVarieties.indexOf(coat);
+  b.markings=random.state();
   b.marks=[];
   if(coat.patch){
     const count=2+Math.floor(random()*3);

@@ -82,7 +82,7 @@ def check_loop_usb(browser, url):
     page.context.add_init_script("""Object.defineProperty(navigator,'serial',{value:{
       async requestPort(){
         window.packets=[];
-        let input,n;
+        let input,n,received=0;
         const reply=s=>input.enqueue(new TextEncoder().encode(s+'\\n'));
         return {
           async open(){},
@@ -90,11 +90,22 @@ def check_loop_usb(browser, url):
           writable:new WritableStream({write(bytes){
             if(!n) {
               const line=new TextDecoder().decode(bytes);
+              if(window.receiver==='WOOK1'){
+                const match=/^WOOK1 ([0-9]+) ([0-9]+)\\n$/.exec(line);
+                if(!match)throw Error('procedural header');
+                n=Number(match[1]);window.commandCRC=Number(match[2]);
+                reply('NEXT WOOK1 0');return;
+              }
+              if(line==='WOOK?\\n'){reply('ERROR');return;}
               if(!/^LOOP1 [0-9]{3}\\n$/.test(line))throw Error('header');
               n=Number(line.slice(6));reply('NEXT 0');return;
             }
             window.packets.push(btoa(String.fromCharCode(...bytes)));
             const i=packets.length;
+            if(window.receiver==='WOOK1'){
+              received+=bytes.length;
+              reply(received===n?'SAVED WOOK1 '+n:'NEXT WOOK1 '+i);return;
+            }
             reply(window.rejectFrame?'ERROR':i===n?'SAVED LOOP1 '+n:'NEXT '+i);
           }}),async close(){}
         }
@@ -133,6 +144,22 @@ def check_loop_usb(browser, url):
             check_saved_loop(page,url,packets)
         else:
             q('#clearLoop').click()
+    q('#reset').click()
+    q('#play').click()
+    q('#screen').click()
+    page.wait_for_timeout(300)
+    q('#stop').click()
+    q('#export').click()
+    with page.expect_download() as command:
+        q('#downloadProceduralLoop').click()
+    expected = command.value.path().read_bytes()
+    page.evaluate("window.receiver='WOOK1'")
+    q('#sendLoop').click()
+    q('#writeLoop').click()
+    page.wait_for_function("!writeLoop.disabled && loopTransferStatus.innerText.includes('saved with live touch')")
+    transferred = b''.join(map(base64.b64decode, page.evaluate('packets')))
+    assert transferred == expected and page.evaluate('commandCRC') == zlib.crc32(expected)
+    print('PASS procedural USB sends the exact WOOK download and checksum',flush=True)
     page.context.close()
     print('PASS JPEG loop packets, CRC, failed and confirmed USB on desktop and phone',flush=True)
 
@@ -158,6 +185,12 @@ def check_saved_loop(page, url, packets):
     data = download.value.path().read_bytes()
     assert data[:4] == b'WOOK' and download.value.suggested_filename == 'wook_loop.bin'
     q('#export').click()
+    procedural = None
+    if q('#downloadProceduralLoop').is_visible():
+        with page.expect_download() as download:
+            q('#downloadProceduralLoop').click()
+        procedural = download.value.path().read_bytes()
+        q('#export').click()
     for width in (320,390,1180):
         page.set_viewport_size({'width':width,'height':810})
         assert q('#exportLoop').evaluate('e=>e.scrollWidth<=e.clientWidth && e.getBoundingClientRect().right<=innerWidth')
@@ -197,7 +230,12 @@ def check_saved_loop(page, url, packets):
         f('#save').click()
     with ZipFile(download.value.path()) as bundle, ZipFile(original) as base:
         assert bundle.testzip() is None
-        assert set(bundle.namelist()) - set(base.namelist()) == {'Loops/Opal 🌙.bin'}
+        expected = {'Loops/Opal 🌙.bin'}
+        if procedural:
+            expected |= {'Simulator/Opal 🌙.bin', 'Simulator/Open firmware simulator.html',
+                         'Simulator/README.txt'}
+            assert bundle.read('Simulator/Opal 🌙.bin') == procedural
+        assert set(bundle.namelist()) - set(base.namelist()) == expected
         assert bundle.read('Loops/Opal 🌙.bin') == data
         for name in base.namelist():
             assert bundle.read(name) == base.read(name)

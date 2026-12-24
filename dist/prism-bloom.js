@@ -13,7 +13,7 @@ function surface(){
 
 // Keep full-resolution originals. Scaling the previous frame repeatedly
 // would blur thin bubble rims and glitter before they reached the centre.
-export function makePrismBloom(){
+export function makePrismBloom(onOpen){
  const rings=[];
  let brush=null;
  let age=0, idle=0, turn=0;
@@ -27,6 +27,7 @@ export function makePrismBloom(){
   current={radius, inner, phase:turn, image:surface(), properties:surface(), scale:1, sealed:false};
   rings.push(current);
   age=idle=0;
+  onOpen?.(inner);
  }
  function stop(){
   if(current)current.sealed=true;
@@ -43,7 +44,7 @@ export function makePrismBloom(){
    while(rings[0].scale*radius<1)rings.shift();
    if(idle>=nextStroke)current.sealed=true;
   }
-  if(!current.sealed)brush?.advance(dt,flow);
+  return current.sealed?0:brush?.advance(dt,flow)??0;
  }
  function stroke(fresh){
   if(!current)open(0);

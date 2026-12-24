@@ -89,7 +89,7 @@
   </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
-<script type="module" src="studio.js?v=desk8"></script><link rel="stylesheet" href="pendant.css?v=4">
+<script type="module" src="studio.js?v=desk27"></script><link rel="stylesheet" href="pendant.css?v=6">
 <dialog id="exportLoop" aria-labelledby="exportTitle">
  <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
  <div id="loopFile">
@@ -101,6 +101,8 @@
   <button id="downloadAnimation" type="button">Download looping PNG</button>
   <button id="downloadLoop"><img src="assets/paint-desk/disk.svg" alt="">Commands (.bin)</button>
   <button id="cacheLoop"><img src="assets/paint-desk/folder.svg" alt="">Save for firmware</button>
+  <button id="downloadProceduralLoop" hidden>Download for firmware simulator</button>
+  <a id="previewProceduralLoop" href="firmware-sim.html" target="_blank" rel="noopener" hidden>Open in firmware simulator</a>
  </div>
  <p id="exportNote" role="status"></p>
  <div id="exportSaved" hidden><a href="firmware.html#savedLoops" target="_blank" rel="noopener">Open firmware</a><button id="exportDone">Done</button></div>

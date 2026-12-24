@@ -29,6 +29,8 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures (enter a file name or leave it blank for the default) or **Save for firmware** to keep the name, commands and frames in this browser.
 
+For takes using Soap Bubbles, Glitter, Ink Drop, Lava, Moss Gel, Plasma or Sea Foam in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use the looping PNG or save the visual frames for USB. The simulator still opens existing tile-based Pixel Melt files.
+
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
 Choose **Chumbii** in the title bar. Lead him to one side, then reverse. Watch the lip curl under and roll back out as the bell refills. The long threads trail behind the turn. Circle him once and lift your finger to let him coast. **Call Chumbii** brings him back. The pendant simulation and touch coordinates use a 240 × 240 grid.
@@ -64,9 +66,11 @@ A take that already joins can play as drawn. Otherwise the return adds 5–24 fr
 
 ### Saved loops
 
-Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. Use **Looping PNG** on a saved row to download the 240 × 240 animated image. The ZIP keeps only the command files in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
+Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP. Use **Looping PNG** to download the animated image. A **Preview** link appears on saves that have a procedural version. The ZIP puts those procedural files and an offline player in its `Simulator` folder. Open `Simulator/Open firmware simulator.html`, then choose one of the .bin files from that folder to play, scrub or test touchback.
 
-A saved loop includes the command file and captured visual frames for USB playback. The USB limits of 720 frames and 6 MiB include the return. The compact .bin cannot store that motion or the initial paint layer. Older saved frames stay as recorded. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+The `Loops` folder keeps the original command files for all checked rows. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available. Older saves can be included in the kit as they were saved.
+
+A saved loop includes the command file, captured visual frames for USB playback, and a procedural simulator file when that take supports it. The USB limits of 720 frames and 6 MiB include the return. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Firmware simulator · Wook Studio</title>
+<link rel="stylesheet" href="firmware-sim.css">
+<link rel="icon" href="assets/paint-desk/marble.png">
+<script type="module" src="firmware-sim.js"></script>
+<header class="bar">
+  <a href="index.html">← Wook Studio</a>
+  <a href="firmware.html">Pendant firmware</a>
+</header>
+<main>
+  <section class="preview" aria-label="Pendant display">
+    <canvas id="display" width="240" height="240" tabindex="0"
+      aria-label="Round firmware display. Touch or drag, or hold Space to touch the center."></canvas>
+  </section>
+  <section class="controls" aria-labelledby="title">
+    <h1 id="title">Firmware simulator</h1>
+    <input id="loopFile" type="file" accept=".bin,application/octet-stream" class="visually-hidden">
+    <label class="file-open" for="loopFile">Open a WOOK loop…</label>
+    <p id="status" role="status">Choose a .bin exported from Wook Studio.</p>
+    <div class="transport">
+      <button type="button" id="play" disabled>Play</button>
+      <label for="position" class="visually-hidden">Loop position</label>
+      <input id="position" type="range" min="0" max="0" value="0" disabled>
+      <span id="time">0.0 s</span>
+    </div>
+  </section>
+</main>
+</html>

@@ -30,7 +30,7 @@ function snapshot(body){
 }
 export function bookmark(sim,mode,fold,time,beat,gesture,colour,profile,transition){
  const {x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye}=gesture;
- return {...sim.checkpoint(),paint:sim.paint,mode,fold,time,beat,grid,profile,transition,
+ return {...sim.renderCheckpoint(),paint:sim.paint,mode,fold,time,beat,grid,profile,transition,
    x,y,colour:{...colour},hand:{x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye:{...eye}},
    bodies:sim.bodies.map(snapshot),bubbles:sim.bubbles.map(snapshot),bursts:sim.bursts.map(snapshot)};
 }

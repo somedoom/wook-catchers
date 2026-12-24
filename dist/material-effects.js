@@ -119,7 +119,7 @@ export function createMaterialEffects(){
   }
   const width=max(3,right-left+2),height=max(3,bottom-top+2);
   return {cx:(left+right)/2,cy:(top+bottom)/2,width,height,
-   density:area/(width*height),reach:min(1,Math.sqrt(area)/90)};
+   density:area/(width*height),reach:min(1,Math.sqrt(area)/90),left,right,top,bottom,coverage:Math.round(area*255)};
  }
  function apply(layer,mode,t,fold,gesture,properties=false){
   if(!properties){sourcePixel.fill(0);apply.pose=null;}
@@ -131,6 +131,7 @@ export function createMaterialEffects(){
    return kaleidoscope(data,t,fold,properties,gesture.optics);
   }
   const shape=gesture.shape??([4,10,11,13].includes(mode)?footprint(data):null);
+  if(mode===4)apply.bloomFootprint=shape;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
   const pitch=.195+.055*steer;
   const period=TAU/fold;
@@ -138,7 +139,7 @@ export function createMaterialEffects(){
   // Keep the recorded axes aligned with drifting petals and facets.
   const waves=gesture.waves;
   const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
-  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape};
+  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;

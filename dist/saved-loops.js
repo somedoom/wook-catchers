@@ -1,4 +1,4 @@
-import {getFiles,getFrames,removeLoop,downloadLoop,loopFilename} from './loop-files.js';
+import {getFiles,getFrames,removeLoop,downloadLoop,simulatorLink,loopFilename} from './loop-files.js';
 import {prepareLoop} from './loop-usb.js';
 import {downloadAnimation} from './loop-png.js';
 import {FPS} from './loops.js';
@@ -36,11 +36,22 @@ function loopRow(file){
   row.append(b);
  }
  action('Get .bin',()=>downloadLoop(file.bytes,loopFilename(file)));
+ if(file.procedural){
+  const preview=document.createElement('a');
+  preview.textContent='Preview';
+  preview.setAttribute('aria-label','Preview in firmware simulator · '+name);
+  preview.href='firmware-sim.html';
+  preview.target='_blank';
+  preview.rel='noopener';
+  preview.onclick=()=>{preview.href=simulatorLink(file.procedural);};
+  row.append(preview);
+ }
+
  action('Send via USB',async()=>{
   try{
    const playback=await getFrames(file.id);
    if(!playback){await refresh();return;}
-   await prepareLoop(playback.timeline,playback.blend,playback.colour);
+   await prepareLoop(playback.timeline,playback.blend,playback.colour,file.procedural??file.bytes);
   }catch{failure('Couldn’t open this loop. Try again in the browser where you saved it.');}
  });
  action('Looping PNG',async event=>{

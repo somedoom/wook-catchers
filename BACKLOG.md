@@ -20,6 +20,10 @@ Studio closes a new take at Stop. Keep clip blends internal, preserve both endpo
 
 Export accepts a file name for downloads and browser saves. Firmware kit ZIPs keep the name and number duplicates. Existing unnamed saves retain their numbered labels. Binary formats and pendant navigation are unchanged.
 
+## Pendant flash safety
+
+The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.
+
 ## Native procedural loop playback
 
 New Pixel Melt takes record the public grain bed in rendered frames, including tilt and re-forming. Keep procedural export hidden for these takes until the receiver can reproduce the grain bed. Existing tile-based files still play in the simulator.

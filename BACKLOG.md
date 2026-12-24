@@ -18,6 +18,10 @@ Pixel melt now uses a persistent grain bed, manual and optional device tilt, rev
 
 Studio closes a new take at Stop. Keep clip blends internal, preserve both endpoints and reuse the generated motion in replay, browser saves, animated PNG and rendered USB frames. Large projection changes use spatial transport and may still show a change of shape. Existing saves and WOOK command formats remain unchanged. Next compare a new saved loop with a prepainted opening across several wraps on a physical pendant. Check timing and the USB size limit separately from procedural command playback.
 
+## Pendant flash safety
+
+The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.
+
 ## December 15, 2026
 
 Orbit and Ouroboros now reuse drawing and movement calculations in the native firmware. Browser Orbit limits crowded transfers per spiral, checks the complete arrival system and regenerates galaxy particles on demand. Ouroboros reuses its rim segments and paths. Compare native touch response, frame pacing, memory headroom and power on each board before claiming hardware gains.

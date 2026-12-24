@@ -37,9 +37,9 @@ Open **Edit colours** beneath Chumbii to change the **Bell**, **Rim**, **Undersi
 
 Pick a named preset to apply a whole look, then fine-tune each part. **Save custom** stores one look. **My colours** recalls it after trying another preset or reloading. Saving again replaces that stored look. **Done** closes the editor. Add `#chumbii-colours` to the Studio URL to open the editor directly.
 
-Choose **↑ Pendant** to preview the five swatches. **Download preset** saves the colours and swim seed. **Send via USB** in desktop Chrome requires the matching firmware with Chumbii selected. Studio waits for a [CHUM2 receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver) and checks the saved values. On older CHUM1 firmware, sending just the base hue is a separate choice. The pendant uses its native 2D drawing and RGB565 shading. Colour and lighting can differ from the browser.
+Choose **↑ Pendant** to preview the five swatches. **Download preset** saves the colours and swim seed. **Send via USB** in desktop Chrome requires the matching firmware with Chumbii selected. Studio waits for a [CHUM2 receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver) and checks the saved values. On older CHUM1 firmware, sending just the base hue is a separate choice. The local preview runs the touch and swim calculations in 60 Hz steps. A circle of more than four fifths of a turn starts one axial roll, with a 4.4 second stroke and a gradual coast. The pendant projects the bell and all 44 fine strands onto the 240 × 240 frame. The strands share a 3D spring solver with water drag and moving ruffle contacts. The five pigments transfer as colour values. The live pose, water and lighting do not transfer. Studio picks a fresh starting pose independently of the seed saved for the pendant, so the two views can start differently. Physical playback still needs a bench check.
 
-The **Orbit Explorer** and **Ouroboros** title buttons open separate windows. The browser versions use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
+The **Orbit Explorer** and **Ouroboros** title buttons open separate windows. The browser versions use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The local Orbit preview has eight textured planets, trails and one sun. Its spirals are decorative. The Ouroboros preview uses five rotating mandalas, a tapered body, scored fruit and a boost on each third bite. The browser adds multi-star systems and galaxy travel.
 
 In the browser, draw a circle around a spiral to send bodies through a black hole. Triple-tap the spiral to follow them. Each spiral can take up to 10 suns, including four heavy suns, and either 16 planets from a single-star system or eight from a multi-star system. Excess bodies stay with you. If the destination fails its 36-second orbit simulation, retry the same spiral to keep your transfers. Choosing another destination leaves them behind.
 
@@ -86,3 +86,47 @@ Physical pendant playback still needs firmware and hardware verification. Use th
 ### Standalone Chumbii + Loop firmware
 
 In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
+
+### Local pendant verification
+
+In the ribbon replay, follow the four ruffles during a turn and the fine strands after release. The ruffles use Studio’s spring grid. The strands brush and trail the moving fabric in 3D. The camera guard limits motion in view while hidden lengths follow the current. The 36 rim strands use Studio’s spring spacing and sample the moving ruffle wake. The eight inner strands pick up the second seam spring and contact the ruffles before clearing the lower skirt. Physical display pacing, touch latency and colour still need a connected pendant.
+
+In Ruffle glow, check that the warm light spreads beyond the membrane while the closer fine threads stay readable. Compare the left and right turns, dive and repeated touch. Check the scheduled display rate while both glow passes run.
+
+In Thread glow, compare the light around the pale strands during the turn and dive. Check that crossing behind a fold removes that strand’s light while foreground strands stay readable. Measure display timing with the glow active.
+
+In Thread wake, follow a long inner strand during the release of a reversal and through a quiet swim. Check that the tip continues through the previous water path while the bell turns and that the strand still catches near its fold.
+
+Double tap the bell, watch the rainbow travel through the canals and check that the saved body and thread pigments stay visible. Compare the ring, lip light and return to normal against the Studio capture.
+
+In Strand depth, inspect fine threads during the roll, dive and recovery. A clear foreground strand should stay visible across a wet fold, then tuck behind it as the arm turns. Compare depth and color separately.
+
+In Elastic springs, release immediately after a dive and watch the seam, middle sections and tips recover over several beats. Then compare a figure-eight and repeated contacts with the seeded Studio traces. Check that the brighter folds and fine strands remain clear on the physical screen.
+
+In the Studio pose candidate, compare tilt and pitch during idle, both turns and the dive. Use the seeded WebGPU capture for the pose check. Check the wake shape independently after the reversal.
+
+Double-tap the bell at the center and along its rim while it turns. Confirm the rainbow only fires on two valid taps. Check for stray bursts or flicks when the touch is interrupted or the menu opens.
+
+In Ripple, let the animal coast for several beats. Follow the outer lip of a central arm as the ripple moves towards its tip. Check that the opposite seam stays close to the arm during a dive and reversal.
+
+In Water and release, drag right and back left. Watch the central arms follow the old curve while the bell turns, then check how the tips gather. Compare the fine threads against the lit folds during release. The simulation gives the folds priority in projection.
+
+In Drift and tension, let the animal swim untouched for several beats. Watch the central arms retain their length while the edges curl and the tips trail together. Look along the sides for fine strands catching and slipping free. The native contact test checks 420 hands-off frames.
+
+In Four central arms, follow the lit edges a third of the way down the arms. Opposing folds should open to different sides of their own centre lines. Watch them gather as the bell banks, then separate as it coasts.
+
+In Twist and release, follow the lower half of a ruffle as the bell banks. Each free section rotates with a delay and the two hems exchange sides. Compare the same gesture in both directions, especially the clockwise tips during recovery.
+
+In the Ruffles preview, watch the narrow lit edge gather and reopen as the animal rolls. Follow the longer strands past release. The loose ends keep the previous bend briefly as the bell levels out. Use the full view to check tips near the screen edge.
+
+The four central folds now start on a narrow collar inside the dome. Their scalloped edges open below the bell. The outer threads curve in toward the folds and their free ends trail the turn. Watch the attachment through both rolls, then compare the dive and release. This is a local firmware preview.
+
+In the bell light preview, follow the eight lines from the crown as they split near the shoulder. Small highlights move down the lines with each pulse. Water and the inner folds remain visible between them. The lighting runs in the pendant renderer. The browser remains the reference.
+
+The latest local preview carries the wake farther around a dive. The pendant colour button steps 45 degrees through the base Aurelia wheel with five separate tissue colours. After eight steps the saved custom colours return. During that cycle the other angles use Aurelia because the upload contains five colours, hue and seed.
+
+The local Chumbii preview uses the browser’s stretch and bend equations for each central fold. The ruffles use six spring updates per tick and follow the moving skirt through the recovery. Compare both circles and a reversing drag through the coast. The fine strands use the projected coverage and travelling highlight from Studio in the 240 × 240 RGB565 preview. Frame pacing and touch-to-display latency on the physical board are pending.
+
+Each kit includes its matching sketch and build script. The 1.28-3 kit includes all three presets. Run the existing release suite to verify both Chumbii locks and the kit checksums. Run [the native tests](tests/native/README.md) with `python3 -B tests/native/check.py` using Node and a C++17 compiler to compare the actual shipped sketch source with Studio’s steering and spin functions on a common test clock. The native tests do not flash hardware.
+
+The pendant renderer is locked after the approved renderer-only change. Leave the browser lock and the native renderer digest in `tests/check_pendant_art.py` intact until another explicit unlock. The non-Chumbii profiles have no selectable Chumbii scene. Rebuild and review each enabled kit together when the renderer changes.

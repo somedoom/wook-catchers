@@ -4,7 +4,19 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Public paint desk
+
+The public build has four work areas. Old audio links return to the full desk. Keep track selection, audio analysis and visualizers in the separate local prototype. Check the four phone navigation buttons and preserve active takes when switching views.
+
+## December 21, 2026 · Local audio mixer
+
+Three audio visualizers share one analyser and one 240 × 240 display. The mixer supports bounded drift, shuffle with locks, undo and a mobile preview. Test long loops on a physical phone for heat and dropped frames. Preserve the existing canvas and loop formats. Audio remains a browser preview.
+
 ## December 20, 2026
+
+Pixel melt now uses a persistent grain bed, manual and optional device tilt, reversible gravity, re-forming and interactive replay. The browser tests use simulated orientation events. Next compare left, right, level and inverted poses on a real phone and verify the saved timing on authorized hardware. Keep command-only and rendered playback distinct.
+
+Studio closes a new take at Stop. Keep clip blends internal, preserve both endpoints and reuse the generated motion in replay, browser saves, animated PNG and rendered USB frames. Large projection changes use spatial transport and may still show a change of shape. Existing saves and WOOK command formats remain unchanged. Next compare a new saved loop with a prepainted opening across several wraps on a physical pendant. Check timing and the USB size limit separately from procedural command playback.
 
 Export accepts a file name for downloads and browser saves. Firmware kit ZIPs keep the name and number duplicates. Existing unnamed saves retain their numbered labels. Binary formats and pendant navigation are unchanged.
 
@@ -89,7 +101,7 @@ The paint desk has a top loop mixer and Chumbii launcher, two material shelves, 
 | Spiral Shell | Browser tested | A growing spiral with visible chambers responds to horizontal and vertical movement. |
 | Aurora | Browser tested | Flowing curtains of light follow a touch and relax after release. |
 | Crystal Cave | Browser tested | Faceted crystals respond to moving light and fold count. |
-| Pixel Melt | Browser tested | Show the deposited material first, then melt its own pixels down to the rim. |
+| Pixel Melt | Browser tested | Break the painted texture into grains. Tip, settle, re-form and release them. |
 | Black canvas and material-driven modes | Browser tested | Empty displays stay black. Live shapes sample deposited colour, texture and coverage. Scene illustrations are confined to the mode picker. |
 
 The device has two buttons. Playback automatically uses the gestures for the dominant recorded frame, including across clip blends and loop wraps. A held finger carries through mode changes.

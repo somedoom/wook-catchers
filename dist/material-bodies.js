@@ -452,8 +452,19 @@ export function makeMaterialBodies() {
     }
   }
   function floorCell(v){return Math.floor(v/32);}
-  function paint(height,ids,finish,deposit,tints) {
-    const hasInk=ink.paint(height,ids,tints);
+  // Expose only the dye mass and colour needed for a saved return, never
+  // the mutable pressure solver or brush history.
+  function checkpoint(){
+    if(!ink.wet)return {clock};
+    const mass=new Float32Array(240*240),tint=new Uint32Array(mass.length);
+    ink.paint(mass,new Uint8Array(mass.length),tint);
+    return {clock,mass,tint};
+  }
+  function paint(height,ids,finish,deposit,tints,frame) {
+    return paintBodies(height,ids,finish,deposit,tints,frame?.bodies??bodies,frame?.clock??clock,
+      frame?frame.ink(height,ids,tints):ink.paint(height,ids,tints));
+  }
+  function paintBodies(height,ids,finish,deposit,tints,bodies,clock,hasInk){
     function dab(b,x,y,r,depth,angle=b.angle,aspect=1,shape=specs[b.mat].shape){
       deposit(height,ids,finish,b.mat,x,y,r,depth,angle,aspect,shape,b.mat===VELVET?angle:b.phase,tints,b.colour);
     }
@@ -538,5 +549,5 @@ export function makeMaterialBodies() {
     }
     return !!bodies.length||hasInk;
   }
-  return {bodies,emit,stir,advance,paint,release(){tip=null;},clear(){bodies.length=0;grid.clear();tip=null;clock=0;ink.clear();current.clear();coats.reset();polyps.reset();}};
+  return {bodies,emit,stir,advance,paint,checkpoint,release(){tip=null;},clear(){bodies.length=0;grid.clear();tip=null;clock=0;ink.clear();current.clear();coats.reset();polyps.reset();}};
 }

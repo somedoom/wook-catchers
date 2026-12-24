@@ -45,6 +45,7 @@
 #exportLoop #fileInfo{font-size:13px}
 #exportChoices{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
 #exportLoop #exportChoices button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 2px;line-height:1.2}
+#exportLoop #exportChoices #downloadAnimation{grid-column:1/-1;background:#abebcc;font-weight:bold;padding:12px}
 #exportLoop button img{image-rendering:pixelated;width:32px;height:32px}
 #exportLoop button:focus-visible{outline:1px dotted var(--edge);outline-offset:-5px}
 #exportLoop #exportNote{margin:10px 0 0;font-size:13px}

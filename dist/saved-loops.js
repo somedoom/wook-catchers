@@ -1,5 +1,6 @@
 import {getFiles,getFrames,removeLoop,downloadLoop,loopFilename} from './loop-files.js';
 import {prepareLoop} from './loop-usb.js';
+import {downloadAnimation} from './loop-png.js';
 import {FPS} from './loops.js';
 
 const section=document.getElementById('savedLoops');
@@ -34,13 +35,26 @@ function loopRow(file){
   b.onclick=handler;
   row.append(b);
  }
- action('Download',()=>downloadLoop(file.bytes,loopFilename(file)));
+ action('Get .bin',()=>downloadLoop(file.bytes,loopFilename(file)));
  action('Send via USB',async()=>{
   try{
    const playback=await getFrames(file.id);
    if(!playback){await refresh();return;}
    await prepareLoop(playback.timeline,playback.blend,playback.colour);
   }catch{failure('Couldn’t open this loop. Try again in the browser where you saved it.');}
+ });
+ action('Looping PNG',async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  try{
+   const playback=await getFrames(file.id);
+   if(!playback){await refresh();return;}
+   await downloadAnimation(playback,p=>{
+    button.textContent=p+'%';
+    return button.isConnected;
+   },'wook_loop_'+file.id+'.png');
+  }catch{failure('Couldn’t create an animation from this saved loop.');}
+  finally{button.disabled=false;button.textContent='Looping PNG';}
  });
  action('Remove',async()=>{
   if(!confirm('Remove '+name+' from this browser?'))return;

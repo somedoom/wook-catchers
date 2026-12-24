@@ -7,7 +7,7 @@ const ctx=canvas.getContext('2d',{alpha:false});
 const hint=document.querySelector('#hint');
 const pause=document.querySelector('#pause');
 const micButton=document.querySelector('#mic');
-const instructions='Tap to change her glow. Hold to let her circle your finger or drag to lead her.';
+const instructions='Tap for colour. Double-tap either side to roll. Hold to orbit or drag to lead her.';
 const frequency=1000/30;
 let running=true, next=0, active=null, engine, image, mic;
 let x=120,y=120;

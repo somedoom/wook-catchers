@@ -47,7 +47,7 @@ Choose **↑ Pendant** to preview the five swatches. **Download preset** saves t
 
 The title buttons open separate windows so you can leave a painting on the desk. A scene has its own gestures. The paint controls and loop recorder stay in Studio.
 
-- Open [Navi](dist/lights.html) from the title bar. The browser draws her wings and glow at 720 × 720 while keeping the pendant’s 240 × 240 touch coordinates. Tap to change her glow, hold to let her circle your finger, drag to lead her and release to watch her settle. With the display focused, hold Space and use the arrow keys to drag.
+- Open [Navi](dist/lights.html) from the title bar. The browser draws her wings and glow at 720 × 720 while keeping the pendant’s 240 × 240 touch coordinates. Tap to change her glow. Double-tap the left or right half to roll in that direction. Hold to let her circle your finger, drag to lead her and release to watch her settle. With the display focused, hold Space and use the arrow keys to drag.
 - **Navi** dances on her own. To let her respond to music around you, click **Mic off** and allow microphone access. Analysis stays in the browser and nothing is recorded or sent. Click **Mic on** to stop. Pausing, hiding the tab or closing it also stops listening.
 - In [Ouroboros](dist/ouroboros.html), tap the head or pull it inward to start. Steer toward fruit and avoid the serpent’s body. Each bite moves the mandala deeper into view. Every third bite opens a kaleidoscope.
 - In [Orbit Explorer](dist/orbit.html), drag a planet, pause and release to place it in orbit. Flick to throw. Watch a tight orbit charge gold, then sling the planet into a wider lane. Circle a spiral to send bodies through and triple-tap to follow. Watch for the departing system inside the spiral on linked trips and onward jumps.
@@ -96,7 +96,7 @@ A saved loop includes the command file, captured visual frames for USB playback,
 
 ## Verification and pendant integration
 
-The release suite checks all 120 visible mode and material combinations for a black start and a stroke visible after RGB565 quantization. It also checks automatic sizing, manual override, touch responses, scene gestures and the four public work areas. For Navi it compares 99 WebAssembly frames with native C++ at each output size during holds, drags, releases and clock rollover. It verifies that the preview reuses one `ImageData` view over the WebAssembly frame buffer.
+The release suite checks all 120 visible mode and material combinations for a black start and a stroke visible after RGB565 quantization. It also checks automatic sizing, manual override, touch responses, scene gestures and the four public work areas. For Navi it compares 279 WebAssembly frames with native C++ at each output size during holds, drags, releases and clock rollover. It verifies that the preview reuses one `ImageData` view over the WebAssembly frame buffer.
 
 To rebuild Navi, install `ziglang==0.13.0` in a Python environment and run `python3 -B firmware/lights/build_browser.py`. This regenerates `dist/lights.wasm`. The downloadable firmware chooser lists its supported games separately.
 

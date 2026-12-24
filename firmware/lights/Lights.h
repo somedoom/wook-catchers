@@ -15,6 +15,18 @@ class WookLights {
   float turn=0,focus=0,flutter=0,accent=0,music=0,pace=0,orbit=0,roll=0;
   float phase=0,energy=0,strokeRate=.78f;
   int tint=0,phrase=0,half=0;
+  float progress=1,turnRate=0,barrel=0,windup=0,drive=0;
+  float tapX=0,tapY=0,tapAge=1;
+  int direction=1;
+  void startRoll(int sign){
+    if(progress<1)return;
+    // Keep the launch tempo through the exit. Very fast songs get
+    // eight beats instead of four so the flourish stays legible.
+    turnRate=pace>0?clip(pace*(pace>1.2f?.25f:.5f),.32f,.5f):.40f;
+    progress=0;
+    direction=sign;
+  }
+  float bank()const{return turn+roll+.045f*wave(.19f*time+.19f)+barrel*6.2831853f;}
   static float clip(float n, float lo, float hi) {return n<lo?lo:n>hi?hi:n;}
   static float absf(float n) {return n<0?-n:n;}
   static int rounded(float v) {return int(v + 512.5f) - 512;}
@@ -45,9 +57,9 @@ class WookLights {
     const float sweep=wave(p),sway=wave(p*2);
     switch(phrase){
       case 0: dx=-17*sweep;dy=11*wave(2*p-.19f);lean=-.10f*sweep;break;
-      case 1: dx=-35;dy=8*sway;lean=.13f;break;
-      case 2: dx=19+10*sweep;dy=26;lean=.12f*sway;break;
-      case 3: dx=-39;dy=-12+5*sweep;lean=-.16f*sweep;break;
+      case 1: dx=-42;dy=12*sway;lean=-.19f*sweep;break;
+      case 2: dx=23+15*sweep;dy=29;lean=.19f*sway;break;
+      case 3: dx=-34;dy=-8+6*sweep;lean=-.20f*sweep;break;
       case 4: dx=14*sweep;dy=7-16*wave(2*p+.20f);lean=-.14f;break;
       default: dx=31+12*sweep;dy=-12*sweep;lean=.19f*sweep;break;
     }
@@ -65,15 +77,31 @@ class WookLights {
       rate=pace*clip(.50f+error,.25f,.78f);
     }
     flutter+=dt*rate;
+    if(progress<1){
+      progress=unit(progress+dt*turnRate);
+      float f=smooth(progress);
+      // Depart and arrive with the same tangent. A small opposing bank
+      // loads the downstroke, then the whole body goes through inverted.
+      barrel=direction*(f-.012f*wave(progress*2)*wave(progress*.5f));
+      windup=wave(.5f*progress);
+      windup*=windup;
+      if(progress>=1)barrel=windup=0;
+    }
     if(flutter>=1){
       flutter-=1;
       half^=1;
       if(!half)phrase=(phrase+1)%6;
+      else if(!held && age>1.4f && (phrase==0 || phrase==3))
+        startRoll(phrase==0?1:-1);
     }
     // Wings breathe on a separate oscillator. A transient never jumps
     // the hinge to a different angle, even on a late frame or tempo cut.
-    float desired=.76f+.055f*wave(time*.17f)+.10f*focus+.095f*energy;
-    if(pace>0)desired+=clip(.20f*(pace-.75f),-.05f,.12f);
+    // Gather, push, glide. The two-bar arc sets the intensity of each
+    // stroke. An isolated kick can brighten her without flinging a tip.
+    float intent=.5f+.5f*wave(.5f*(half+flutter)+.06f);
+    drive+=(unit(intent+.38f*focus+.32f*energy-.48f*windup)-drive)*lag(5.f,dt);
+    float desired=.59f+.63f*drive+.065f*energy+.08f*focus;
+    if(pace>0)desired+=clip(.15f*(pace-1.f),-.06f,.075f);
     strokeRate+=(desired-strokeRate)*lag(3.f,dt);
     beat+=dt*strokeRate;
     if(beat>=1)beat-=1;
@@ -82,8 +110,11 @@ class WookLights {
 
     float mx,my,lean;
     dance(mx,my,lean);
-    float idleX=120+mx+7*wave(time*.076f);
-    float idleY=127+my+6*wave(time*.19f);
+    // A small corkscrew around the course she's already flying.
+    mx+=direction*21*wave(barrel*direction)*windup;
+    my-=19*windup;
+    float idleX=120+mx+5*wave(time*.076f);
+    float idleY=127+my+4*wave(time*.19f)+1.7f*drive*wave(beat-.12f);
     // At the beat the spring is already moving upward. Keep the lift
     // small and ease it away when the detector loses the pulse.
     float lift=energy*(3.5f+5.f*wave(flutter*4+.43f));
@@ -103,31 +134,57 @@ class WookLights {
   }
   float size()const{
     float fromCentre=root((x-120)*(x-120)+(y-132)*(y-132));
-    return 1.025f+.027f*wave(time*.21f)+.025f*energy-.33f*smooth((fromCentre-20)/55);
+    return 1.025f-.096f*windup+.027f*wave(time*.21f)+.025f*energy-.33f*smooth((fromCentre-20)/55);
   }
-  struct Wing {float dx,dy,width;};
+  struct Wing {float dx,dy,width,depth;};
   Wing wing(int k)const{
     const bool lower=k>=2;
     const float side=(k&1)?1.f:-1.f;
-    const float swing=beat-(lower?.115f:0.f)+.016f*side;
-    const float open=wave(swing+.016f*wave(swing*2));
-    const float feather=wave(swing-.105f);
-    const float yaw=turn+roll+.045f*wave(.19f*time+.19f);
-    const float spread=lower?.825f+.096f*open:.615f+.141f*open;
-    // Rotate the entire animal together. Depth narrows the far wing,
-    // while each tip stays on its own side of its root.
-    const float a=(side*spread+(lower?-yaw:yaw))*.159155f;
-    const float near=side*(.18f*wave(time*.13f+.14f)+turn*.52f);
-    const float scale=size();
-    const float length=scale*(lower?43:87)*(1+.04f*feather+.15f*near);
-    const float width=scale*(lower?10.8f:18.3f)*(.94f+.13f*feather+near);
-    return {length*wave(a),(lower?length:-length)*wave(a+.25f),width};
+    // Each blade sweeps out of the screen plane around its own hinge.
+    // A fast power stroke is followed by a longer gliding recovery.
+    const float cycle=beat-(lower?.102f:0.f);
+    const float stroke=wave(cycle+.052f*wave(cycle-.08f));
+    const float reach=.5f-.5f*stroke;
+    const float spread=(lower?.90f:.80f)+(.075f+.10f*drive)*stroke;
+    const float yaw=.076f*wave(.148f*time+.10f)+turn*.13f+.057f*wave(barrel);
+    float hinge=.023f+(.085f+.038f*drive)*reach+side*yaw;
+    if(lower)hinge*=.86f;
+    // Keep a narrow edge visible when a blade passes behind the core.
+    if(hinge>.19f)hinge=.19f+(hinge-.19f)/(1+16*(hinge-.19f));
+    const float c=wave(hinge+.25f),d=wave(hinge);
+    const float u=wave(spread*.159155f),v=wave(spread*.159155f+.25f);
+    const float tuck=smooth((hinge-.065f)*6.5f);
+    const float pitch=lower?.13f+.16f*tuck:.22f+.23f*tuck;
+    float lateral=side*u*c;
+    float vertical=(lower?1.f:-1.f)*(v*root(1-pitch*pitch)-pitch*u*d);
+    const float depth=u*d+pitch*v;
+    float scale=size()/(1+.19f*depth);
+    float len=scale*(lower?49:94);
+    // Project the remaining chord normal to the shaft. The thin edge
+    // leads the shaft through the hinge, as on a folding wing.
+    float chord=wave(hinge+.25f+.021f*wave(cycle-.075f));
+    float width=scale*(lower?11.4f:19.8f)*(.065f+.935f*absf(chord));
+    float angle=bank()*.159155f,cs=wave(angle+.25f),sn=wave(angle);
+    float du=cs*lateral-sn*vertical,dv=sn*lateral+cs*vertical;
+    // A blade folds in a little earlier at the edge of the glass. Blend
+    // into the limit over ten pixels, without reversing the hinge.
+    float dx=x-120,dy=y-120,axis=du*du+dv*dv;
+    float dot=du*dx+dv*dy;
+    float gap=114*114-dx*dx-dy*dy;
+    if((len+10)*(axis*(len+10)+2*dot)>gap){
+      float bound=(root(dot*dot+axis*gap)-dot)/axis;
+      float blend=unit((10-absf(len-bound))*.1f);
+      float folded=(bound<len?bound:len)-2.5f*blend*blend;
+      width*=folded/len;len=folded;
+    }
+    return {len*du,len*dv,width,depth};
   }
   void step(float dt) {
     time+=dt;
     // Wrap only after an integral number of revolutions of the idle waveforms.
     if(time>=1000)time-=1000;
     if(age<10)age+=dt;
+    if(tapAge<1)tapAge+=dt;
     for(auto &w:ripples)if(w.energy && w.age<=1.65f)w.age+=dt;
     charge=clip(charge+dt*(held?1.14f:-1.82f),0,1);
     fly(dt);
@@ -135,6 +192,7 @@ class WookLights {
 public:
   void reset() {
     started=held=false;
+    progress=tapAge=1;turnRate=barrel=windup=drive=0;direction=1;
     x=targetX=targetY=120;y=136;
     turn=roll=focus=flutter=accent=music=pace=phase=orbit=0;
     tint=phrase=0;
@@ -153,7 +211,14 @@ public:
       targetY=clip(float(py),0,239);
       if(!held){
         charge=0;burst(1);
-        accent=1;tint=(tint+1)%5;
+        float dx=targetX-tapX,dy=targetY-tapY;
+        if(tapAge<.38f && dx*dx+dy*dy<34*34){
+          startRoll(targetX<120?-1:1);
+          tapAge=1;
+        }else{
+          tint=(tint+1)%5;tapAge=0;tapX=targetX;tapY=targetY;
+        }
+        accent=1;
       }
       age=0;
     }else if(held){
@@ -366,7 +431,10 @@ private:
       float norm=1/root(len2),side=(k==0 || k==3)?-norm:norm;
       float ax=-Y*side,ay=X*side;
       Color mint=mix(color(0x88ffe0),shade,61),pink=mix(color(0xffc6f1),shade,73);
-      const Color pearl=color(0xfffbff);
+      float away=smooth((wing.depth-.24f)*1.38f);
+      Color pearl=mix(color(0xfffbff),color(0x829eb8),int(180*away));
+      mint=mix(mint,color(0x398697),int(168*away));
+      pink=mix(pink,color(0x8871c4),int(144*away));
       const float half2=width*width,height2=.25f*Y*Y+ay*ay*half2;
       float height=root(height2),slope=(.25f*X*Y+ax*ay*half2)/height2;
       float radius=.5f*width/(norm*height),centre=x+.5f*X;
@@ -399,7 +467,7 @@ private:
           Color ink=mix(p,q,int(128+118*clip(f,-1,1)));
           float sheen=unit(1-absf(f+.48f-.53f*t)*2.5f);
           ink=mix(ink,pearl,int(80*sheen*sheen));
-          blend(u,v,mix(ink,pearl,int(rim*256)),int(coverage*(196+60*rim)));
+          blend(u,v,mix(ink,pearl,int(rim*256)),int(coverage*(196+60*rim-69*away)));
         }
       }
       struct Vein {int8_t from,u,to,v,bend;};
@@ -421,7 +489,7 @@ private:
           float arc=clip((z.u+(z.v-z.u)*progress+4*progress*(1-progress)*z.bend)*.01f,-1,1);
           float u=x+X*f+ax*arc*w,v=y+Y*f+ay*arc*w;
           float weight=(branch<3?.92f:branch<9?.71f:.47f)*(1-.27f*f);
-          if(j)vein(prevU,prevV,u,v,weight*S,pearl);
+          if(j)vein(prevU,prevV,u,v,weight*S*(1-.42f*away),pearl);
           prevU=u;prevV=v;
         }
       }
@@ -450,7 +518,7 @@ private:
       }
       for(int i=0;i<112;i++){
         uint32_t bits=hash(i+47);
-        float spin=i*.618034f+(.036f+.011f*(i%4))*s.time;
+        float spin=i*.618034f+s.barrel+(.036f+.011f*(i%4))*s.time;
         float life=(bits&255)/256.f+s.time*(.23f+.059f*(i%4));
         life-=int(life);
         float d=radius-1+life*life*(14+((bits>>16)&31)+8*s.energy);
@@ -463,6 +531,17 @@ private:
           r+=.28f;
         }
         mote(a,b,r,i%3?white:shade,brightness);
+      }
+      if(s.windup>0){
+        // A short wake of pinpoints along the arc, tapering on recovery.
+        for(int k=0;k<36;k++){
+          float lag=k/36.f;
+          float a=s.barrel-s.direction*.41f*lag;
+          float d=radius+7+lag*31+4*wave(k*.382f);
+          float weight=(1-lag)*s.windup;
+          mote(x+d*wave(a),y-d*wave(a+.25f),.52f+1.02f*weight,
+               k%3?white:shade,int(300*weight));
+        }
       }
       burstField();
     }

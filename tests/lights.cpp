@@ -21,7 +21,7 @@ int main() {
   while(scanf("%d %u %d %d %d %d %u %u",&id,&now,&down,&x,&y,&pulse,&period,&age)==8){
     if(which!=id){scene.reset();which=id;}
     scene.touch(down,x,y);
-    if(id==2)scene.listen(pulse*.01f,period,age);
+    if(id==2)scene.listen(pulse/100.f,period,age);
     scene.draw(pixels+1,now);
     scene.drawHD<3>(rgba+1,now);
     if(pixels[0]!=0x51ab || pixels[240*240+1]!=0x51ab)return 1;

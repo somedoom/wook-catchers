@@ -84,7 +84,7 @@ export function microphone(button,notice,render,resume,help){
       resume();
       button.textContent='Mic on';
       button.setAttribute('aria-pressed','true');
-      notice.textContent='Navi follows the beat. Tap to change colour or drag to guide her.';
+      notice.textContent='Navi follows the beat. Double-tap to roll or drag to guide her.';
     }catch{
       if(session!==request)return;
       stop();

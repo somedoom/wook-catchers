@@ -13,6 +13,13 @@ def check_lights(browser, url):
          100 if i%11==0 else 0, 500 if i>12 else 0, i*33%500]
         for i in range(99)
     ]
+    # Capture complete rolls on each side. Drop tempo mid-flight.
+    for side in (55, 185):
+        start = len(samples)
+        samples.extend([2, (0xffffff00 + 33*(start+i)) & 0xffffffff,
+                        int(i in (1, 2, 8, 9)), side, 115, 85 if i%15==0 else 0,
+                        500 if i<40 else 0, (i*33)%500]
+                       for i in range(90))
     with tempfile.TemporaryDirectory() as tmp:
         executable = Path(tmp)/"lights"
         subprocess.run(["c++", "-std=c++11", "-O2", "-ffp-contract=off",
@@ -113,7 +120,7 @@ def check_lights(browser, url):
         assert not errors, errors
     finally:
         page.close()
-    print("PASS Navi launcher, 99 C++/WASM frames at 240 and 720, shared ImageData, touch, resume, layouts and mock mic shutdown", flush=True)
+    print("PASS Navi launcher, 279 C++/WASM frames at 240 and 720, shared ImageData, touch, resume, layouts and mock mic shutdown", flush=True)
 
 
 def check_mic(page):

@@ -142,7 +142,7 @@ class MaterialTouchSession {
 
   void advanceOn(uint8_t slot,const TouchView& view,double now,double dt,const TouchResponse& response) {
     if (isIris(slot,view)) iris_[slot]->advance(now);
-    else touch_[slot].advance(now,dt,view.grid,response);
+    else touch_[slot].advance(now,dt,view.grid,response,view.folds);
   }
 
   void drawOn(uint8_t slot,const TouchView& view,const Rgba* source,Rgba* output,

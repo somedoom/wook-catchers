@@ -121,7 +121,7 @@ inline Rgba screenOver(Rgba a, Rgba b, double opacity) {
 }
 
 template <class Outgoing, class Incoming>
-Rgba mixPixel(uint8_t style, double amount, int x, int y, const Outgoing& first, const Incoming& second, bool flatEcho=false) {
+Rgba mixPixel(uint8_t style, double amount, int x, int y, const Outgoing& first, const Incoming& second) {
   const auto before = first(x,y);
   if (amount <= 0) return before;
   const auto after = second(x,y);
@@ -129,13 +129,7 @@ Rgba mixPixel(uint8_t style, double amount, int x, int y, const Outgoing& first,
   auto result = crossfade(before, after, amount);
   if (style == 2) {
     const double opacity = std::sin(3.14159265358979323846 * amount) * .20;
-    for (int j = 1; j <= 3; ++j) {
-      if (flatEcho) {
-        // Echo each mirror at full scale, just as Studio does.
-        const int sx=x+int(displaySide*j*.032+.5);
-        if (sx<displaySide) result=screenOver(result,first(sx,y),opacity/j);
-      } else result=screenOver(result,echoSample(x,y,j,first),opacity/j);
-    }
+    for (int j = 1; j <= 3; ++j) result = screenOver(result, echoSample(x,y,j,first), opacity / j);
   }
   return result;
 }

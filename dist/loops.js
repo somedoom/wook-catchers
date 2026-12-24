@@ -81,8 +81,7 @@ export async function showFrame(ctx,frame,style){
    ctx.globalAlpha=t;ctx.drawImage(b,0,0,size,size);ctx.globalCompositeOperation='screen';
    for(let j=1;j<=3;j++){
     ctx.globalAlpha=Math.sin(Math.PI*t)*(.20/j);const pad=size*j*.032;
-    if(frame.flatEcho)ctx.drawImage(a,-Math.round(pad),0,size,size);
-    else ctx.drawImage(a,-pad,-pad,size+pad*2,size+pad*2);
+    ctx.drawImage(a,-pad,-pad,size+pad*2,size+pad*2);
    }
   }
  }

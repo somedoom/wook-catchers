@@ -1,3 +1,6 @@
+// Four folds give the clearest view. Above twelve, keep the full twist.
+export const foldDetail=count=>Math.min(1,Math.max(0,(count-4)/8));
+
 export const flatMirror=mode=>mode===0||mode===7||mode===13;
 
 // Keep the WT02 carry and spring pair in sync with touch playback.

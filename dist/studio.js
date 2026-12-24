@@ -65,7 +65,7 @@ sceneCtx.fillStyle=softbox;sceneCtx.fillRect(0,0,240,240);
 const studioLight=sceneCtx.getImageData(0,0,240,240);
 const outgoing=document.createElement('canvas');outgoing.width=outgoing.height=240;
 const outgoingCtx=outgoing.getContext('2d');
-let transitionStart=-Infinity,flatCut=false;
+let transitionStart=-Infinity;
 const TRANSITION_MS=680;
 const preview=document.createElement('canvas');preview.width=preview.height=240;
 const previewCtx=preview.getContext('2d',{willReadFrequently:true});
@@ -78,7 +78,7 @@ let previousFrame=null, handoffStart=0, lastRelease=-Infinity;
 const frameModes = new WeakMap();
 let activeMode = null;
 let playbackContact = null;
-let displayedFrame = null;
+let displayedFrame = null, displayedPosition=null;
 
 function followFrame(key, now) {
  const prior=displayedFrame;
@@ -334,8 +334,6 @@ function chooseMode(i){
  activity(mode!==i);
  if(mode!==i){
   if(hasPaint&&state==='recording')recording.freezeDraw();
-  // A frozen, interrupted fade can still contain the old mirror.
-  flatCut=flatMirror(mode)||flatMirror(i)||(flatCut&&performance.now()-transitionStart<TRANSITION_MS);
   outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
   // Earlier paint replays through the effects it actually encountered.
   paintHistory?.add('mode',i);
@@ -487,7 +485,6 @@ $('mirrorGrid').onchange=()=>{
  eachTrace(take=>take.add('grid',n));
  if(hasPaint){
   if(state==='recording')recording.freezeDraw();
-  flatCut=true;
   outgoingCtx.drawImage(screen,0,0);
   transitionStart=performance.now();
   settleUntil=Math.max(settleUntil,transitionStart+TRANSITION_MS);
@@ -587,7 +584,9 @@ screen.onpointerdown=e=>{
  if(state==='playback'){
   const since=performance.now();
   previousFrame=null;
-  playbackContact={origin:p,current:p,since};
+  // The preview holds the exact decoded and interpolated exposure on
+  // screen. Keep it intact rather than resampling a neighbouring frame.
+  playbackContact={origin:p,current:p,since,freeze:flatMirror(activeMode)};
   playbackTouch.start(p,since);
   return;
  }
@@ -649,6 +648,7 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  if(state==='playback'){
   const now=performance.now(),cancelled=e.type!=='pointerup';
   if(!cancelled)movePlayback(position(e),now);
+  if(playbackContact?.freeze)playStart=now-(displayedPosition??0)*1000/FPS;
   playbackTouch.end(now,cancelled);
   if(previousFrame)previousTouch.end(now,cancelled);
   lastRelease=cancelled?-Infinity:now;
@@ -661,6 +661,13 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  }
  clearContact();
 };
+window.addEventListener('blur',()=>{
+ if(!playbackContact?.freeze)return;
+ const now=performance.now();
+ playStart=now-(displayedPosition??0)*1000/FPS;
+ playbackTouch.end(now,true);lastRelease=-Infinity;
+ clearContact();
+});
 screen.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-wook-material'))e.preventDefault();};
 screen.ondrop=e=>{e.preventDefault();let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);releasePaint(1);place(position(e),1);winceAt(position(e));releasePaint(1);};
 screen.onkeydown=e=>{
@@ -733,20 +740,20 @@ function drawLive(){
  const eased=progress*progress*(3-2*progress);
  if(progress<1){
   ctx.save();ctx.globalAlpha=1-eased;
-  const inset=reduced||flatCut?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
+  const inset=reduced?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
  }
  if(state==='recording'){
   if(mode===13){
    recording.focus(gesture.focusX,gesture.focusY);
    if(warpMaterials.pose?.footprint)recording.footprint(warpMaterials.pose.footprint);
   }
-  recording.draw(eased,!reduced&&!flatCut);
+  recording.draw(eased,!reduced);
  }
 }
 function startPlayback(){
  if(!timeline.length)return;
  clearContact();playbackTouch.reset();tilt.off();
- state='playback';epoch++;playStart=performance.now();
+ state='playback';epoch++;playStart=performance.now();displayedPosition=null;
  activeMode=null;
  lastRelease=-Infinity;
  followFrame(timeline[0].a,playStart);
@@ -760,7 +767,7 @@ function newRecording(meltOrigin=performance.now(),traceOnly=false){
 }
 $('play').onclick=()=>{
  clearContact();playbackTouch.reset();
- epoch++;state='recording';opening=ending=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;flatCut=false;
+ epoch++;state='recording';opening=ending=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  const retainEffect=hasPaint&&(mode===4&&bloom.current);
  const history=inkPainted?paintHistory:retainEffect?effectHistory:null;
  recording=newRecording(history?.initial.meltOrigin);
@@ -804,7 +811,6 @@ async function stop(){
    if(pupil)pupilPoses.set(blob,pupil);
    if(beat!==undefined)glowPhase.set(blob,beat);
   });
-  for(const frame of timeline)if(frame.b&&flatMirror(frameModes.get(frame.a)?.mode))frame.flatEcho=true;
   captureMotion(timeline,frameModes,responses);
   recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
@@ -906,7 +912,8 @@ function tick(now){
    previewEpoch=epoch;previewFrames.clear();lastFrame=-1;lastPlaybackDraw=now;
    previewCtx.drawImage(screen,0,0);
   }
-  const position=Math.max(0,now-playStart)*FPS/1000;
+  const frozen=playbackContact?.freeze;
+  const position=frozen?displayedPosition??0:Math.max(0,now-playStart)*FPS/1000;
   const i=Math.floor(position)%timeline.length;
   const next=(i+1)%timeline.length, ahead=(i+2)%timeline.length;
   const first=getPreviewFrame(i), second=getPreviewFrame(next);
@@ -914,7 +921,8 @@ function tick(now){
   for(const index of previewFrames.keys()){
    if(index!==i&&index!==next&&index!==ahead)previewFrames.delete(index);
   }
-  if(first.ready){
+  if(first.ready&&(!frozen||displayedPosition===null)){
+   displayedPosition=position;
    previewCtx.drawImage(first.canvas,0,0);
    if(second.ready&&i!==next&&next!==0){
     previewCtx.globalAlpha=position%1;
@@ -993,7 +1001,7 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;flatCut=false;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;fitBrush();modeShelf();drawLive();};
+$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();effectHistory=paintHistory=null;inkPainted=false;water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;fitBrush();modeShelf();drawLive();};
 function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});
@@ -1016,7 +1024,7 @@ $('guide').onclick=()=>modal('Quick guide',`
  <p>Colour adjusts the whole canvas as you work or the finished loop during replay.</p></details>
  <details><summary>Play with effects</summary>
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
- <p>Sweep the rim to turn the paint under a flat Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. During replay, drag to slide the reflections. You can still change Kaleidoscope Folds.</p>
+ <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. During replay, touch a mirror to pause the picture. Drag inward to fold it, outward to open it, or around the centre to turn the folds. Lift to resume at the same spot. You can still change Kaleidoscope Folds.</p>
  <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p>
  <p>Open Navi in the title bar. Tap to change her glow, hold to let her circle your finger or drag to guide her. In Ouroboros, tap the serpent’s head and steer toward fruit. <a href="touchback.html#scenes" target="_blank" rel="noopener">Scene gestures</a></p></details>

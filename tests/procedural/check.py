@@ -812,15 +812,7 @@ def check_mixer(page, executable, frames):
             errors = [abs(a-b) for a,b in zip(native.stdout,reference)]
             mean, worst = sum(errors) / len(errors), max(errors)
             assert mean <= .4 and worst <= (12 if style==2 else 2), (style,amount,mean,worst)
-    # The mirror variant of Echo trails translates three whole exposures.
-    result=page.evaluate(code, {"lengths":[4,4],"phases":[],"a":frames[0],"b":frames[1],
-                                "styles":[2],"flatEcho":True})
-    for blend in result["blends"]:
-        native=native_output(executable, panels, ["flat-mix","2",str(blend["amount"])])
-        reference=base64.b64decode(blend["rgba"])
-        assert native.returncode==0 and len(native.stdout)==len(reference)
-        assert max(abs(a-b) for a,b in zip(native.stdout,reference))<=4
-    print("PASS native clip overlap and wrap including glow phases, flat mirror echoes and all three Studio blends")
+    print("PASS native clip overlap and wrap including glow phases, and all three Studio blends")
 
 
 def check_mixed_take(page, executable, fixture):
@@ -855,7 +847,7 @@ def check_touchback(page, executable, frames):
     events = [
         ["p",0,0], ["s",10,102,120], ["f",32,32], ["e",56], ["p",128,30],
         ["s",410,104,121], ["f",450,40], ["f",600,40], ["f",740,40], ["p",799,40],
-        ["m",807,151,118], ["f",816,17], ["m",840,164,133], ["e",841], ["p",876,27],
+        ["m",801,88,123], ["p",805,6], ["m",807,151,118], ["p",816,11], ["p",836,20], ["m",840,164,133], ["e",841], ["p",876,27],
         ["f",921,31], ["p",959,38], ["s",1040,17,125], ["m",1047,156,217],
         ["c",1050], ["p",1074,32], *[["f",i,40] for i in range(1120,4560,40)], ["p",4600,40],
     ]
@@ -876,6 +868,8 @@ def check_touchback(page, executable, frames):
                       for c in range(3)]
             assert max(errors) <= 1, (mode,j,max(errors))
             different += actual != original
+        if mode in ("tiles","kaleidoscope"):
+            assert native.stdout[2*stride:3*stride]==original, mode
         assert different >= 4
 
     seam = [
@@ -1021,11 +1015,7 @@ def check_authored_fades(browser,url,executable):
                  if len(row.split())==5 and row.split()[1]=="35"]
         assert display[0][0]==0 and display[0][-1]&1
         assert any(flags&1 and a+b*256<65535 for _,_,a,b,flags in display)
-        # Free play opens at the default motion preference. Every following
-        # cut touches a mirror (or a frozen view that contains one) and
-        # must keep its landmarks at the original scale, even on desktop.
-        assert bool(display[0][-1]&4)!=reduced
-        assert not any(flags&4 for _,_,_,_,flags in display[1:])
+        assert all(bool(flags&4)!=reduced for _,_,_,_,flags in display)
         peak=mean=0
         for tick,item in enumerate(refs):
             ref=base64.b64decode(item)

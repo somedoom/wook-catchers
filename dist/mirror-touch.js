@@ -1,5 +1,5 @@
-// A recorded frame is already reflected. Move the glass in whole pixels,
-// never through the elastic field used for paint in Free play.
+// Keep the original exposure. Mirror pairs hinge around a fixed centre.
+// Tiles glide in opposite directions inside their own cells.
 import {mirrorForces} from './symmetry.js';
 
 const size=240;
@@ -32,57 +32,113 @@ function refold(count,original){
  return {map,bands,count,original};
 }
 
+// Each half-wedge turns as a rigid sheet. Cache its direction on a fold
+// change and leave the corners outside the visible circle untouched.
+function polarities(count){
+ const sign=new Int8Array(size*size);
+ for(let j=120;j<size;j++)for(let i=120;i<size;i++){
+  const u=i-119.5,v=j-119.5;
+  if(u*u+v*v>=14400)continue;
+  const k=Math.ceil(Math.atan2(v,u)*count/Math.PI)-1;
+  const side=k%2?-1:1;
+  sign[j*size+i]=sign[(239-j)*size+239-i]=side;
+  sign[(239-j)*size+i]=sign[j*size+239-i]=-side;
+ }
+ return sign;
+}
+
 export function makeMirrorTouch(output){
  const columns=new Uint8Array(size);
- let image,dest,lookup,point,last,released,down,x,y,stamp;
+ let image,dest,lookup,point,origin,moved,down,x,y,stamp;
+ let gesture,amount,since,painted,sign,folds;
  function reset(){
-  point=last=stamp=null;released=-Infinity;down=false;x=y=0;
+  point=origin=stamp=null;moved=since=-Infinity;down=false;painted=false;
+  x=y=amount=gesture=0;
  }
  reset();
- function start(p){point=last=p;down=true;}
- function move(p){if(down)point=p;}
- function end(now,cancelled){down=false;released=cancelled?-Infinity:now;}
+ function start(p,now){
+  point=origin=p;since=now;moved=-Infinity;down=true;painted=false;
+  x=y=amount=gesture=0;
+ }
+ function move(p,now,radial){
+  if(!down)return;
+  const dx=p.x-point.x,dy=p.y-point.y;
+  if(dx*dx+dy*dy<1)return;
+  moved=now;
+  if(radial){
+   const u=point.x-120,v=point.y-120;
+   const r=Math.hypot(u,v);
+   // Clamp at each sample so the first reverse motion opens the fold.
+   gesture=limit(gesture+(r-Math.hypot(u+dx,v+dy))/88+(u*dy-v*dx)/(Math.max(r,24)*155),.94);
+  }
+  point=p;
+ }
+ function end(now,cancelled){
+  // A complete flick may arrive between frames. Keep the tap visible
+  // when the radial and tangential contributions almost cancel.
+  if(!painted&&Math.abs(gesture)<.16)gesture=gesture<0?-.16:.16;
+  down=false;
+  if(cancelled)since=-Infinity;
+ }
  function draw(src,now,mode,grid,count,original){
-  const [carry,spring]=mirrorForces[mode];
-  const dt=stamp===null?.064:Math.min(.12,Math.max(0,now-stamp)*.001);
-  const press=down||now-released<100;
-  const gain=carry/128,rise=1-Math.exp(-dt*spring*(press?1:.56));
-  const tx=press?(.12*(point.x-120)+.55*limit(point.x-last.x,30))*gain:0;
-  const ty=press?(.12*(point.y-120)+.55*limit(point.y-last.y,30))*gain:0;
-  x+=(tx-x)*rise;y+=(ty-y)*rise;
-  if(!down&&now-released>1200)x=y=0;
-  stamp=now;last=point;
-  let dx=round(limit(x,16)/grid),dy=round(limit(y,16)/grid);
-  if(!dx&&!dy&&grid>1&&Math.max(Math.abs(x),Math.abs(y))>=.5){
-   if(Math.abs(x)>Math.abs(y))dx=Math.sign(x);else dy=Math.sign(y);
+  const elapsed=stamp===null?.064:Math.max(0,now-stamp)*.001;
+  const dt=Math.min(.12,elapsed);
+  stamp=now;painted=true;
+  let dx=0,dy=0;
+  if(mode==='tiles'){
+   const [carry,spring]=mirrorForces.tiles;
+   const press=down||now-since<100;
+   const gain=carry/128,rise=down&&now-moved>=100?1:1-Math.exp(-(press?dt:elapsed*.56)*spring);
+   const tap=!down&&moved===-Infinity&&gesture!==0;
+   const tx=press?limit((tap?.12*(point.x-120):.55*(point.x-origin.x))*gain,16):0;
+   const ty=press?limit((tap?.12*(point.y-120):.55*(point.y-origin.y))*gain,16):0;
+   x+=(tx-x)*rise;y+=(ty-y)*rise;
+   dx=round(x/grid);dy=round(y/grid);
+   if(!dx&&!dy&&grid>1&&Math.max(Math.abs(x),Math.abs(y))>=.5){
+    if(Math.abs(x)>Math.abs(y))dx=Math.sign(x);else dy=Math.sign(y);
+   }
+   if(grid===1||!dx&&!dy){
+    if(dx||dy){output.fillStyle='#000';output.fillRect(0,0,size,size);}
+    output.drawImage(src.canvas,dx,dy);
+    return;
+   }
+  }else{
+   const press=down||now-since<100;
+   const goal=press?gesture*(mode==='crystal'?.78:1):0;
+   amount+=(goal-amount)*(1-Math.exp(press?-dt/.044:-elapsed/.18));
+   if((down&&now-moved>=100)||Math.abs(goal-amount)<.002)amount=goal;
+   if(!count&&!amount){output.drawImage(src.canvas,0,0);return;}
   }
-  if(!count&&grid===1){
-   if(dx||dy){output.fillStyle='#000';output.fillRect(0,0,size,size);}
-   output.drawImage(src.canvas,dx,dy);
-   return;
-  }
-  if(!count&&!dx&&!dy){output.drawImage(src.canvas,0,0);return;}
   if(!image){image=output.createImageData(size,size);dest=new Uint32Array(image.data.buffer);}
   const data=new Uint32Array(src.getImageData(0,0,size,size).data.buffer);
-  if(count){
-   if(lookup?.count!==count||lookup.original!==original)lookup=refold(count,original);
-   const {bands,map}=lookup;
-   dest.fill(0xff000000);
-   for(let j=Math.max(0,dy);j<Math.min(size,size+dy);j++)
-    for(let i=Math.max(0,dx);i<Math.min(size,size+dx);i++){
-     const start=((j-dy)*size+i-dx)*bands;
-     if(!map[start])continue;
-     let colour=data[map[start]];
-     for(let k=1;k<bands&&!(colour&0xf8fcf8);k++)
-      if(map[start+k])colour=data[map[start+k]];
-     dest[j*size+i]=colour;
-    }
-  }else{
+  if(mode==='tiles'){
    const side=size/grid;
    for(let i=0;i<size;i++)columns[i]=tile(i,dx,side);
    for(let j=0;j<size;j++){
     const row=tile(j,dy,side)*size;
     for(let i=0;i<size;i++)dest[j*size+i]=data[row+columns[i]];
+   }
+  }else{
+   const n=count||original;
+   if(folds!==n){sign=polarities(n);folds=n;}
+   if(count&&(lookup?.count!==count||lookup.original!==original))lookup=refold(count,original);
+   const angle=amount*Math.PI/n,c=Math.cos(angle),s=Math.sin(angle);
+   for(let j=0,p=0;j<size;j++)for(let i=0;i<size;i++,p++){
+    if(!sign[p]){dest[p]=data[p];continue;}
+    const u=i-119.5,v=j-119.5,sine=s*sign[p];
+    let a=Math.floor(120+u*c+v*sine),b=Math.floor(120+v*c-u*sine);
+    // A rounded sample can overshoot the rim by less than a pixel.
+    const ax=a-119.5,by=b-119.5;
+    if(ax*ax+by*by>=14400){
+     if(Math.abs(ax)>Math.abs(by))a-=Math.sign(ax);else b-=Math.sign(by);
+    }
+    const at=b*size+a;
+    if(!count){dest[p]=data[at];continue;}
+    const {bands,map}=lookup,start=at*bands;
+    let colour=data[map[start]];
+    for(let k=1;k<bands&&!(colour&0xf8fcf8);k++)
+     if(map[start+k])colour=data[map[start+k]];
+    dest[p]=colour;
    }
   }
   output.putImageData(image,0,0);

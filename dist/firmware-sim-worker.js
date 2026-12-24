@@ -31,12 +31,16 @@ self.onmessage=async ({data})=>{
    return;
   }
   if(!engine)return;
-  if(type==='touch')engine.wook_touch(data.kind,data.x,data.y,data.now);
+  if(type==='touch'){
+   // A pending draw can be ahead of the last frame shown by the page.
+   if(data.pinned>=0&&!engine.wook_render(data.pinned,data.now,0))throw Error('Cannot restore visible frame');
+   engine.wook_touch(data.kind,data.x,data.y,data.now);
+  }
   if(type==='clear')engine.wook_reset_touch();
   if(type==='draw'){
    if(!engine.wook_render(data.frame,data.now,data.elapsed))throw Error('Cannot render frame');
    const pixels=new Uint8ClampedArray(engine.memory.buffer,engine.wook_pixels(),rasterBytes).slice();
-   self.postMessage({type,token,frame:data.frame,pixels},[pixels.buffer]);
+   self.postMessage({type,token,frame:data.frame,mirror:!!engine.wook_mirror(),pixels},[pixels.buffer]);
   }
  }catch{
   self.postMessage({type:'error',token});

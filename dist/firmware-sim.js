@@ -19,6 +19,12 @@ const size=display.width,limit=256*1024;
 let count=0,frame=0,shown=-1,lastRequest=-Infinity,playing=false;
 let started=0,offset=0,busy=false,token=0,filename='';
 let pointer=null,keyDown=false,touchUntil=-Infinity;
+let mirror=false,frozen=false,fraction=0;
+function releaseControls(){
+ const id=pointer;
+ pointer=null;keyDown=frozen=mirror=false;fraction=0;touchUntil=-Infinity;
+ if(id!==null&&display.hasPointerCapture(id))display.releasePointerCapture(id);
+}
 
 function paintBlack(){
  context.fillStyle='#000';
@@ -38,7 +44,7 @@ function showPosition(index){
 }
 function clear(){
  count=frame=0;shown=-1;playing=false;busy=false;lastRequest=-Infinity;
- pointer=null;keyDown=false;touchUntil=-Infinity;
+ releaseControls();
  delete display.dataset.frame;
  position.max=0;showPosition(0);controls();paintBlack();
 }
@@ -96,7 +102,7 @@ worker.onmessage=({data})=>{
  }
  if(data.type==='draw'){
   context.putImageData(new ImageData(data.pixels,size,size),0,0);
-  shown=data.frame;display.dataset.frame=shown;busy=false;
+  shown=data.frame;mirror=data.mirror;display.dataset.frame=shown;busy=false;
   if(playing)showPosition(shown);
  }
 };
@@ -109,14 +115,15 @@ play.addEventListener('click',()=>{
   started=performance.now();
   offset=frame;
  }else if(shown>=0){
+  ++token;busy=false;
   frame=shown;showPosition(frame);
  }
  controls();
 });
 
 position.addEventListener('input',()=>{
- playing=false;frame=position.valueAsNumber;
- touchUntil=-Infinity;
+ ++token;busy=false;playing=false;frame=position.valueAsNumber;
+ releaseControls();
  worker.postMessage({type:'clear',token});
  shown=-1;controls();showPosition(frame);
 });
@@ -124,7 +131,7 @@ position.addEventListener('input',()=>{
 function animate(now){
  requestAnimationFrame(animate);
  if(!count||busy||now-lastRequest<1000/30-1)return;
- if(playing)frame=(offset+Math.floor(Math.max(0,now-started)*FPS/1000))%count;
+ if(playing&&!frozen)frame=(offset+Math.floor(Math.max(0,now-started)*FPS/1000))%count;
  if(frame===shown&&now>touchUntil)return;
  const elapsed=Number.isFinite(lastRequest)?Math.min(100,now-lastRequest):0;
  lastRequest=now;busy=true;
@@ -142,8 +149,17 @@ function point(event){
 
 function touch(kind,{x=size/2,y=size/2}={}){
  const now=performance.now();
+ let pinned=-1;
+ if(kind===0&&mirror){
+  // Invalidate a render in flight before it can replace the exposed frame.
+  const phase=Math.max(0,now-started)*FPS/1000;
+  fraction=playing&&(offset+Math.floor(phase))%count===shown?phase%1:0;
+  ++token;busy=false;frame=pinned=shown;frozen=true;
+ }else if(kind>=2&&frozen){
+  frozen=false;offset=frame=shown;started=now-fraction*1000/FPS;
+ }
  touchUntil=kind<2?Infinity:now+1900;
- worker.postMessage({type:'touch',token,kind,x,y,now});
+ worker.postMessage({type:'touch',token,kind,x,y,now,pinned});
 }
 
 display.addEventListener('pointerdown',event=>{
@@ -171,6 +187,13 @@ display.addEventListener('keydown',event=>{
 display.addEventListener('keyup',event=>{
  if(event.code!=='Space'||!keyDown)return;
  event.preventDefault();keyDown=false;touch(2);
+});
+window.addEventListener('blur',()=>{
+ if(!frozen)return;
+ touch(3);
+ const id=pointer;
+ pointer=null;keyDown=false;
+ if(id!==null&&display.hasPointerCapture(id))display.releasePointerCapture(id);
 });
 display.addEventListener('blur',()=>{
  if(keyDown){keyDown=false;touch(3);}

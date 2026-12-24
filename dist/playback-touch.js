@@ -53,7 +53,7 @@ export function createPlaybackTouch(output) {
  function start(point, now, continuing=false) {
   if (releaseAt!==null) finish(now,true);
   stroke={origin:point,dragged:false,lastMove:-Infinity};
-  if(mirrorForces[mode])return mirror.start(point);
+  if(mirrorForces[mode])return mirror.start(point,now);
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
   if(mode==='melt')grains.start(point);
   if(isPattern(mode))return pattern.start(point,now);
@@ -72,7 +72,7 @@ export function createPlaybackTouch(output) {
   if(!stroke || releaseAt!==null)return;
   if(distance(point,stroke.origin)>5)stroke.dragged=true;
   if(stroke.dragged){stroke.lastMove=now;stroke.rendered=false;}
-  if(mirrorForces[mode])return mirror.move(point);
+  if(mirrorForces[mode])return mirror.move(point,now,mode!=='tiles');
   motion.move(point);
   if(mode==='melt')grains.move(point);
   if(isPattern(mode))return pattern.move(point);
@@ -101,6 +101,7 @@ export function createPlaybackTouch(output) {
  }
 
  function end(now, cancelled = false) {
+  if(mirrorForces[mode])return finish(now,cancelled);
   // A flick can arrive entirely between paints. Give the final position
   // time to drive the springs before switching to their release phase.
   if(!cancelled && stroke?.dragged && (!stroke.rendered || now-stroke.lastMove<80)){

@@ -15,6 +15,9 @@ with sync_playwright() as w:
  modes=p.evaluate("""async()=> (await import('./touch-controls.js')).liveModes.map(m=>m.playback)""")
  assert len(set(modes))==21
  p.mouse.click(x+23,y)
+ # A press starting on a mirror intentionally freezes that exposure.
+ # Start elsewhere to test all twelve handoffs on one sustained gesture.
+ p.wait_for_function("!['Kaleidoscope','Crystal cave','Mirror tiles'].includes(document.querySelector('#touchHint').textContent)")
  p.mouse.move(x+20,y+8)
  p.mouse.down()
  p.wait_for_timeout(355)
@@ -59,7 +62,9 @@ with sync_playwright() as w:
  for(let t=80;t<=200;t+=40)draw(t);
  if(action==='hold'||action==='drag'){for(let t=240;t<=720;t+=40)draw(t);tool.end(730)}
  const n=diff();stats.push(n);
- if((action==='black')?n!==0:n===0)throw Error(mode+' '+action+' '+n);
+ const still=action==='hold'&&['tiles','crystal','kaleidoscope'].includes(mode);
+ if(still&&pixels(out).some((v,i)=>v!==orig[i]))throw Error('Mirror drift '+mode);
+ if((action==='black'||still)?n!==0:n===0)throw Error(mode+' '+action+' '+n);
  for(let t=760;t<=3000;t+=40)draw(t);
  if(diff())throw Error(mode+' did not settle '+diff());
  }
@@ -86,7 +91,7 @@ with sync_playwright() as w:
     error+=Math.abs(d[i]-d[4*(240*(2*seam-y-1)+x)]);
     changed+=Math.abs(d[i]-original[i]);
    }
-   if(error>changed*.02 || changed<100)throw Error([grid,gesture,error,changed].join(' '));
+   if(error>changed*.02 || (gesture==='hold'?changed!==0:changed<100))throw Error([grid,gesture,error,changed].join(' '));
   }
  }
  // Same recorded texture and touch, changing only the captured material.

@@ -1,4 +1,4 @@
-import {mirrorAxis} from './symmetry.js';
+import {mirrorAxis,foldDetail} from './symmetry.js';
 // Remap the colour and coverage of the material together.
 // All coordinates are display pixels, including the gesture origin and pull vector.
 const {sin,cos,abs,hypot,atan2,floor,min,max,PI}=Math;
@@ -10,6 +10,7 @@ function surface(){
 export function createMaterialEffects(){
  const source=surface(),output=surface(),result=output.createImageData(SIZE,SIZE);
  const packed=new Uint32Array(result.data.buffer);
+ let lace=0;
  const sourcePixel=new Uint16Array(SIZE*SIZE);
  apply.pick=(p,hit)=>{
    if(p.x<0||p.x>=SIZE||p.y<0||p.y>=SIZE)return;
@@ -18,29 +19,34 @@ export function createMaterialEffects(){
  };
  // A single mirrored wedge. Sample the painted sectors in depth order so
  // overlapping scales keep their colour and empty sectors reveal the next.
- function mirrors(data,count,properties,spin,shine){
-  const dst=result.data,period=TAU/count;
-  // Resolve one orthonormal frame per wedge. The visible paint and the
-  // material-response pass must hit the same points, independent of radius.
-  if(previousFold!==count){
-   previousFold=count;
+ function kaleidoscope(data,t,count,properties,phase){
+  const spin=phase?.spin??.27*t,tilt=phase?.tilt??.68*t,breathe=phase?.breathe??1.3*t;
+  const period=TAU/count,detail=foldDetail(count);
+  // Touch properties must use the silhouette of the displayed material.
+  if(!properties)lace=foldProfile(data);
+  const dst=result.data;
+  // Colour and the recorded touch map share the same folds. Only changing
+  // the mirror count changes the sector axes and their angular profile.
+  if(directions.length!==count){
+   directions.length=0;
+   for(let k=0;k<count;k++)directions.push([cos(k*period),sin(k*period)]);
    for(let j=0;j<quadrant.length;j++){
-    const {a,r}=quadrant[j],angle=abs(a-period*Math.round(a/period));
-    along[j]=r*cos(angle);foldHeight[j]=r*sin(angle);lobes[j]=cos(count*angle);
+    const a=quadrant[j].a;
+    wedges[j]=abs(a-period*Math.round(a/period));
+    lobes[j]=cos(count*wedges[j]);
    }
   }
-  for(let k=0;k<count;k++){
-   axisX[k]=cos(spin+k*period);axisY[k]=sin(spin+k*period);
-  }
-  const crystal=shine!==null, slope=Math.tan(period*.32);
-  const glint=crystal?.19*cos(shine):0;
   for(let j=0;j<quadrant.length;j++){
-   const {x,pixel}=quadrant[j],u=along[j],height=foldHeight[j];
+   const {x,r,pixel}=quadrant[j],wedge=wedges[j],lobe=lobes[j];
+   const turn=spin+(.09+.14*detail)*sin(r*.033-tilt);
+   const bend=(.041+.062*detail)*lobe+(.026+.06*detail)*sin(r*.06-breathe+lace*lobe);
+   const radius=r*(1+min(1,(CENTER-r)/26)*bend);
    let red=0,green=0,blue=0,left=1,best=0,pick=0;
    for(let side=1;side>=-1&&left>.01;side-=2){
-    const v=side*height;
+    const ray=turn+side*wedge;
+    const u=radius*cos(ray),v=radius*sin(ray);
     for(let k=0;k<count&&left>.01;k++){
-     const c=axisX[k],s=axisY[k];
+     const c=directions[k][0],s=directions[k][1];
      const sx=CENTER-.5+u*c-v*s,sy=CENTER-.5+u*s+v*c;
      const ix=floor(sx),iy=floor(sy);
      if(ix<0||iy<0||ix>=SIZE-1||iy>=SIZE-1)continue;
@@ -61,18 +67,9 @@ export function createMaterialEffects(){
      left-=alpha*gain;
     }
    }
-   // The facets are light on a flat sheet. A moving highlight may cross
-   // a ridge, but it never pulls the painted outline or the touch target.
-   const opacity=1-left;
-   let light=properties?1:.98+.16*lobes[j];
-   if(crystal&&!properties){
-    const ridge=(u-14)*slope-height;
-    light=(ridge<0?.82-glint:1.13+glint)+.48*max(0,1-abs(ridge)*.56);
-   }
+   const opacity=1-left,light=properties?1:.98+.16*lobe;
    const gain=opacity>0?light/opacity:0;
-   // Discard sub-ULP trig noise before tie-to-even byte rounding on a seam.
-   dst[pixel]=Math.fround(red*gain);dst[pixel+1]=Math.fround(green*gain);
-   dst[pixel+2]=Math.fround(blue*gain);dst[pixel+3]=Math.fround(opacity*255);
+   dst[pixel]=red*gain;dst[pixel+1]=green*gain;dst[pixel+2]=blue*gain;dst[pixel+3]=opacity*255;
    const here=pixel>>2,across=here+SIZE-1-2*x;
    const opposite=SIZE*SIZE-1-here,below=SIZE*SIZE-1-across;
    packed[across]=packed[opposite]=packed[below]=packed[here];
@@ -88,9 +85,7 @@ export function createMaterialEffects(){
  }
  // Four quadrants share the same folded projection and touch source.
  const quadrant=polar.filter(p=>p.x>=CENTER&&p.y>=CENTER);
- const along=new Float64Array(quadrant.length),foldHeight=new Float64Array(quadrant.length);
- const lobes=new Float64Array(quadrant.length),axisX=new Float64Array(16),axisY=new Float64Array(16);
- let previousFold=0;
+ const directions=[],wedges=new Float64Array(quadrant.length),lobes=new Float64Array(quadrant.length);
  const mirrored=new Float64Array(SIZE);
  const sway=new Float64Array(SIZE),roll=new Float64Array(SIZE),liftY=new Float64Array(SIZE);
  let mirrorSide=0;
@@ -114,6 +109,18 @@ export function createMaterialEffects(){
    tx[i]=n>2?-b/n:along;ty[i]=n>2?a/n:across;
   }
  }
+ // Estimate coverage and fragmentation from the live alpha silhouette.
+ // A scattering of grains opens a lace pattern. Pools stretch into lobes.
+ function foldProfile(data){
+   let area=0,boundary=0;
+   for(let y=2;y<SIZE;y+=2)for(let x=2;x<SIZE;x+=2){
+     const i=(y*SIZE+x)*4+3;
+     if(data[i]<60)continue;
+     area++;
+     if(data[i-8]<60||data[i-SIZE*8]<60)boundary++;
+   }
+   return min(1,boundary/max(1,area)*1.5);
+ }
  // Measure the occupied surface so every stroke influences the pattern's scale,
  // position and density. Transparent gaps stay gaps in the transformed material.
  function footprint(data){
@@ -135,7 +142,7 @@ export function createMaterialEffects(){
   const data=source.getImageData(0,0,SIZE,SIZE).data,out=result.data;
   if(mode===1)brushDirections(data,gesture);
   if(mode===0){
-   return mirrors(data,fold,properties,gesture.optics?.spin??.27*t,null);
+   return kaleidoscope(data,t,fold,properties,gesture.optics);
   }
   const shape=gesture.shape??([4,10,11,13].includes(mode)?footprint(data):null);
   if(mode===4)apply.bloomFootprint=shape;
@@ -155,11 +162,8 @@ export function createMaterialEffects(){
    roll[i]=4*cos(i*.038-(waves?.roll??t*.52));
    liftY[i]=2*sin(i*.04+(waves?.lift??t*.43));
   }
-  if(mode===13){
-   const turn=-period*(.08*sin(waves?.cave??t*.31)+steer*.27+lift*.13);
-   if(!properties)apply.pose={phase:0,fold,shape,footprint:shape};
-   return mirrors(data,fold,properties,turn,(waves?.shine??t*.42)+steer*2.5);
-  }
+  const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
+  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   const length=mode===1?2+min(5,hypot(dx,dy)*.34):0;
   for(const {x,y,u,v,r,a,pixel} of polar){
@@ -243,6 +247,22 @@ export function createMaterialEffects(){
    case 12:{
     const silk=sin(x*.22+y*.18+t)*cos(y*.25-x*.14-t*.52);
     sx+=6*silk;sy+=4*sin(x*.2+t);brightness=.91+.2*silk;break;
+   }
+   case 13:{
+    // Mirror the full stroke across each ridge and shade its diagonal faces.
+    const sector=(a-caveTurn)/period;
+    const side=2*(sector-Math.round(sector)), bevel=abs(side);
+    const tip=9+(22+13*shape.density)*bevel+lift*10;
+    const base=88+32*shape.reach;
+    const depth=(r-tip)/(base-tip);
+    if(depth<0||depth>1){out[pixel+3]=0;continue;}
+    const face=depth<bevel;
+    sx=shape.cx+shape.width*(depth-.5);
+    sy=shape.cy+shape.height*(bevel-.5);
+    const shine=cos(a-(waves?.shine??t*.42)-steer*2.5+Math.sign(side)*.85);
+    brightness=(face?.76:1.06)+.28*shine+.12*(1-bevel);
+    brightness*=1+.51*max(0,1-abs(depth-bevel)*26);
+    break;
    }
    case 14:{
     const ray=.5+.5*cos(9*a+(waves?.flare??t*.4));

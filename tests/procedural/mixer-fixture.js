@@ -1,4 +1,4 @@
-async ({lengths, phases, a, b, flatEcho=false, levels=[.125,.5,.875], styles=[0,1,2]}) => {
+async ({lengths, phases, a, b, levels=[.125,.5,.875], styles=[0,1,2]}) => {
   const {makeTimeline,showFrame}=await import('./loops.js');
   const phaseMap=new WeakMap();
   let start=0;
@@ -19,7 +19,7 @@ async ({lengths, phases, a, b, flatEcho=false, levels=[.125,.5,.875], styles=[0,
   };
   const first=await asImage(a), second=await asImage(b), blends=[];
   for(const style of styles) for(const amount of levels){
-    const frame={a:first,b:second,t:amount,flatEcho};
+    const frame={a:first,b:second,t:amount};
     await showFrame(ctx,frame,style);
     const data=ctx.getImageData(0,0,240,240).data;
     let binary='';

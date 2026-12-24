@@ -32,7 +32,7 @@ alignas(MaterialTake) uint8_t takeStorage[sizeof(MaterialTake)];
 MaterialTake* take=nullptr;
 uint16_t current=MixFrame::noFrame;
 double gestureUntil=-1;
-bool blended=false;
+bool blended=false,heldMirror=false;
 
 bool readInput(const void*,uint32_t offset,uint8_t* bytes,size_t count) {
   if (offset>input.size() || count>input.size()-offset) return false;
@@ -85,7 +85,7 @@ bool renderFrame(uint16_t frame) {
     }
     const uint8_t blend=primary.settings().blend;
     for (int y=0; y<side; ++y) for (int x=0; x<side; ++x)
-      combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b,optics.usesKaleidoscope()||optics.usesMirror());
+      combined[y*side+x]=mixPixel(blend,mix.mix,x,y,a,b);
   } else selectTouchView(primary,optics,0);
   if (viewed->mode()==4) view.bloom=viewed->bloom()->pose();
   if (viewed->mode()==5) {
@@ -112,7 +112,7 @@ void wook_reset_touch() {
     gesture=MaterialTouchSession{&(*irisTouches)[0],&(*irisTouches)[1]};
   } else gesture=MaterialTouchSession{};
   previousResponse={};
-  gestureUntil=-1;
+  gestureUntil=-1;heldMirror=false;
 }
 
 int wook_open(uint32_t size) {
@@ -132,6 +132,10 @@ int wook_open(uint32_t size) {
 
 uint32_t wook_frames() { return take?take->frames():0; }
 
+uint32_t wook_mirror() {
+  return current!=MixFrame::noFrame && MaterialTouch::flatMirror(view.mode);
+}
+
 void wook_touch(uint32_t kind,double x,double y,double now) {
   if (!take || current==MixFrame::noFrame || !std::isfinite(now) || now<0 ||
       !std::isfinite(x) || !std::isfinite(y) || x<0 || y<0 || x>side || y>side) return;
@@ -143,13 +147,16 @@ void wook_touch(uint32_t kind,double x,double y,double now) {
     case 3: gesture.end(now,true); break;
     default: return;
   }
+  if (kind==0) heldMirror=wook_mirror();
+  if (kind>=2) heldMirror=false;
   gestureUntil=kind<2?HUGE_VAL:now+1900;
 }
 
 int wook_render(uint32_t position,double now,double dt) {
   if (position>=wook_frames() || !std::isfinite(now) || !std::isfinite(dt) || now<0 || dt<0)
     return 0;
-  if (position!=current && !renderFrame(position)) return 0;
+  // Keep the already mixed exposure, including a seam, until lift.
+  if (!heldMirror && position!=current && !renderFrame(position)) return 0;
   const ColourGrade finish(take->outgoing().settings().finishGrade);
   const auto& base=blended?combined:first;
   if (now>gestureUntil) {

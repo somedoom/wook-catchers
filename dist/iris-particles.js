@@ -60,21 +60,23 @@ export function makeIrisParticles(onStart){
     if(sim&&!surface)return null;
     return {sites:sites[0].deposit?sites:[],clock,refreshTime,cursor,surface};
   }
-  function snapshot(eye){
-    if(!sim)return null;
-    const shapes=[];
-    for(const group of [sim.bubbles,sim.bodies]){
-      for(const body of group){
-        if(body.mat!==2&&body.mat!==4)continue;
-        const x=body.x-120,y=body.y-120,d=Math.max(1,Math.hypot(x,y));
-        const scale=(eye.r-eye.hole)/120, radius=eye.hole+d*scale;
-        const px=eye.x+x*radius/d,py=eye.y+y*radius/d;
-        const extent=body.r*scale;
-        if(Math.abs(py-120)>eye.height+extent)continue;
-        shapes.push(px,py,extent+1.4,Math.min(13,body.r*radius/d+1.4),body.mat);
-      }
-    }
-    return shapes.length?{eye,shapes:new Float32Array(shapes)}:null;
-  }
+  const snapshot=eye=>particleFrame(sim,eye);
   return {add,live,advance,snapshot,checkpoint,clear(){sim=null;clock=refreshTime=cursor=0;for(const s of sites)s.deposit=null;}};
+}
+
+export function particleFrame(sim,eye){
+  if(!sim)return null;
+  const shapes=[];
+  for(const group of [sim.bubbles,sim.bodies]){
+    for(const body of group){
+      if(body.mat!==2&&body.mat!==4)continue;
+      const x=body.x-120,y=body.y-120,d=Math.max(1,Math.hypot(x,y));
+      const scale=(eye.r-eye.hole)/120, radius=eye.hole+d*scale;
+      const px=eye.x+x*radius/d,py=eye.y+y*radius/d;
+      const extent=body.r*scale;
+      if(Math.abs(py-120)>eye.height+extent)continue;
+      shapes.push(px,py,extent+1.4,Math.min(13,body.r*radius/d+1.4),body.mat);
+    }
+  }
+  return shapes.length?{eye,shapes:new Float32Array(shapes)}:null;
 }

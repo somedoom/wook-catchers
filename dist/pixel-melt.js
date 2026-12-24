@@ -1,103 +1,240 @@
-// Each occupied tile keeps its original texture until its own melt front arrives.
-const size=240, tile=4, columns=size/tile;
-export const meltDuration=2850;
-export const meltTick=now=>Math.round(now*100);
+import {capacity,makeBed} from './grain-bed.js';
+import {response} from './material-touch.js';
 
-// Combine adjacent updates with the same birth into rectangles. Only the
-// final update to a tile in this draw matters because they share one source.
-function recordSamples(updates,onSample){
- const rectangles=new Map();
- const emit=({left,top,right,bottom,born})=>onSample(left,top,right,bottom,born/100);
- for(let row=0;row<columns;row++)for(let col=0;col<columns;){
-  const left=col++,born=updates.get(row*columns+left);
-  if(born===undefined)continue;
-  while(col<columns&&updates.get(row*columns+col)===born)col++;
-  const key=left*(columns+1)+col,prior=rectangles.get(key);
-  if(prior?.bottom===row&&prior.born===born)prior.bottom++;
-  else{
-   if(prior)emit(prior);
-   rectangles.set(key,{left,top:row,right:col,bottom:row+1,born});
+const {abs,sin,cos,hypot,atan2,floor,min,max,sqrt,round,PI}=Math;
+const tile=5,side=240/tile,fields=7;
+const clamp=t=>max(0,min(1,t));
+const ease=t=>t*t*(3-2*t);
+const mix=(a,b,t)=>a+(b-a)*t;
+const spin=(a,b,t)=>a+atan2(sin(b-a),cos(b-a))*t;
+export const meltDuration=3200;
+function sheet(width,height){
+ const canvas=document.createElement('canvas');
+ canvas.width=width;canvas.height=height;
+ return canvas.getContext('2d');
+}
+// Pack each frozen patch and a bevelled rice kernel side by side. A take
+// shares the atlas across frames, including frames in the closing motion.
+function atlas(){
+ return {art:sheet(64*28,Math.ceil(capacity/64)*12),seeds:[]};
+}
+function seed(bank,raw,px,py,pixels,ids){
+ let mass=0,r=0,g=0,b=0,id=0,peak=0;
+ for(let y=py;y<py+tile;y++)for(let x=px;x<px+tile;x++){
+  const i=(y*240+x)*4,w=pixels[i+3];
+  mass+=w;r+=pixels[i]*w;g+=pixels[i+1]*w;b+=pixels[i+2]*w;
+  if(w>peak){peak=w;id=ids[i/4];}
+ }
+ if(mass<85)return;
+ const i=bank.seeds.length,srcX=i%64*28,srcY=(i>>6)*12;
+ const a=bank.art;
+ a.drawImage(raw,px,py,tile,tile,srcX,srcY,tile,tile);
+ const [speed,lift,drift]=response(id);
+ const alpha=sqrt(mass/(tile*tile*255));
+ const noise=.5+.5*sin(i*61.7+px*9.3+py);
+ const rad=1.03+.36*alpha+.08*noise,half=.88+noise*.42+.15*alpha;
+ const tint=(gain,light)=>'rgb('+[r,g,b].map(v=>round(v/mass*gain+light)).join(' ')+')';
+ const grad=a.createLinearGradient(0,srcY+1,0,srcY+11);
+ grad.addColorStop(0,tint(.8,16));grad.addColorStop(.26,tint(1.07,48));
+ grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.48,0));
+ a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
+ const grain={srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
+  drag:.995-.02*max(0,lift)-.006*drift,slip:.76+.135*speed,
+  alpha};
+ bank.seeds.push(grain);
+ return grain;
+}
+export function drawGrains(ctx,{bank,points}){
+ const art=bank.art.canvas;
+ ctx.save();
+ for(let j=0,i=0;j<points.length;j+=fields,i++){
+  const g=bank.seeds[i],x=points[j],y=points[j+1],a=points[j+2],loose=points[j+3],scale=points[j+6];
+  if(scale<.01)continue;
+  if(loose<1){
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.globalAlpha=1-loose;
+   ctx.drawImage(art,g.srcX,g.srcY,tile,tile,x-tile/2,y-tile/2,tile,tile);
+  }
+  if(loose>0){
+   const c=cos(a)*scale,s=sin(a)*scale;
+   ctx.setTransform(c,s,-s,c,x,y);
+   ctx.globalAlpha=(.35+.65*g.alpha)*loose;
+   const w=g.r+g.half;
+   ctx.drawImage(art,g.srcX+7,g.srcY+1,20,10,-w,-g.r,2*w,2*g.r);
   }
  }
- for(const rectangle of rectangles.values())emit(rectangle);
+ ctx.restore();
 }
 
 export function makePixelMelt(){
- const texture=document.createElement('canvas');
- texture.width=texture.height=size;
- const paint=texture.getContext('2d',{willReadFrequently:true});
- const cells=new Map();
- const pending=[];
+ const bed=makeBed(),pending=[],grains=[];
+ const recent=new Map();
+ let bank,previous,pose,held=false;
  function reset(){
-  cells.clear();
-  pending.length=0;
-  paint.clearRect(0,0,size,size);
+  bank=pose=previous=null;held=false;
+  grains.length=pending.length=0;recent.clear();bed.reset();
  }
- function deposit(x,y,radius,now){
-  pending.push({x,y,radius,born:meltTick(now)});
- }
- function sample(layer,onSample){
-  const pixels=layer.getContext('2d').getImageData(0,0,size,size).data;
-  const updates=onSample?new Map():null;
-  for(const {x,y,radius,born} of pending){
-   const left=Math.max(0,Math.floor((x-radius)/tile));
-   const top=Math.max(0,Math.floor((y-radius)/tile));
-   const right=Math.min(columns,Math.ceil((x+radius)/tile));
-   const bottom=Math.min(columns,Math.ceil((y+radius)/tile));
-   for(let col=left;col<right;col++)for(let row=top;row<bottom;row++){
-    const key=row*columns+col, px=col*tile, py=row*tile;
-    if(cells.get(key)?.born===born)continue;
-    let mass=0,red=0,green=0,blue=0;
-    for(let v=py;v<py+tile;v++)for(let u=px;u<px+tile;u++){
-     const j=(v*size+u)*4, alpha=pixels[j+3];
-     mass+=alpha;
-     red+=pixels[j]*alpha;green+=pixels[j+1]*alpha;blue+=pixels[j+2]*alpha;
+ reset();
+ function deposit(x,y,radius,now){pending.push({x,y,radius,now});}
+ function sample(layer,ids){
+  const pixels=layer.getContext('2d').getImageData(0,0,240,240).data;
+  for(const {x,y,radius,now} of pending){
+   for(let row=max(0,floor((y-radius)/tile));row<min(side,(y+radius)/tile);row++)
+    for(let col=max(0,floor((x-radius)/tile));col<min(side,(x+radius)/tile);col++){
+     if(grains.length===capacity)return;
+     const key=row*side+col,px=col*tile,py=row*tile;
+     const u=px+tile/2,v=py+tile/2;
+     if(hypot(u-120,v-120)>118||hypot(u-x,v-y)>radius)continue;
+     const old=recent.get(key);
+     if(old&&(old.index<0||now-old.born<1050))continue;
+     const g=seed(bank,layer,px,py,pixels,ids);
+     if(!g)continue;
+     const p={g,x:u,y:v,angle:g.noise*PI,born:now,index:-1,loose:0,vx:0,vy:0};
+     grains.push(p);recent.set(key,p);
     }
-    if(!mass)continue;
-    paint.clearRect(px,py,tile,tile);
-    paint.drawImage(layer,px,py,tile,tile,px,py,tile,tile);
-    const color='rgb('+Math.round(red/mass)+' '+Math.round(green/mass)+' '+Math.round(blue/mass)+')';
-    const rate=.5+.5*Math.sin(col*27.21+Math.sin(col*4.25));
-    const delay=310+rate*410+(size-py)*.85;
-    cells.set(key,{px,py,born,delay,color,opacity:Math.sqrt(mass/(tile*tile*255))});
-    updates?.set(key,born);
-   }
   }
-  pending.length=0;
-  if(updates?.size)recordSamples(updates,onSample);
  }
- function draw(ctx,layer,now,onSample){
-  if(pending.length)sample(layer,onSample);
-  const tick=meltTick(now);
-  ctx.save();
-  for(let col=0;col<columns;col++){
-   const x=col*tile,dx=x+tile/2-size/2;
-   let floor=size/2+Math.sqrt((size/2)**2-dx*dx)-tile;
-   for(let row=columns-1;row>=0;row--){
-    const cell=cells.get(row*columns+col);
-    if(!cell)continue;
-    const age=(tick-cell.born)/100-cell.delay;
-    const progress=Math.max(0,Math.min(1,age/220));
-    if(progress<1){
-     ctx.globalAlpha=1-progress;
-     ctx.drawImage(texture,x,cell.py,tile,tile,x,cell.py,tile,tile);
-    }
-    const landing=Math.max(cell.py,Math.floor(floor/tile)*tile);
-    floor-=tile*cell.opacity*.53;
-    if(!progress)continue;
-    const fall=Math.max(0,age-175)/1000;
-    const y=Math.min(landing,cell.py+tile*Math.floor(34*fall*fall));
-    ctx.fillStyle=cell.color;
-    const trail=Math.min(y-cell.py,24,Math.max(0,landing-y));
-    for(let d=tile;d<=trail;d+=tile){
-     ctx.globalAlpha=cell.opacity*.46*(1-d/(trail+tile));
-     ctx.fillRect(x,y-d,tile,tile);
-    }
-    ctx.globalAlpha=cell.opacity*progress;
-    ctx.fillRect(x,y,tile,tile);
-   }
+ function reform(on,now){
+  held=on;bed.reset();
+  for(const p of grains){
+   p.index=!on&&p.start&&p.loose>0?bed.put(p.g,p.x,p.y,p.angle):-1;
+   p.start=on?{x:p.x,y:p.y,a:p.angle,loose:p.loose}:null;
+   p.born=now;
   }
-  ctx.restore();
  }
- return {reset,deposit,draw};
+ function draw(ctx,layer,now,ids,gravity){
+  bank??=atlas();
+  if(pending.length){sample(layer,ids);pending.length=0;}
+  const dt=previous===null?0:(now-previous)/1000;
+  previous=now;
+  bed.advance(dt,gravity);
+  const points=new Float32Array(fields*grains.length);
+  let k=0;
+  for(const p of grains){
+   const {g,start}=p;
+   if(held&&start){
+    const f=ease(clamp((now-p.born-g.noise*230)/740));
+    p.x=mix(start.x,g.x,f);p.y=mix(start.y,g.y,f);
+    p.angle=start.a+f*PI;p.loose=start.loose*(1-ease(clamp((f-.82)/.18)));
+    p.vx=p.vy=0;
+   }else if(!held){
+    const height=(g.x-120)*gravity.x+(g.y-120)*gravity.y;
+    const age=now-p.born-590+height*1.45-g.noise*290;
+    if(p.index<0){
+     p.loose=max(p.loose,ease(clamp(age/150)));
+     if(age>=150)p.index=bed.put(g,p.x,p.y,p.angle,(g.noise-.5)*12,0);
+    }
+    if(p.index>=0){bed.read(p.index,p);p.loose=1;}
+   }
+   points[k++]=p.x;points[k++]=p.y;points[k++]=p.angle;points[k++]=p.loose;
+   points[k++]=p.vx;points[k++]=p.vy;points[k++]=1;
+  }
+  pose={bank,points,gravity:{...gravity}};
+  drawGrains(ctx,pose);
+ }
+ return {reset,deposit,reform,draw,get pose(){return pose;},get held(){return held;},get full(){return grains.length>=capacity;}};
+}
+
+// Continue the measured velocity at both ends. Settled grains travel along
+// the bowl instead of taking a chord through the air. Excess grains drain
+// through the low edge in waves, leaving the exact opening population.
+function joinGrains(last,first,t,seconds){
+ const a=last.points,b=first.points,points=new Float32Array(a.length);
+ const s=ease(t),gravity=last.gravity;
+ const down=atan2(gravity.y,gravity.x);
+ for(let k=0;k<a.length;k+=fields){
+  const g=last.bank.seeds[k/fields];
+  const x=a[k],y=a[k+1],angle=a[k+2],loose=a[k+3];
+  const extra=k>=b.length;
+  const r=hypot(x-120,y-120),start=atan2(y-120,x-120);
+  const end=extra?down+(g.noise-.5)*1.3:atan2(b[k+1]-120,b[k]-120);
+  const finalR=extra?127:hypot(b[k]-120,b[k+1]-120);
+  const u=extra?clamp((t-.22*g.noise)/.76):t,v=ease(u);
+  const phase=spin(start,end,v),radius=mix(r,finalR,v);
+  const tx=extra?120+finalR*cos(end):b[k],ty=extra?120+finalR*sin(end):b[k+1];
+  const rim=clamp((min(r,finalR)-57)/44);
+  const tangent=seconds*u*(1-u);
+  let px=mix(mix(x,tx,v),120+radius*cos(phase),rim)+tangent*(a[k+4]*(1-u)-(extra?0:b[k+4])*u);
+  let py=mix(mix(y,ty,v),120+radius*sin(phase),rim)+tangent*(a[k+5]*(1-u)-(extra?0:b[k+5])*u);
+  const d=hypot(px-120,py-120);
+  if(!extra&&d>119){px=120+(px-120)*119/d;py=120+(py-120)*119/d;}
+  points[k]=px;points[k+1]=py;
+  points[k+2]=extra?angle+v*PI:spin(angle,b[k+2],s);
+  const looseEnd=extra?1:b[k+3];
+  points[k+3]=mix(loose,looseEnd,ease(clamp((v-(looseEnd>loose?0:.72))/.28)));
+  points[k+6]=extra?clamp((125-d)/7):1;
+ }
+ return {bank:last.bank,points,gravity};
+}
+
+function loadBed(bed,{bank,points:p}){
+ for(let k=0;k<p.length;k+=fields)bed.put(bank.seeds[k/fields],p[k],p[k+1],p[k+2],p[k+4],p[k+5]);
+}
+export function makeGrainReturn(last,first,seconds){
+ const bed=makeBed(),body={};
+ loadBed(bed,last);
+ let previous=0;
+ return t=>{
+  const frame=joinGrains(last,first,t,seconds),p=frame.points;
+  const roll=ease(clamp(t*2.8)),lock=ease(clamp((t-.42)/.58));
+  const gravity={x:mix(last.gravity.x,first.gravity.x,roll),y:mix(last.gravity.y,first.gravity.y,roll)};
+  bed.advance((t-previous)*seconds,gravity,{points:p,gain:.001+.021*lock});
+  previous=t;
+  for(let k=0;k<p.length;k+=fields){
+   bed.read(2*k/fields,body);
+   // Grain paths become exact only as they settle or reattach to art.
+   const blend=1-(1-lock)*p[k+3];
+   p[k]=mix(body.x,p[k],blend);p[k+1]=mix(body.y,p[k+1],blend);
+   p[k+2]=spin(body.angle,p[k+2],blend);
+   p[k+4]=mix(body.vx,first.points[k+4]||0,lock);
+   p[k+5]=mix(body.vy,first.points[k+5]||0,lock);
+  }
+  frame.gravity=gravity;
+  return frame;
+ };
+}
+
+// A live touch borrows the actual grains in the displayed frame. Keep the
+// bed running through wraps, then return each grain to the moving take.
+export function makeGrainTouch(output){
+ const bed=makeBed();
+ let finger,kick,release,pose,gravity,began;
+ function reset(){finger=kick=pose=null;release=-Infinity;bed.reset();}
+ function start(p){finger=p;kick=p;release=Infinity;}
+ function move(p){if(finger)finger=p;}
+ function end(t){finger=null;release=t;}
+ function draw(now,elapsed,frame,sensor){
+  if(sensor)release=Infinity;
+  else if(!finger&&release===Infinity)release=now;
+  if(!frame||now-release>1250||pose&&pose.bank!==frame.bank){
+   if(pose){pose=null;bed.reset();}
+   if(!frame||!sensor&&!finger&&!kick)return false;
+  }
+  if(!pose){
+   pose=frame;gravity=pose.gravity;
+   began=now;loadBed(bed,pose);
+  }
+  if(kick){bed.nudge(kick.x,kick.y,105);kick=null;}
+  if(finger){
+   const x=finger.x-120,y=finger.y-120,m=max(72,hypot(x,y));
+   gravity={x:x/m,y:y/m};
+  }else if(sensor)gravity=sensor;
+  bed.advance(elapsed/1000,gravity);
+  const p=new Float32Array(pose.points),body={};
+  for(let k=0;k<p.length;k+=fields){
+   bed.read(2*k/fields,body);
+   p[k]=body.x;p[k+1]=body.y;p[k+2]=body.angle;p[k+3]=mix(p[k+3],1,clamp((now-began)/135));
+   p[k+4]=body.vx;p[k+5]=body.vy;
+  }
+  const live={bank:pose.bank,points:p,gravity};
+  const u=clamp((now-release-240)/1010);
+  // On release the recorded population may have grown since contact.
+  let shown=live;
+  if(u>0)shown=p.length>=frame.points.length?joinGrains(live,frame,u,1):joinGrains(frame,live,1-u,1);
+  output.fillStyle='black';output.fillRect(0,0,240,240);
+  drawGrains(output,shown);
+  return true;
+ }
+ reset();
+ return {reset,start,move,end,draw};
 }

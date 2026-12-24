@@ -215,7 +215,7 @@ export function makeMaterialPhysics({iris=false}={}) {
     }
   }
 
-  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,
+  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,renderCheckpoint:matter.renderCheckpoint,
     checkpoint(includeIris=false) {
       if((iris&&!includeIris)||honey.length||threads.length)return null;
       const state=matter.checkpoint();

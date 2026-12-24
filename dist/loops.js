@@ -1,5 +1,5 @@
 import {neutralColour,packColour,naturalColour} from './colour.js';
-import {meltTick} from './pixel-melt.js';
+const meltTick=now=>Math.round(now*100);
 export const FPS=12;
 export const blends=[
  ['Crossfade','Feather one clip into the next.','crossfade'],
@@ -9,8 +9,9 @@ export const blends=[
 export function captureFrame(canvas){
  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),'image/webp',.94));
 }
-export function chooseOverlaps(lengths,phase){
+export function chooseOverlaps(lengths,phase,wrap=true){
  return lengths.map((length,i)=>{
+  if(!wrap&&i===lengths.length-1)return 0;
   const next=(i+1)%lengths.length,limit=Math.min(16,Math.floor(length/3),Math.floor(lengths[next]/3));
   let best=Math.min(6,limit),score=Infinity;
   // Line up the light pulses across a cut, including the wrap.
@@ -26,10 +27,10 @@ export function chooseOverlaps(lengths,phase){
 }
 export function makeTimeline(clips,glowPhase){
  const valid=clips.filter(c=>c.length);
- const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]));
+ const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]),false);
  const list=[];
  valid.forEach((clip,i)=>{
-  const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
+  const incoming=i?overlap[i-1]:0,out=overlap[i],next=valid[i+1];
   for(let n=incoming;n<clip.length;n++){
    const k=n-(clip.length-out);
    list.push({a:clip[n],b:k>=0?next[k]:null,t:k>=0?(k+1)/(out+1):0,clip:i});

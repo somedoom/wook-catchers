@@ -19,7 +19,8 @@ export function createMaterialEffects(){
  };
  // A single mirrored wedge. Sample the painted sectors in depth order so
  // overlapping scales keep their colour and empty sectors reveal the next.
- function kaleidoscope(data,t,count,properties){
+ function kaleidoscope(data,t,count,properties,phase){
+  const spin=phase?.spin??.27*t,tilt=phase?.tilt??.68*t,breathe=phase?.breathe??1.3*t;
   const period=TAU/count,detail=foldDetail(count);
   // Touch properties must use the silhouette of the displayed material.
   if(!properties)lace=foldProfile(data);
@@ -31,8 +32,8 @@ export function createMaterialEffects(){
    if(x<CENTER||y<CENTER)continue;
    const wedge=abs(a-period*Math.round(a/period));
    const lobe=cos(count*wedge);
-   const turn=.27*t+(.09+.14*detail)*sin(r*.033-t*.68);
-   const bend=(.041+.062*detail)*lobe+(.026+.06*detail)*sin(r*.06-t*1.3+lace*lobe);
+   const turn=spin+(.09+.14*detail)*sin(r*.033-tilt);
+   const bend=(.041+.062*detail)*lobe+(.026+.06*detail)*sin(r*.06-breathe+lace*lobe);
    const radius=r*(1+min(1,(CENTER-r)/26)*bend);
    let red=0,green=0,blue=0,left=1,best=0,pick=0;
    for(let side=1;side>=-1&&left>.01;side-=2){
@@ -127,17 +128,18 @@ export function createMaterialEffects(){
   const data=source.getImageData(0,0,SIZE,SIZE).data,out=result.data;
   if(mode===1)brushDirections(data,gesture);
   if(mode===0){
-   return kaleidoscope(data,t,fold,properties);
+   return kaleidoscope(data,t,fold,properties,gesture.optics);
   }
-  const shape=[4,10,11,13].includes(mode)?footprint(data):null;
+  const shape=gesture.shape??([4,10,11,13].includes(mode)?footprint(data):null);
   if(mode===4)apply.bloomFootprint=shape;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
   const pitch=.195+.055*steer;
   const period=TAU/fold;
   const tileSide=SIZE/(gesture.grid??2);
   // Keep the recorded axes aligned with drifting petals and facets.
-  const caveTurn=mode===13?-period*(.08*sin(t*.31)+steer*.27):0;
-  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,footprint:shape};
+  const waves=gesture.waves;
+  const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
+  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;
@@ -174,8 +176,8 @@ export function createMaterialEffects(){
     break;
    }
    case 6:{
-    sx+=3.2*sin(y*.032+t*.56)+1.7*cos(x*.035+y*.02);
-    sy+=4*cos(x*.038-t*.52)+2*sin(y*.04+t*.43);break;
+    sx+=3.2*sin(y*.032+(waves?.sway??t*.56))+1.7*cos(x*.035+y*.02);
+    sy+=4*cos(x*.038-(waves?.roll??t*.52))+2*sin(y*.04+(waves?.lift??t*.43));break;
    }
    case 7:{
     sx=mirrorAxis(x+.5,tileSide)*SIZE-.5;
@@ -233,13 +235,13 @@ export function createMaterialEffects(){
     const face=depth<bevel;
     sx=shape.cx+shape.width*(depth-.5);
     sy=shape.cy+shape.height*(bevel-.5);
-    const shine=cos(a-t*.42-steer*2.5+Math.sign(side)*.85);
+    const shine=cos(a-(waves?.shine??t*.42)-steer*2.5+Math.sign(side)*.85);
     brightness=(face?.76:1.06)+.28*shine+.12*(1-bevel);
     if(abs(depth-bevel)<.018)brightness*=1.35;
     break;
    }
    case 14:{
-    const flare=1-.57*(.5+.5*cos(9*a+t*.4))**3*(.5+.5*sin(t*3.2-r*.026));
+    const flare=1-.57*(.5+.5*cos(9*a+(waves?.flare??t*.4)))**3*(.5+.5*sin((waves?.pulse??t*3.2)-r*.026));
     sx=CENTER+u*flare;sy=CENTER+v*flare;brightness=1+.18*(1-flare)*4;break;
    }
    }

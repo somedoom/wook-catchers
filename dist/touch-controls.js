@@ -21,7 +21,7 @@ export const liveModes = [
  {name:'Lava lamp', playback:'lava', hint:'Float wax', instructions:'Heat lifts the centre and cooler lobes sink at the sides. Hold to pull a plume upward or drag to stretch it. Try Lava for soft, glowing wax.'},
  {name:'Mirror tiles', playback:'tiles', instructions:'Choose Mirrors below the display before or during capture. Each tile reflects its neighbours. Changing the grid keeps your paint and records the new layout.'},
  {name:'Neon weave', playback:'weave', hint:'Weave threads', instructions:'Drag to weave the material into crossing threads.'},
- {name:'Pixel melt', playback:'melt', hint:'Melt pixels', instructions:'Place a material or switch here with paint on the screen. Its texture breaks into coloured blocks that drip down and pool along the rim.'},
+ {name:'Pixel melt', playback:'melt', instructions:'Paint a material and watch it break into grains. Choose Tilt and drag the display to change the low side, or use Phone tilt. Flip reverses gravity. Re-form gathers the grains back into their original patches. Melt again releases them.'},
  {name:'Aurora', playback:'aurora', hint:'Lift a ribbon', instructions:'Drag up or down to lift the curtains near your finger. Move sideways to bend their light.'},
  {name:'Spiral shell', playback:'shell', hint:'Curl a spiral', instructions:'Drag sideways to wind the shell tighter or looser. Drag vertically to turn the chambers and bend the stroke.'},
  {name:'Moire silk', playback:'silk', hint:'Comb the silk', instructions:'Draw to ripple the material into overlapping strands.'},
@@ -113,9 +113,9 @@ export const playbackModes = {
   drag:'Pull the horizontal and vertical threads.'
  },
  melt: {
-  tap:'Knock a few blocks down.',
-  hold:'Melt a column into staggered drops.',
-  drag:'Sweep the falling blocks across the grid.'
+  tap:'Knock nearby grains loose.',
+  hold:'Tip the dish toward your finger. Release to rejoin the recording.',
+  drag:'Roll the pile around the rim or drag through the centre to pour it across.'
  },
  aurora: {
   tap:'Send two waves along the curtain.',

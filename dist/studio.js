@@ -1,8 +1,6 @@
-import {visualizerIcon} from './desk-icons.js';
 import {makePrismBloom} from './prism-bloom.js';
+import {makeTilt} from './tilt.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
-import {createAudioFeatures} from './audio-features.js?v=6';
-import {audioModes,createAudioVisuals} from './audio-visuals.js?v=desk';
 import {makeModeFlow} from './mode-flow.js';
 import {makeWater} from './water.js';
 import {setupMaterialColour,secondsPerStop} from './material-colour.js?v=paint1';
@@ -18,6 +16,7 @@ const captureResponse=makeResponseRecorder(),responses=new WeakMap();
 import {makePigment} from './pigment.js';
 import {createMaterialEffects} from './material-effects.js';
 import {materials,materialNotes,brushSpacing,makeRenderer,shelfIds,spriteIndex} from './visuals.js';
+import {bookmark,closeTake} from './loop-return.js';
 import {FPS,blends,captureFrame,makeTimeline,showFrame,makeLoopRecording,encodeLoop} from './loops.js';
 import {createPlaybackTouch} from './playback-touch.js';
 import {FREE_PLAY,defaultFolds,defaultGrid,mirrorGrids,foldCounts,liveBanks,liveModes,visibleModes,playbackModes,touchTuning} from './touch-controls.js';
@@ -49,7 +48,7 @@ $('jellyTap').onclick=()=>{
  setTempo(taps.length<2?bpm:60000*(taps.length-1)/(now-taps[0]),true);
 };
 let activePointer=null,point=null,keyboard={x:120,y:120},flowTime=0,strokeTick=0,lastActivity=-Infinity;
-let recording, recordedLoop;
+let recording, recordedLoop, opening, ending;
 const pupilPoses=new WeakMap(),irisFrames=new WeakMap();
 let state='live',clips=[],timeline=[],forceClip=false,epoch=0,playStart=0,frameTotal=0,nextSample=-Infinity,lastRecorded=-Infinity;
 const screen=$('screen'),ctx=screen.getContext('2d',{willReadFrequently:true});
@@ -118,15 +117,16 @@ $('modeCount').textContent=visibleModes.length;
 let playbackFolds=null;
 const warpMaterials=createMaterialEffects();
 const bloom=makePrismBloom();
-const pixelMelt=makePixelMelt(),propertyMelt=makePixelMelt();
-let meltDirty=false;
-function meltDeposit(...args){
- pixelMelt.deposit(...args);propertyMelt.deposit(...args);meltDirty=true;
+const pixelMelt=makePixelMelt();
+const fullHint='Dish full. Tilt to move the grains or Reset to clear the dish.';
+function grainActivity(){
+ if(mode!==9||!hasPaint||state==='processing'||state==='playback')return;
+ activity();settleUntil=Math.max(settleUntil,lastActivity+meltDuration);
 }
-function meltResponse(){
- meltDirty=false;
- return captureResponse(pigment,(target,layer)=>propertyMelt.draw(target,layer,gesture.now),true);
-}
+const tilt=makeTilt(grainActivity,()=>{
+ if(state==='processing')return;
+ pixelMelt.reform(!pixelMelt.held,performance.now());grainActivity();syncFoldControl();
+});
 const gesture={grid:defaultGrid,x:120,y:120,dx:0,dy:0,focusX:120,focusY:120,engagement:0};
 const eye=makeEyeMotion((...cue)=>{if(state==='recording')recording.add(...cue);});
 gesture.eye=eye.pose;
@@ -178,334 +178,6 @@ function winceAt(p){
  if(isEye(mode)){eye.wince(p,mode);activity();settleUntil=performance.now()+1400;}
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const audioTrack=$('audioTrack'),audioFeatures=createAudioFeatures(audioTrack);
-const audioFile=$('audioFile'),audioDrop=$('audioDrop');
-const audioScrub=$('audioScrub'),audioElapsed=$('audioElapsed'),audioDuration=$('audioDuration');
-const audioSetA=$('audioSetA'),audioSetB=$('audioSetB'),audioLoopToggle=$('audioLoopToggle');
-const audioLoopClear=$('audioLoopClear'),audioLoopStatus=$('audioLoopStatus'),audioLoopMarks=$('audioLoopMarks');
-const audioLoopCycle=$('audioLoopCycle');
-const audioVisuals=createAudioVisuals(ctx,reduced);
-const audioButtons=new Map();
-const audioModeOrder=Object.keys(audioModes);
-let audioMode=null,audioTurn=null,audioRequest=0,audioPending=false,audioError='';
-let localTrackUrl=null,scrubPointer=null;
-let loopA=null,loopB=null,audioLoopEnabled=false;
-const MIN_AUDIO_LOOP=.1;
-
-for(const value of audioModeOrder){
- const button=document.createElement('button');
- button.type='button';button.append(visualizerIcon(value),audioModes[value].name);
- button.onclick=()=>openAudioPreview(value);
- $('audioModes').append(button);audioButtons.set(value,button);
-}
-
-function audioUnavailable(){return state==='recording'||state==='processing';}
-
-function trackDuration(){
- return !audioTrack.error&&Number.isFinite(audioTrack.duration)&&audioTrack.duration>0?audioTrack.duration:0;
-}
-
-function trackTime(seconds,precise=false){
- const total=Math.floor(seconds);
- const clock=`${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;
- return precise?`${clock}.${String(Math.floor(seconds*100)%100).padStart(2,'0')}`:clock;
-}
-
-function syncAudioLoop(message){
- const duration=trackDuration(),available=!!duration&&!audioUnavailable();
- audioSetA.disabled=!available;
- audioSetB.disabled=!available||loopA===null;
- audioLoopToggle.disabled=!available||loopB===null;
- audioLoopToggle.setAttribute('aria-pressed',String(audioLoopEnabled));
- audioLoopClear.disabled=!available||loopA===null;
- audioLoopCycle.disabled=!available||!audioLoopEnabled;
- const marks=loopA===null?'':`A ${trackTime(loopA,true)}${loopB===null?' · Set B':` · B ${trackTime(loopB,true)}`}`;
- const text=message??marks;
- if(audioLoopStatus.textContent!==text)audioLoopStatus.textContent=text;
- audioLoopMarks.hidden=!duration||loopA===null;
- if(!audioLoopMarks.hidden){
-  audioLoopMarks.classList.toggle('active',audioLoopEnabled);
-  audioLoopMarks.classList.toggle('start-only',loopB===null);
-  audioLoopMarks.style.setProperty('--a',`${100*loopA/duration}%`);
-  audioLoopMarks.style.setProperty('--b',`${100*(loopB??loopA)/duration}%`);
- }
-}
-
-function setAudioLoopEnabled(enabled){
- audioLoopEnabled=enabled;
- syncAudioLoop();
-}
-
-function outsideAudioLoop(time){return time<loopA||time>=loopB;}
-
-audioSetA.onclick=()=>{
- loopA=Math.min(trackDuration(),audioTrack.currentTime);
- if(loopB!==null&&loopB-loopA<MIN_AUDIO_LOOP){
-  loopB=null;
-  setAudioLoopEnabled(false);
- }else syncAudioLoop();
-};
-audioSetB.onclick=()=>{
- const end=Math.min(trackDuration(),audioTrack.currentTime);
- if(end-loopA<MIN_AUDIO_LOOP){syncAudioLoop('Set B at least 0.1 s after A.');return;}
- loopB=end;
- setAudioLoopEnabled(true);
- seekAudio(loopA);
-};
-audioLoopToggle.onclick=()=>{
- setAudioLoopEnabled(!audioLoopEnabled);
- if(audioLoopEnabled&&outsideAudioLoop(audioTrack.currentTime))seekAudio(loopA);
-};
-audioLoopClear.onclick=()=>{
- loopA=loopB=null;
- setAudioLoopEnabled(false);
-};
-
-function restartAudioLoop(){
- audioTrack.currentTime=loopA;
- if(audioLoopCycle.checked&&audioMode!==null){
-  const next=(audioModeOrder.indexOf(audioMode)+1)%audioModeOrder.length;
-  openAudioPreview(audioModeOrder[next]);
- }
-}
-
-function wrapAudioLoop(){
- if(audioLoopEnabled&&!audioTrack.paused&&!audioTrack.seeking&&!audioTrack.ended&&audioTrack.currentTime>=loopB){
-  restartAudioLoop();
- }
-}
-
-function showTrackPosition(position){
- const elapsed=trackTime(position);
- audioElapsed.textContent=elapsed;
- audioScrub.setAttribute('aria-valuetext',`${elapsed} of ${audioDuration.textContent}`);
-}
-
-function syncAudioScrubber(){
- const duration=trackDuration();
- audioScrub.disabled=!duration||audioUnavailable();
- audioScrub.max=String(duration);
- audioDuration.textContent=duration?trackTime(duration):'–:––';
- if(scrubPointer!==null&&!audioScrub.disabled)return;
- audioScrub.value=String(duration?audioTrack.currentTime:0);
- showTrackPosition(Number(audioScrub.value));
-}
-
-function seekAudio(position){
- if(audioScrub.disabled)return;
- const target=Math.max(0,Math.min(trackDuration(),position));
- if(audioLoopEnabled&&outsideAudioLoop(target))setAudioLoopEnabled(false);
- audioScrub.value=String(target);
- showTrackPosition(Number(audioScrub.value));
- if(target===audioTrack.currentTime)return;
- audioTrack.currentTime=target;
- audioFeatures.reset();
- audioVisuals.reset();
-}
-
-audioScrub.onpointerdown=event=>{if(event.button===0)scrubPointer=event.pointerId;};
-for(const name of ['pointerup','pointercancel'])window.addEventListener(name,event=>{
- if(event.pointerId!==scrubPointer)return;
- scrubPointer=null;
- if(event.type==='pointercancel')syncAudioScrubber();
-});
-audioScrub.oninput=()=>showTrackPosition(Number(audioScrub.value));
-audioScrub.onchange=()=>seekAudio(Number(audioScrub.value));
-audioScrub.onkeydown=event=>{
- const direction=event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0;
- if(!direction)return;
- event.preventDefault();
- seekAudio(audioTrack.currentTime+direction*5);
-};
-
-function syncAudioPreview(){
- const active=audioMode!==null,playing=!audioTrack.paused&&!audioTrack.ended;
- const unavailable=audioUnavailable();
- for(const [value,button] of audioButtons){
-  button.setAttribute('aria-pressed',String(value===audioMode));
-  button.disabled=unavailable;
- }
- $('audioBack').hidden=!active;
- audioDrop.disabled=unavailable;
- $('audioControls').toggleAttribute('data-empty',!localTrackUrl);
- $('soundWelcome').hidden=deskView!=='audio'||!!localTrackUrl;
- $('drawLoop').hidden=!!timeline.length;
- $('soundInvitation').textContent=timeline.length
-  ? 'Your canvas loop is still in Studio. Choose a track, then set A and B to repeat a favourite part.'
-  : 'Try making a loop, then choose a track to explore the visualizers. You can start with just a track, too.';
- syncAudioScrubber();
- syncAudioLoop();
- $('audioPlay').disabled=unavailable||audioPending;
- $('audioPlay').querySelector('span').textContent=!localTrackUrl?'Choose track':audioPending?'Loading…':playing?'Pause track':'Play track';
- $('audioPlay').querySelector('i').innerHTML=icon(!localTrackUrl?'folder':playing?'pause':'play');
- const trackStatus=!localTrackUrl?'Choose a local file':audioTrack.ended?'Track ended':playing?'Playing':audioTrack.currentTime?'Paused':'Ready to play';
- const message=audioError||(unavailable?'Available after loop capture.':!localTrackUrl
-  ? 'Drop an audio file here. It stays on your device.'
-  :active
-  ? trackStatus+' · '+audioModes[audioMode].name
-  : 'Choose a visualizer or resume your track.');
- if($('audioStatus').textContent!==message)$('audioStatus').textContent=message;
- if(active){
-  const hint=audioModes[audioMode].hint;
-  screen.setAttribute('aria-label','Round display. '+audioModes[audioMode].name+'.'+(hint?' '+hint:''));
-  $('live').innerHTML='<b></b>AUDIO PREVIEW';
- }
-}
-
-let deskView='';
-const smallDesk=matchMedia('(max-width: 720px)');
-const audioPanel=document.querySelector('.audio-preview');
-function positionAudioControls(){
- const simulator=$('audio-preview');
- const besideScreen=simulator.classList.contains('expanded') || (smallDesk.matches && audioMode && deskView!=='audio');
- const host=besideScreen ? simulator : $('audioDock');
- if(audioPanel.parentElement!==host){
-  const hadFocus=audioPanel.contains(document.activeElement)?document.activeElement:null;
-  host.insertBefore(audioPanel,besideScreen?$('paintPalette'):null);
-  hadFocus?.focus({preventScroll:true});
- }
-}
-smallDesk.addEventListener('change',positionAudioControls);
-
-function openAudioPreview(value){
- if(audioUnavailable()||value===audioMode)return;
- const entering=audioMode===null;
- live();
- clearContact();
- audioTurn=null;
- audioMode=value;
- positionAudioControls();
- audioVisuals.reset();
- controls();
- drawAudioPreview(performance.now(),.033);
- if(entering&&deskView!=='audio'&&smallDesk.matches&&!document.body.classList.contains('expanded-sim')){
-  $('audio-preview').scrollIntoView({block:'start'});
- }
-}
-
-function closeAudioPreview(){
- if(!audioMode)return;
- audioRequest++;
- audioPending=false;
- audioTrack.pause();
- clearContact();
- audioMode=audioTurn=null;
- positionAudioControls();
- audioError='';
- audioVisuals.reset();
- controls();
- drawLive();
-}
-
-function drawAudioPreview(now,dt){
- audioVisuals.draw(audioMode,audioFeatures.read(now,dt),dt,!audioTrack.paused&&!audioTrack.ended);
-}
-
-$('audioToggle').onclick=()=>{
- const expanded=$('audioControls').hidden;
- $('audioControls').hidden=!expanded;
- $('audioToggle').setAttribute('aria-expanded',expanded);
- $('audioToggle').textContent=expanded?'Hide controls':'Show controls';
-};
-$('audioBack').onclick=()=>{
- const wasFocused=deskView==='audio';
- if(wasFocused)changeView('');
- else closeAudioPreview();
- screen.focus({preventScroll:true});
- if(!wasFocused&&!$('audio-preview').classList.contains('expanded'))$('audio-preview').scrollIntoView({block:'start'});
-};
-async function playAudioPreview(){
- if(audioUnavailable())return;
- if(!audioMode)openAudioPreview('ripple');
- audioError='';
- const request=++audioRequest;
- audioPending=true;
- syncAudioPreview();
- try{
-  await audioFeatures.play();
- }catch{
-  if(request===audioRequest){
-   audioTrack.pause();
-   audioError=audioTrack.error?audioPlaybackError():'Press Play track to start playback.';
-  }
- }finally{
-  if(request===audioRequest){audioPending=false;syncAudioPreview();}
- }
-}
-
-function audioPlaybackError(){
- return 'This file couldn’t play in this browser. Try a different audio file.';
-}
-
-function changeAudioTrack(file){
- if(audioUnavailable())return;
- if(file&&(!file.size||(!file.type.startsWith('audio/')&&!/\.(aac|aiff?|flac|m4a|mp3|oga|ogg|opus|wav|webm)$/i.test(file.name)))){
-  audioError='Choose an audio file, such as an MP3, M4A or WAV.';
-  syncAudioPreview();
-  return;
- }
- const previousUrl=localTrackUrl;
- scrubPointer=null;
- localTrackUrl=URL.createObjectURL(file);
- audioTrack.pause();
- audioTrack.src=localTrackUrl;
- loopA=loopB=null;
- setAudioLoopEnabled(false);
- if(previousUrl)URL.revokeObjectURL(previousUrl);
- const title=$('audioTrackName');
- title.textContent=file.name;
- audioFeatures.reset();
- audioVisuals.reset();
- audioError='';
- void playAudioPreview();
-}
-
-$('audioPlay').onclick=()=>{
- if(!localTrackUrl){audioFile.click();return;}
- if(!audioTrack.paused&&!audioTrack.ended)audioTrack.pause();
- else void playAudioPreview();
-};
-audioDrop.onclick=()=>audioFile.click();
-audioFile.onchange=()=>{
- if(audioFile.files[0])changeAudioTrack(audioFile.files[0]);
- audioFile.value='';
-};
-const fileTarget=$('audioControls');
-fileTarget.ondragover=event=>{
- if(!event.dataTransfer.types.includes('Files'))return;
- event.preventDefault();
- event.dataTransfer.dropEffect=audioUnavailable()?'none':'copy';
- fileTarget.classList.toggle('is-dragging',!audioUnavailable());
-};
-fileTarget.ondragleave=event=>{
- if(!fileTarget.contains(event.relatedTarget))fileTarget.classList.remove('is-dragging');
-};
-fileTarget.ondrop=event=>{
- if(!event.dataTransfer.types.includes('Files'))return;
- event.preventDefault();
- fileTarget.classList.remove('is-dragging');
- const [file]=event.dataTransfer.files;
- if(file)changeAudioTrack(file);
-};
-for(const event of ['playing','pause','ended'])audioTrack.addEventListener(event,syncAudioPreview);
-for(const event of ['emptied','loadedmetadata','durationchange'])audioTrack.addEventListener(event,()=>{
- syncAudioScrubber();
- syncAudioLoop();
-});
-for(const event of ['timeupdate','seeked']){
- audioTrack.addEventListener(event,syncAudioScrubber);
-}
-audioTrack.addEventListener('timeupdate',wrapAudioLoop);
-audioTrack.addEventListener('ended',()=>{
- if(audioLoopEnabled&&audioTrack.ended){
-  restartAudioLoop();
-  void playAudioPreview();
- }
-});
-audioTrack.addEventListener('error',()=>{
- if(audioTrack.error){audioError=audioPlaybackError();syncAudioPreview();}
-});
-
 let canvasGrade=naturalColour(),loopGrade=naturalColour();
 const colourKeys=['hue','saturation','brightness'];
 function syncColour(){
@@ -540,7 +212,6 @@ function controls(){
  syncFoldControl();
  syncColour();
  const recording=state==='recording',playing=state==='playback';
- if(!audioUnavailable())$('deskNotice').hidden=true;
  $('playhead').hidden=!playing;
  $('touchHint').hidden=!playing;
  if(!playing)$('touchHint').removeAttribute('title');
@@ -555,7 +226,6 @@ function controls(){
  screen.setAttribute('aria-label',playing
   ? 'Round display. Touchback follows the recorded mode. Arrow keys move the touch point and Enter taps.'
   : 'Round display. Paint with a pointer, or use arrow keys and Enter to stamp.');
- syncAudioPreview();
 }
 function clearContact(){
  playbackContact=null;
@@ -567,7 +237,7 @@ function clearContact(){
 }
 function live(){
  if(state!=='playback')return;
- clearContact();playbackTouch.reset();
+ clearContact();playbackTouch.reset();tilt.off();
  state='live';epoch++;status('Ready to record');controls();
 }
 function activity(newClip=false){
@@ -576,6 +246,7 @@ function activity(newClip=false){
 // Shelf positions are separate from the stable physics and loop file IDs.
 const pageSize=6,materialPages=Math.ceil(shelfIds.length/pageSize);
 function chooseMaterial(i){
+ if(mode===9)tilt.manual(false);
  if(state==='recording'&&mat!==i)recording.add('material',i);
  if(i!==mat){physics.release();bloom.brush?.release();}
  mat=i;matPage=Math.floor(shelfIds.indexOf(i)/pageSize);brushDistance=0;materialShelf();
@@ -590,12 +261,11 @@ function toolPicture(el,id){
 function showTool(){
  const status=$('toolStatus'), playing=state==='playback';
  const picture=status.querySelector('i');
- picture.hidden=playing||!!audioMode;
+ picture.hidden=playing;
  if(!picture.hidden)toolPicture(status,mat);
- $('toolName').textContent=audioMode ? audioModes[audioMode].name :
-  playing ? 'Touchback · '+liveModes[activeMode??mode].name :
+ $('toolName').textContent=playing ? 'Touchback · '+liveModes[activeMode??mode].name :
   materials[mat][0]+' · '+liveModes[mode].name;
- screen.classList.toggle('drawing',!playing&&!audioMode);
+ screen.classList.toggle('drawing',!playing);
 }
 function materialShelf(){
  showTool();
@@ -607,7 +277,7 @@ function materialShelf(){
   b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',mat===i);
   toolPicture(b,i);
   b.innerHTML='<i class="tool-pixel" aria-hidden="true"></i><span>'+label+'</span>';
-  b.onclick=()=>{closeAudioPreview();live();chooseMaterial(i);};b.ondragstart=e=>{e.dataTransfer.setData('application/x-wook-material',String(i));e.dataTransfer.effectAllowed='copy';};host.append(b);
+  b.onclick=()=>{live();chooseMaterial(i);};b.ondragstart=e=>{e.dataTransfer.setData('application/x-wook-material',String(i));e.dataTransfer.effectAllowed='copy';};host.append(b);
  });
  if(refocus)host.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
  $('matPage').textContent=(matPage+1)+' / '+materialPages;
@@ -622,17 +292,17 @@ const bankButtons=liveBanks.map(({name},i)=>{
 function syncFoldControl(){
  showTool();
  const playing=state==='playback';
- const hint=audioMode ? audioModes[audioMode].hint : playing ? (activeMode===0 ? '' : liveModes[activeMode]?.name)
+ const hint=playing ? (activeMode===0 ? '' : liveModes[activeMode]?.name)
                     : liveModes[mode].hint;
  $('gesture').hidden=!hint;
  $('gesture').textContent=hint??'';
- $('mirrorLabel').hidden=!!audioMode||playing||mode!==7;
+ tilt.show((playing?activeMode:mode)===9,playing,pixelMelt.held);
+ $('mirrorLabel').hidden=playing||mode!==7;
  $('mirrorGrid').value=String(gesture.grid);
- $('foldLabel').hidden=!!audioMode||(playing?activeMode!==0:!liveModes[mode].folds);
+ $('foldLabel').hidden=(playing?activeMode!==0:!liveModes[mode].folds);
  $('folds').value=String(playing?(playbackFolds??frameModes.get(displayedFrame)?.fold??fold):fold);
 }
 function chooseMode(i){
- closeAudioPreview();
  activity(mode!==i);
  if(mode!==i){
   outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
@@ -640,10 +310,10 @@ function chooseMode(i){
   if(state==='recording'&&i===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
   bloom.reset();
   mode=i;water.enter(mode);
-  pixelMelt.reset();propertyMelt.reset();
+  pixelMelt.reset();tilt.reset();
   if(mode===9&&hasPaint){
    const now=performance.now();
-   meltDeposit(120,120,120,now);
+   pixelMelt.deposit(120,120,120,now);
    settleUntil=now+meltDuration;
   }
   if(isEye(mode)){
@@ -680,7 +350,13 @@ function clearRail(){
 function drawClipRail(frames){
  const rail=$('clipRail');clearRail();
  const counts=[];
- for(const frame of frames)counts[frame.clip]=(counts[frame.clip]||0)+1;
+ let closing=0;
+ for(const frame of frames){
+  if(frame.returning)closing++;
+  else counts[frame.clip]=(counts[frame.clip]||0)+1;
+ }
+ const clipCount=counts.length;
+ if(closing)counts.push(closing);
  let offset=0;
  counts.forEach((count,index)=>{
   const segment=document.createElement('span');
@@ -692,10 +368,13 @@ function drawClipRail(frames){
    const img=document.createElement('img');img.alt='';img.src=url;segment.append(img);
   }
   offset+=count;
-  segment.title='Clip '+(index+1)+' · '+(count/FPS).toFixed(1)+' s';
+  const returning=index===clipCount;
+  if(returning)segment.classList.add('loop-return');
+  segment.title=(returning?'Return to opening':'Clip '+(index+1))+' · '+(count/FPS).toFixed(1)+' s';
   rail.append(segment);
  });
- $('mixHint').textContent=counts.length+' '+(counts.length===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s';
+ rail.title=closing?'Return to opening · '+(closing/FPS).toFixed(1)+' s':'';
+ $('mixHint').textContent=clipCount+' '+(clipCount===1?'clip':'clips')+' · '+(frames.length/FPS).toFixed(1)+' s'+(closing?' · ↻ '+(closing/FPS).toFixed(1)+' s':'');
 }
 function populateBlends(){
  const host=$('blends');
@@ -736,7 +415,7 @@ function addMaterial(x,y,pressure,motion){
   const hint=deposit.form.name+' · Tap the centre to draw it in. Sweep past to bend the tips.';
   if($('materialNote').textContent!==hint)$('materialNote').textContent=hint;
  }
- if(mode===9)meltDeposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
+ if(mode===9)pixelMelt.deposit(p.x,p.y,Math.max(25,45*motion.scale),performance.now());
  irisParticles.add(mat,p.x,p.y,seed,motion,isParticleEye(mode));
 }
 $('matSize').oninput=()=>{
@@ -835,11 +514,6 @@ screen.onpointerdown=e=>{
  const p=position(e);
  if(e.button!==0||activePointer!==null||state==='processing'||!inside(p))return;
  e.preventDefault();screen.focus();screen.setPointerCapture(e.pointerId);activePointer=e.pointerId;
- if(audioMode){
-  if(audioMode==='ripple'||audioMode==='vortex')audioVisuals.touch(p);
-  if(audioMode==='kaleidoscope')audioTurn=Math.atan2(p.y-120,p.x-120);
-  return;
- }
  if(state==='playback'){
   const since=performance.now();
   previousFrame=null;
@@ -847,6 +521,7 @@ screen.onpointerdown=e=>{
   playbackTouch.start(p,since);
   return;
  }
+ if(mode===9&&tilt.aiming){tilt.aim(p);return;}
  const film=bubbleAt(p);
  if(film){pendingPop={...film,p,start:e.timeStamp,pressure:e.pressure||.5};return;}
  tapCandidate=isEye(mode)?{...p,start:e.timeStamp}:null;
@@ -879,14 +554,6 @@ for(const event of ['pointerleave','pointerdown'])screen.addEventListener(event,
 screen.onpointermove=e=>{
  if(e.pointerId!==activePointer)return;
  const p=position(e);
- if(audioMode){
-  if(audioTurn!==null&&inside(p)&&Math.hypot(p.x-120,p.y-120)>15){
-   const next=Math.atan2(p.y-120,p.x-120);
-   const delta=next-audioTurn;
-   audioVisuals.rotate(Math.atan2(Math.sin(delta),Math.cos(delta)));audioTurn=next;
-  }
-  return;
- }
  const samples=e.getCoalescedEvents?.();
  if(state==='playback'){
   const now=performance.now();
@@ -894,6 +561,7 @@ screen.onpointermove=e=>{
   movePlayback(p,now);
   return;
  }
+ if(mode===9&&tilt.aiming){tilt.aim(p);return;}
  for(const sample of samples?.length?samples:[e]){
   const target=position(sample);
   if(pendingPop){
@@ -908,7 +576,6 @@ screen.onpointermove=e=>{
 };
 screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  if(e.pointerId!==activePointer)return;
- audioTurn=null;
  if(state==='playback'){
   const now=performance.now(),cancelled=e.type!=='pointerup';
   if(!cancelled)movePlayback(position(e),now);
@@ -916,6 +583,7 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
   if(previousFrame)previousTouch.end(now,cancelled);
   lastRelease=cancelled?-Infinity:now;
  }
+ else if(e.type==='pointerup'&&mode===9&&tilt.aiming)tilt.aim(position(e));
  else if(e.type==='pointerup'&&pendingPop&&inside(position(e)))popFilm(pendingPop,position(e));
  else if(e.type==='pointerup'&&point&&inside(position(e))){
   const p=position(e);traceTip(p,true);
@@ -923,20 +591,19 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
  }
  clearContact();
 };
-screen.ondragover=e=>{if(!audioMode&&e.dataTransfer.types.includes('application/x-wook-material'))e.preventDefault();};
-screen.ondrop=e=>{e.preventDefault();if(audioMode)return;let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);physics.release();place(position(e),1);winceAt(position(e));physics.release();};
+screen.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-wook-material'))e.preventDefault();};
+screen.ondrop=e=>{e.preventDefault();let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);physics.release();place(position(e),1);winceAt(position(e));physics.release();};
 screen.onkeydown=e=>{
  let vectors={ArrowLeft:[-9,0],ArrowRight:[9,0],ArrowUp:[0,-9],ArrowDown:[0,9]};
+ if(vectors[e.key]&&mode===9&&tilt.aiming&&state!=='playback'){
+  e.preventDefault();const [x,y]=vectors[e.key];tilt.aim({x:120+x*10,y:120+y*10});return;
+ }
  if(vectors[e.key]){
   e.preventDefault();const [dx,dy]=vectors[e.key],p={x:keyboard.x+dx,y:keyboard.y+dy};
-  if(inside(p)){keyboard=p;if(!audioMode&&state!=='playback')place(p);}
+  if(inside(p)){keyboard=p;if(state!=='playback')place(p);}
  }
  if([' ','Enter'].includes(e.key)){
   e.preventDefault();
-  if(audioMode){
-   if(!e.repeat&&(audioMode==='ripple'||audioMode==='vortex'))audioVisuals.touch(keyboard);
-   return;
-  }
   if(state!=='playback'){
    const film=bubbleAt(keyboard);
    if(film&&!e.repeat){popFilm(film,keyboard);return;}
@@ -968,8 +635,8 @@ function drawMaterial(){
  }
  else if(mode===FREE_PLAY||mode===3)ctx.drawImage(raw,0,0);
  else if(mode===9){
-  pixelMelt.draw(ctx,raw,gesture.now);
-  if(meltDirty)meltResponse();
+  pixelMelt.draw(ctx,raw,gesture.now,pigment.ids,tilt.gravity);
+  if(pixelMelt.full&&!pixelMelt.held&&$('grainHint').textContent!==fullHint)$('grainHint').textContent=fullHint;
  }
  else if(isEye(mode))irisView(ctx,raw,mode,geometry(),false,gesture);
  else ctx.drawImage(warpMaterials(raw,mode,mode===2?flowTime:flowTime+phase,fold,gesture),0,0);
@@ -992,20 +659,19 @@ function drawLive(){
 }
 function startPlayback(){
  if(!timeline.length)return;
- closeAudioPreview();
- clearContact();playbackTouch.reset();
+ clearContact();playbackTouch.reset();tilt.off();
  state='playback';epoch++;playStart=performance.now();
  activeMode=null;
  lastRelease=-Infinity;
  followFrame(timeline[0].a,playStart);
- status('Looping · '+blends[blend][0]);controls();
+ status(timeline.some(frame=>frame.b)?'Clip blend · '+blends[blend][0]:'Looping');controls();
 }
 $('play').onclick=()=>{
- closeAudioPreview();
  clearContact();playbackTouch.reset();
- epoch++;state='recording';recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
+ epoch++;state='recording';opening=ending=null;recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  recording=makeLoopRecording({mode,material:mat,materialSize,fold,seed,phase,flowTime,colour:{...canvasGrade}});frameTotal=0;lastActivity=-Infinity;lastRecorded=-Infinity;nextSample=-Infinity;forceClip=true;
  if(mode===7&&gesture.grid!==defaultGrid)recording.add('grid',gesture.grid);
+ if(mode===9&&hasPaint)grainActivity();
  if(hasPaint&&isEye(mode))eye.snapshot();
  $('mixHint').textContent='Recording take';clearRail();
  updateTime(0);status('Armed · touch the display');controls();drawLive();
@@ -1018,9 +684,22 @@ async function stop(){
  state='processing';controls();
  try{
   if(!frameTotal){state='live';if(timeline.length)drawClipRail(timeline);else $('mixHint').textContent='No take recorded';status('No interaction captured');controls();return;}
-  const ready=await Promise.all(clips.map(c=>Promise.all(c)));timeline=makeTimeline(ready,glowPhase);recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
+  status('Closing loop…');
+  const ready=await Promise.all(clips.map(c=>Promise.all(c)));
+  timeline=await closeTake(makeTimeline(ready,glowPhase),ending,opening,studioLight,(blob,info)=>{
+   const {mode,fold,pose,profile,pupil,particles,beat}=info;
+   frameModes.set(blob,{mode,fold,pose});
+   if(profile)responses.set(blob,profile);
+   if(particles)irisFrames.set(blob,particles);
+   if(pupil)pupilPoses.set(blob,pupil);
+   if(beat!==undefined)glowPhase.set(blob,beat);
+  });
+  recordedLoop=recording;loopGrade=naturalColour();playbackFolds=null;
   drawClipRail(timeline);startPlayback();
- }catch{state='live';status('Capture failed. Try another take.');controls();}
+ }catch(error){
+  console.error('Loop finalization failed',error);
+  state='live';status('Capture failed. Try another take.');controls();
+ }finally{opening=ending=null;}
 }
 $('stop').onclick=stop;
 $('replay').onclick=()=>state==='playback'?live():startPlayback();
@@ -1032,7 +711,7 @@ $('clearLoop').onclick=()=>{
  activeMode=previousFrame=displayedFrame=null;
  previewFrames.clear();previousTouch.reset();
  clearRail();updateTime(0);
- $('mixHint').textContent='No take recorded';
+ $('mixHint').textContent='No take recorded';$('clipRail').title='';
  if(state==='playback')live();
  else controls();
  status('Loop cleared');
@@ -1045,9 +724,9 @@ function record(now){
  const glowing=physics.bodies.some(b=>b.mat===18)||isParticleEye(mode)&&irisParticles.live()?.bodies.some(b=>b.mat===18);
  const phaseNow=beatAt(now)%1;
  const frame=captureFrame(screen);
- const pose=mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
+ const pose=mode===9?pixelMelt.pose:mode===0?{fold}:mode===7?{grid:gesture.grid}:mode===4?{rings:bloom.pose()}:mode===13 ? warpMaterials.pose : null;
  const recordedMode={mode,fold,pose};
- const response=!hasPaint?null:mode===9?meltResponse():captureResponse(pigment,(target,layer)=>{
+ const response=!hasPaint||mode===9?null:captureResponse(pigment,(target,layer)=>{
   if(mode===4){
    const map=bloom.current.sealed?null:warpMaterials(layer,4,flowTime+phase,fold,gesture,true);
    bloom.draw(target,map,true);
@@ -1056,6 +735,10 @@ function record(now){
   else if(isEye(mode))irisView(target,layer,mode,geometry(),true);
   else target.drawImage(warpMaterials(layer,mode,mode===2?flowTime:flowTime+phase,fold,gesture,true),0,0);
  },mode===4);
+ const source=isParticleEye(mode)?irisParticles.live()??physics:bloom.brush??physics;
+ ending=bookmark(source,mode,fold,flowTime+phase,phaseNow,gesture,canvasGrade,response,now-transitionStart<TRANSITION_MS);
+ ending.pose=pose;ending.bpm=bpm;
+ opening??=ending;
  const particles=mode===5?irisParticles.snapshot(geometry()):null;
  const pupil=mode===16||mode===15?{x:eye.pose.x,y:eye.pose.y}:null;
  clips.at(-1).push(frame.then(blob=>{
@@ -1095,7 +778,6 @@ function pupilAt(frame){
 }
 function tick(now){
  requestAnimationFrame(tick);if(document.hidden)return;
- wrapAudioLoop();
  if(state==='playback'){
   if(previewEpoch!==epoch){
    previewEpoch=epoch;previewFrames.clear();lastFrame=-1;lastPlaybackDraw=now;
@@ -1111,12 +793,12 @@ function tick(now){
   }
   if(first.ready){
    previewCtx.drawImage(first.canvas,0,0);
-   if(second.ready&&i!==next){
+   if(second.ready&&i!==next&&next!==0){
     previewCtx.globalAlpha=position%1;
     previewCtx.drawImage(second.canvas,0,0);
     previewCtx.globalAlpha=1;
    }
-   const nearest=timeline[second.ready&&position%1>=.5?next:i];
+   const nearest=timeline[second.ready&&next!==0&&position%1>=.5?next:i];
    followFrame(nearest.t>.5?nearest.b:nearest.a,now);
   }
   const mix=Math.min(1,Math.max(0,(now-handoffStart)/180));
@@ -1128,10 +810,10 @@ function tick(now){
    touchLayerCtx.drawImage(screen,0,0);
   }
   const recorded=frameModes.get(displayedFrame);
-  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready?position%1:0) : null;
+  const pupil=activeMode===16||activeMode===15 ? blendPupil(pupilAt(timeline[i]),pupilAt(timeline[next]),second.ready&&next!==0?position%1:0) : null;
   const particles=activeMode===5 ? irisFrames.get(displayedFrame) : null;
   playbackTouch.draw(previewCtx,now,now-lastPlaybackDraw,playbackFolds??recorded?.fold??fold,
-   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose);
+   activeMode===0&&playbackFolds!==null,pupil,particles,responses.get(displayedFrame),recorded?.pose,tilt.sensor);
   if(previousFrame){
    ctx.globalAlpha=1-mix*mix*(3-2*mix);
    ctx.drawImage(touchLayer,0,0);
@@ -1146,7 +828,6 @@ function tick(now){
  if(now-lastDraw<1000/30-1)return;
  const dt=Math.min(.16,(now-lastDraw)/1000);lastDraw=now;
  if(state==='processing')return;
- if(audioMode){drawAudioPreview(now,dt);return;}
  if(!$('jellyTempo').hidden)$('jellyLamp').style.opacity=.17+.83*(.5+.5*Math.cos(2*Math.PI*beatAt(now)))**1.75;
  colours.advance(dt);
  if(pendingPop&&now-pendingPop.start>280)resumeBrush();
@@ -1169,8 +850,8 @@ function tick(now){
  }
 }
 $('view').onclick=()=>{const front=!$('device').classList.toggle('angled');$('shell').src='assets/medusa-'+(front?'front':'angled')+'.webp';$('view').querySelector('span').textContent=front?'Front view':'Angled view';};
-$('reset').onclick=()=>{if(audioMode){audioVisuals.reset();return;}activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();propertyMelt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
-function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);positionAudioControls();$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
+$('reset').onclick=()=>{activity(true);if(state==='recording'){recording.add('reset');recording.add('mode',FREE_PLAY);}physics.clear();bloom.reset();pixelMelt.reset();tilt.reset();irisParticles.clear();colours.reset();water.enter(FREE_PLAY);settleUntil=-Infinity;transitionStart=-Infinity;hasPaint=false;phase=.65;flowTime=0;seed=10;gesture.grid=defaultGrid;fold=defaultFolds;$('folds').value=defaultFolds;mode=FREE_PLAY;modePage=0;modeShelf();drawLive();};
+function expand(){const s=document.querySelector('.sim'),on=s.classList.toggle('expanded');document.body.classList.toggle('expanded-sim',on);$('expand').setAttribute('aria-label',on?'Collapse simulator':'Expand simulator');}
 new ResizeObserver(()=>{document.body.style.setProperty('--mixer-height',$('mixer').offsetHeight+'px');}).observe($('mixer'));
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.querySelector('.sim.expanded'))expand();});
 function modal(title,html){
@@ -1192,16 +873,16 @@ $('guide').onclick=()=>modal('Quick guide',`
  <details><summary>Play with effects</summary>
  <p>Use the arrows to browse. Switch effects to reshape paint already on the display. Free play unfolds it again.</p>
  <p>Drag around the rim to twist Kaleidoscope. Change Folds for Kaleidoscope and Crystal cave, or Mirrors for Mirror tiles. You can also change Folds during Kaleidoscope replay.</p>
+ <p>In Pixel melt, paint first. Choose Tilt and drag toward the low side, or enable Phone tilt. Flip reverses gravity. Re-form gathers the grains back into your art. Melt again releases them.</p>
  <p>Tap Particle iris to scatter grains and hold to gather them. Hold Glass eye to focus or Feline gaze to open the slit. Tap to make an eye wince, drag to guide it and release to let it wander.</p></details>
  <details><summary>Capture and replay</summary>
  <p>Choose Play &amp; capture before drawing. Paint already on the display stays in your preview and is left out of the take.</p>
- <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Choose a blend and press Replay. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
+ <p>Stop keeps the settling motion and up to one palette cycle, then trims idle time. Studio builds a return to the opening as it finishes the take. Blend affects only cuts between clips. Press Replay to check the join. Tap, hold or drag to try each recorded effect’s <a href="touchback.html" target="_blank" rel="noopener">automatic touchback</a>.</p>
  <p>Stop playback to edit. Export downloads a .bin file or saves the loop in this browser for Download firmware. Clear loop keeps your painting. Reset clears the live canvas.</p></details>
- <details><summary>Use a local track</summary>
- <p>Open Audio to focus on sound. Make a loop takes you to Play &amp; capture. A canvas loop is optional and stays separate from your track. Choose a visualizer and open a file from your device. Tap Bass Ripple or Feedback Vortex, or drag to turn Beat Kaleidoscope.</p>
- <p>Set A and B to repeat a section. Turn on Next visualizer each loop to cycle through all six views. Return to studio pauses your track and brings back your drawing.</p></details>`);
+`);
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
+import {downloadAnimation} from './loop-png.js';
 import {downloadLoop,saveLoop} from './loop-files.js';
 const exportDialog=$('exportLoop');
 let exportJob=0;
@@ -1209,8 +890,26 @@ $('export').onclick=()=>{
  const job=++exportJob;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
- $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+bytes.length.toLocaleString()+' bytes';
- $('exportNote').textContent='Loops saved for firmware stay in this browser.';
+ $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
+ const note='PNG and Save for firmware keep the finished animation. '+
+  (timeline.some(f=>frameModes.get(f.a)?.mode===9)?'The .bin omits tilt, grain positions and re-forming.':'The .bin stores gestures only.')+
+  (timeline.length>720?' This loop exceeds the 60 s USB limit.':'');
+ $('exportNote').textContent=note;
+ const animation=$('downloadAnimation');
+ animation.disabled=false;
+ animation.onclick=async()=>{
+  animation.disabled=true;
+  try{
+   await downloadAnimation(playback,progress=>{
+    if(!exportDialog.open||job!==exportJob||$('cacheLoop').disabled)return false;
+    $('exportNote').textContent='Preparing animation · '+progress+'%';
+    return true;
+   });
+   if(job===exportJob)$('exportNote').textContent=note;
+  }catch{
+   if(job===exportJob)$('exportNote').textContent='Couldn’t create the animation. Your take is still here.';
+  }finally{if(job===exportJob)animation.disabled=false;}
+ };
  $('exportChoices').hidden=false;
  $('exportSaved').hidden=true;
  $('downloadLoop').onclick=()=>{
@@ -1231,7 +930,7 @@ $('export').onclick=()=>{
    $('exportDone').focus();
   }catch{
    if(job!==exportJob)return;
-   $('exportNote').textContent='Couldn’t save in this browser. Download now or free up space and try again.';
+   $('exportNote').textContent='Couldn’t save in this browser. Download a copy or free up space and try again.';
   }finally{save.disabled=false;}
  };
  exportDialog.showModal();
@@ -1239,41 +938,26 @@ $('export').onclick=()=>{
 $('exportSaved').querySelector('a').onclick=$('exportDone').onclick=()=>exportDialog.close();
 exportDialog.onclose=()=>{
  if(exportDialog.open)return;
- $('downloadLoop').onclick=$('cacheLoop').onclick=null;
+ exportJob++;$('downloadAnimation').onclick=$('downloadLoop').onclick=$('cacheLoop').onclick=null;
 };
 // The same display stays mounted between work areas, including while recording.
 const colourTools=document.querySelector('.mat-colour');
 const viewLinks=[...document.querySelectorAll('.menu-bar nav a')];
-const aliases={audioTitle:'audio','audio-preview':'audio',paintPalette:'palette',effectShelf:'effects',materialShelf:'materials'};
+let deskView='';
+const aliases={audio:'studio',audioTitle:'studio','audio-preview':'studio',paintPalette:'palette',effectShelf:'effects',materialShelf:'materials'};
 function changeView(next,push=true){
- if(next==='audio'&&audioUnavailable()){
-  $('deskNotice').textContent='Please finish your capture before opening Audio. Your drawing will stay here.';
-  $('deskNotice').hidden=false;
-  $('stop').focus({preventScroll:true});
-  window.scrollTo(0,0);
-  if(!push)history.replaceState(null,'','#'+(deskView||'studio'));
-  return;
- }
  if(document.querySelector('.sim.expanded'))expand();
- if(audioMode&&next!=='audio')closeAudioPreview();
  if(next==='palette'&&deskView!=='palette')$('paintPalette').append(colourTools);
  else if(deskView==='palette')$('materialShelf').insertBefore(colourTools,$('materialShelf').querySelector('.brush-adjust'));
  deskView=next;
  document.body.dataset.view=next;
- $('allTools').hidden=!next||next==='audio';
- $('deskNotice').hidden=true;
+ $('allTools').hidden=!next;
  for(const link of viewLinks){
   const current=link.hash==='#'+next;
   link.classList.toggle('nav-active',current);
   if(current)link.setAttribute('aria-current','page');
   else link.removeAttribute('aria-current');
  }
- if(next==='audio'){
-  if($('audioControls').hidden)$('audioToggle').click();
-  if(!audioMode)openAudioPreview('ripple');
-  syncAudioPreview();
- }
- positionAudioControls();
  const hash='#'+(next||'studio');
  if(push&&location.hash!==hash)history.pushState(null,'',hash);
  window.scrollTo(0,0);
@@ -1283,7 +967,7 @@ function restoreView(){
  const target=Object.hasOwn(aliases,key)?aliases[key]:key;
  if(target!==key)history.replaceState(null,'','#'+target);
  if(viewLinks.some(a=>a.hash==='#'+target))changeView(target,false);
- else if(!key||key==='studio')changeView('',false);
+ else if(!target||target==='studio')changeView('',false);
 }
 for(const link of viewLinks)link.onclick=e=>{
  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
@@ -1292,15 +976,9 @@ for(const link of viewLinks)link.onclick=e=>{
 };
 $('allTools').onclick=()=>changeView('');
 document.querySelector('.title-bar .brand').onclick=e=>{e.preventDefault();changeView('');};
-$('drawLoop').onclick=()=>{
- changeView('');
- $('play').focus({preventScroll:true});
- $('deskNotice').textContent='Press Play & capture, draw on the display, then press Stop. Open Audio whenever you’re ready.';
- $('deskNotice').hidden=false;
-};
 window.addEventListener('hashchange',restoreView);
 window.addEventListener('load',()=>{
- if(deskView)requestAnimationFrame(()=>window.scrollTo(0,0));
+ if(deskView||location.hash==='#studio')requestAnimationFrame(()=>window.scrollTo(0,0));
 },{once:true});
 materialShelf();modeShelf();populateBlends();controls();
 drawLive();

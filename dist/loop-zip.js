@@ -1,4 +1,4 @@
-import {downloadFile,crc32} from './loop-files.js';
+import {downloadFile,crc32,loopFilename} from './loop-files.js';
 import {offlineSimulator} from './firmware-sim-pack.js';
 
 // The supplied kits are single-disk classic ZIPs without an archive comment.
@@ -7,9 +7,15 @@ import {offlineSimulator} from './firmware-sim-pack.js';
 export function withLoops(kit,files,simulator=null){
  const entries=[];
  const text=new TextEncoder();
- for(const {id,bytes,procedural} of files){
+ const used=new Set();
+ for(const file of files){
+  const {id,bytes,procedural}=file;
   if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid saved loop');
-  const name='wook_loop_'+id+'.bin';
+  const base=loopFilename(file).slice(0,-4);
+  let stem=base,n=2;
+  while(used.has(stem.toLowerCase()))stem=base+' ('+(n++)+')';
+  used.add(stem.toLowerCase());
+  const name=stem+'.bin';
   entries.push({path:'Loops/'+name,bytes});
   if(procedural)entries.push({path:'Simulator/'+name,bytes:procedural});
  }
@@ -39,6 +45,7 @@ The files in Simulator are for the simulator. To play a saved loop on the pendan
   const header=new DataView(local.buffer);
   header.setUint32(0,0x04034b50,true);
   header.setUint16(4,20,true);
+  header.setUint16(6,0x0800,true); // UTF-8 names
   header.setUint16(12,33,true); // DOS epoch, 1 January 1980
   header.setUint32(14,crc32(bytes),true);
   header.setUint32(18,bytes.length,true);

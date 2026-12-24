@@ -5,7 +5,7 @@
 #loopList{max-height:230px;overflow:auto;box-shadow:var(--sink);padding:2px;background:#fffdf5}
 #loopList article{padding:5px;border-bottom:1px solid #c7bed0}
 #loopList article:last-child{border:none}
-#loopList label{background:none;box-shadow:none;border:0;padding:5px 4px;min-height:32px;margin:0;gap:7px;font:14px Tahoma,Geneva,Arial,sans-serif;flex-wrap:wrap}
+#loopList label{overflow-wrap:anywhere;background:none;box-shadow:none;border:0;padding:5px 4px;min-height:32px;margin:0;gap:7px;font:14px Tahoma,Geneva,Arial,sans-serif;flex-wrap:wrap}
 #loopList label:has(:checked){background:#e1d5f1}
 #loopList label span{font-size:12px;margin-left:auto}
 #loopList label:hover{background:#fff3c7}

@@ -735,7 +735,7 @@ function newRecording(meltOrigin=performance.now(),traceOnly=false){
 }
 $('play').onclick=()=>{
  clearContact();playbackTouch.reset();
- epoch++;state='recording';opening=ending=null;recordedPalette=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
+ epoch++;state='recording';opening=ending=null;clips=[];settleUntil=-Infinity;transitionStart=-Infinity;
  const retainEffect=hasPaint&&(mode===4&&bloom.current);
  const history=inkPainted?paintHistory:retainEffect?effectHistory:null;
  recording=newRecording(history?.initial.meltOrigin);
@@ -1000,12 +1000,20 @@ import {prepareLoop} from './loop-usb.js';
 const proceduralExport=()=>timeline.some(({a,b})=>frameModes.get(a)?.mode===9||frameModes.get(b)?.mode===9)
  ?null:encodeCheckpointLoop(recordedLoop,blend,loopGrade);
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade},proceduralExport()??encodeLoop(recordedLoop,blend,loopGrade));
-import {downloadLoop,saveLoop,simulatorLink} from './loop-files.js';
+import {downloadLoop,saveLoop,simulatorLink,loopStem,loopFilename} from './loop-files.js';
 import {downloadAnimation} from './loop-png.js';
 const exportDialog=$('exportLoop');
-let exportJob=0;
+let exportJob=0,namedTake;
+const loopName=$('loopName');
+loopName.onkeydown=e=>{
+ e.stopPropagation();
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('downloadLoop').click();}
+};
+loopName.oninput=()=>{namedTake=recordedLoop;};
 $('export').onclick=()=>{
  const job=++exportJob;
+ if(namedTake!==recordedLoop)loopName.value='';
+ loopName.disabled=false;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
  const procedural=proceduralExport();
@@ -1040,7 +1048,7 @@ $('export').onclick=()=>{
  $('exportChoices').hidden=false;
  $('exportSaved').hidden=true;
  $('downloadLoop').onclick=()=>{
-  downloadLoop(bytes);
+  downloadLoop(bytes,loopFilename({name:loopName.value}));
   exportDialog.close();
  };
  $('cacheLoop').onclick=async()=>{
@@ -1048,15 +1056,18 @@ $('export').onclick=()=>{
   save.disabled=true;
   $('exportNote').textContent='Saving…';
   try{
-   const id=await saveLoop(bytes,playback,procedural);
+   loopName.disabled=true;
+   const name=loopStem(loopName.value);
+   const id=await saveLoop(bytes,playback,name,procedural);
    try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
    if(!exportDialog.open||job!==exportJob)return;
    $('exportChoices').hidden=true;
    $('exportSaved').hidden=false;
-   $('exportNote').textContent='Loop '+id+' saved in this browser.';
+   $('exportNote').textContent=(name||'Loop '+id)+' saved in this browser.';
    $('exportDone').focus();
   }catch{
    if(job!==exportJob)return;
+    loopName.disabled=false;
    $('exportNote').textContent='Couldn’t save in this browser. Download a copy or free up space and try again.';
   }finally{save.disabled=false;}
  };

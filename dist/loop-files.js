@@ -27,9 +27,18 @@ export function getFiles(){
 export function getFrames(id){
  return access('frames','readonly',tx=>tx.objectStore('frames').get(id));
 }
-export function saveLoop(bytes,playback,procedural=null){
+// User labels are metadata. Keep binary loop data and USB playback unchanged.
+export function loopStem(value=''){
+ const name=Array.from(value.normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_')
+  .trim().replace(/(\.bin)+$/i,'')).slice(0,48).join('').replace(/[. ]+$/,'');
+ return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)?'_'+name:name;
+}
+export function loopFilename({name,id}){
+ return (loopStem(name)||(id?'wook_loop_'+id:'wook_loop'))+'.bin';
+}
+export function saveLoop(bytes,playback,name='',procedural=null){
  return access(['files','frames'],'readwrite',tx=>{
-  const file=tx.objectStore('files').add({bytes,procedural,time:Date.now(),count:playback.timeline.length});
+  const file=tx.objectStore('files').add({bytes,procedural,name:loopStem(name),time:Date.now(),count:playback.timeline.length});
   file.onsuccess=()=>{
    try{tx.objectStore('frames').add(playback,file.result);}
    catch{tx.abort();}

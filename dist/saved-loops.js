@@ -1,4 +1,4 @@
-import {getFiles,getFrames,removeLoop,downloadLoop,simulatorLink} from './loop-files.js';
+import {getFiles,getFrames,removeLoop,downloadLoop,simulatorLink,loopFilename} from './loop-files.js';
 import {prepareLoop} from './loop-usb.js';
 import {downloadAnimation} from './loop-png.js';
 import {FPS} from './loops.js';
@@ -14,7 +14,7 @@ function failure(message){
 
 function loopRow(file){
  const row=document.createElement('article');
- const name='Loop '+file.id;
+ const name=file.name||'Loop '+file.id;
  const label=document.createElement('label');
  const box=document.createElement('input');
  box.type='checkbox';
@@ -35,7 +35,7 @@ function loopRow(file){
   b.onclick=handler;
   row.append(b);
  }
- action('Get .bin',()=>downloadLoop(file.bytes,'wook_loop_'+file.id+'.bin'));
+ action('Get .bin',()=>downloadLoop(file.bytes,loopFilename(file)));
  if(file.procedural){
   const preview=document.createElement('a');
   preview.textContent='Preview';

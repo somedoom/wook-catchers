@@ -1,30 +1,26 @@
 // Pass renderer time, touch and optional beat data through the pendant API.
-// Keep layout, pointer capture and RGB565 conversion outside the renderer.
+// Input stays in the pendant's 240-unit space at every display size.
 import {microphone} from './lights-mic.js';
 
 const canvas=document.querySelector('canvas');
 const ctx=canvas.getContext('2d',{alpha:false});
-const image=ctx.createImageData(240,240);
 const hint=document.querySelector('#hint');
 const pause=document.querySelector('#pause');
 const micButton=document.querySelector('#mic');
 const instructions='Tap to change her glow. Hold to let her circle your finger or drag to lead her.';
 const frequency=1000/30;
-let running=true, next=0, active=null, engine, pixels, mic;
+let running=true, next=0, active=null, engine, image, mic;
 let x=120,y=120;
 const arrows={ArrowLeft:[-9,0], ArrowRight:[9,0], ArrowUp:[0,-9], ArrowDown:[0,9]};
 
 function paint(ms) {
   mic.sample(ms);
-  const ptr=engine.render(ms);
-  if (!pixels) pixels=new Uint16Array(engine.memory.buffer,ptr,240*240);
-  const data=image.data;
-  for(let i=0,j=0;i<pixels.length;i++,j+=4){
-    const p=pixels[i];
-    data[j]=(p>>8&248)|(p>>13);
-    data[j+1]=(p>>3&252)|(p>>9&3);
-    data[j+2]=(p<<3&248)|(p>>2&7);
-    data[j+3]=255;
+  const ptr=engine.renderHD(ms);
+  if (!image){
+    // The module reuses one static RGBA buffer for every frame.
+    const {width,height}=canvas;
+    const data=new Uint8ClampedArray(engine.memory.buffer,ptr,4*width*height);
+    image=new ImageData(data,width,height);
   }
   ctx.putImageData(image,0,0);
 }

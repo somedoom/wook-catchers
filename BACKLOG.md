@@ -18,6 +18,8 @@ Pixel melt now uses a persistent grain bed, manual and optional device tilt, rev
 
 Studio closes a new take at Stop. Keep clip blends internal, preserve both endpoints and reuse the generated motion in replay, browser saves, animated PNG and rendered USB frames. Large projection changes use spatial transport and may still show a change of shape. Existing saves and WOOK command formats remain unchanged. Next compare a new saved loop with a prepainted opening across several wraps on a physical pendant. Check timing and the USB size limit separately from procedural command playback.
 
+Export accepts a file name for downloads and browser saves. Firmware kit ZIPs keep the name and number duplicates. Existing unnamed saves retain their numbered labels. Binary formats and pendant navigation are unchanged.
+
 ## Pendant flash safety
 
 The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.

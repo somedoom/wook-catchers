@@ -92,9 +92,13 @@
 <script type="module" src="studio.js?v=desk8"></script><link rel="stylesheet" href="pendant.css?v=4">
 <dialog id="exportLoop" aria-labelledby="exportTitle">
  <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
- <div id="loopFile"><strong>Captured loop</strong><span id="fileInfo"></span></div>
+ <div id="loopFile">
+  <label for="loopName"><u>F</u>ile name</label>
+  <div class="name-box"><input id="loopName" maxlength="48" placeholder="wook_loop" autocomplete="off" spellcheck="false" accesskey="f" autofocus><span>.bin</span></div>
+  <span id="fileInfo"></span>
+ </div>
  <div id="exportChoices">
-  <button id="downloadAnimation" type="button" autofocus>Download looping PNG</button>
+  <button id="downloadAnimation" type="button">Download looping PNG</button>
   <button id="downloadLoop"><img src="assets/paint-desk/disk.svg" alt="">Commands (.bin)</button>
   <button id="cacheLoop"><img src="assets/paint-desk/folder.svg" alt="">Save for firmware</button>
  </div>

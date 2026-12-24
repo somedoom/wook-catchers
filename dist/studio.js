@@ -883,11 +883,19 @@ $('guide').onclick=()=>modal('Quick guide',`
 import {prepareLoop} from './loop-usb.js';
 $('sendLoop').onclick=()=>prepareLoop(timeline,blend,{...loopGrade});
 import {downloadAnimation} from './loop-png.js';
-import {downloadLoop,saveLoop} from './loop-files.js';
+import {downloadLoop,saveLoop,loopStem,loopFilename} from './loop-files.js';
 const exportDialog=$('exportLoop');
-let exportJob=0;
+let exportJob=0,namedTake;
+const loopName=$('loopName');
+loopName.onkeydown=e=>{
+ e.stopPropagation();
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('downloadLoop').click();}
+};
+loopName.oninput=()=>{namedTake=recordedLoop;};
 $('export').onclick=()=>{
  const job=++exportJob;
+ if(namedTake!==recordedLoop)loopName.value='';
+ loopName.disabled=false;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
  const playback={timeline,blend,colour:{...loopGrade}};
  $('fileInfo').textContent=(timeline.length/FPS).toFixed(1)+' s · '+FPS+' fps';
@@ -913,7 +921,7 @@ $('export').onclick=()=>{
  $('exportChoices').hidden=false;
  $('exportSaved').hidden=true;
  $('downloadLoop').onclick=()=>{
-  downloadLoop(bytes);
+  downloadLoop(bytes,loopFilename({name:loopName.value}));
   exportDialog.close();
  };
  $('cacheLoop').onclick=async()=>{
@@ -921,15 +929,18 @@ $('export').onclick=()=>{
   save.disabled=true;
   $('exportNote').textContent='Saving…';
   try{
-   const id=await saveLoop(bytes,playback);
+   loopName.disabled=true;
+   const name=loopStem(loopName.value);
+   const id=await saveLoop(bytes,playback,name);
    try{localStorage.setItem('wook-loops-changed',String(Date.now()));}catch{}
    if(!exportDialog.open||job!==exportJob)return;
    $('exportChoices').hidden=true;
    $('exportSaved').hidden=false;
-   $('exportNote').textContent='Loop '+id+' saved in this browser.';
+   $('exportNote').textContent=(name||'Loop '+id)+' saved in this browser.';
    $('exportDone').focus();
   }catch{
    if(job!==exportJob)return;
+    loopName.disabled=false;
    $('exportNote').textContent='Couldn’t save in this browser. Download a copy or free up space and try again.';
   }finally{save.disabled=false;}
  };

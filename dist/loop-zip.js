@@ -1,4 +1,4 @@
-import {downloadFile,crc32} from './loop-files.js';
+import {downloadFile,crc32,loopFilename} from './loop-files.js';
 
 // The supplied kits are single-disk classic ZIPs without an archive comment.
 // Leave all original entries (including the installer permissions) intact.
@@ -14,12 +14,19 @@ export function withLoops(kit,files){
     count+files.length>=65535)throw Error('Unsupported kit');
  const content=[kit.subarray(0,start)],index=[kit.subarray(start,end)];
  let offset=start;
- for(const {id,bytes} of files){
-  const name=new TextEncoder().encode('Loops/wook_loop_'+id+'.bin');
+ const used=new Set();
+ for(const file of files){
+  const {bytes}=file;
+  const base=loopFilename(file).slice(0,-4);
+  let stem=base,n=2;
+  while(used.has(stem.toLowerCase()))stem=base+' ('+(n++)+')';
+  used.add(stem.toLowerCase());
+  const name=new TextEncoder().encode('Loops/'+stem+'.bin');
   const local=new Uint8Array(30+name.length);
   const header=new DataView(local.buffer);
   header.setUint32(0,0x04034b50,true);
   header.setUint16(4,20,true);
+  header.setUint16(6,0x0800,true); // UTF-8 names
   header.setUint16(12,33,true); // DOS epoch, 1 January 1980
   header.setUint32(14,crc32(bytes),true);
   header.setUint32(18,bytes.length,true);

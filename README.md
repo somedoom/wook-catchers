@@ -27,7 +27,7 @@ The strip under the pendant identifies your brush and effect even when you brows
 On phones, use the bottom menu to jump to a shelf below the mixer. Lavender buttons show the selected effect bank and mode. The selected material has a green check mark.
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
-2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures or **Save for firmware** to keep both commands and frames in this browser.
+2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures (enter a file name or leave it blank for the default) or **Save for firmware** to keep the name, commands and frames in this browser.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 

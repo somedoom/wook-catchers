@@ -6,7 +6,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-EXPORTS = ("input", "capacity", "pixels", "source", "open", "frames", "mirror", "reset_touch", "touch", "render")
+EXPORTS = ("input", "capacity", "pixels", "source", "open", "frames", "mirror", "fluid", "tilt", "reset_touch", "touch", "render")
 
 
 def source_digest():

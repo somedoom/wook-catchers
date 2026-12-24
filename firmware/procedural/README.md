@@ -6,6 +6,8 @@ The host simulator and the ESP32-S3 compile probe use the same portable C++. Chr
 
 ## Browser firmware simulator
 
+For Lava lamp, Vortex and Free play, choose **Phone tilt** on a supported phone and tip it toward the side where the mix should flow. Level it to let the mix settle. The simulator calls `wook_tilt(x, y, now)` with gravity in screen coordinates, positive right and down. Tilt is optional. The replay file stays unchanged.
+
 From an eligible Studio take, open **Export → Open in firmware simulator**. The [simulator page](../../dist/firmware-sim.html) also opens supported WOOK files directly. It uses the same portable C++ loop interpreter, physics, compositor, and touchback in a WebAssembly worker. The worker reads the file locally, renders frames as needed, and sends them to the round canvas for display. It reconstructs live effect fades from the recorded display cues before applying clip overlaps and touchback. The browser viewer's raster scratch is separate from the ESP scanline memory budget.
 
 Eligible takes saved through **Save for firmware** also carry the procedural version. A kit ZIP with any such loop includes it under `Simulator`, with a single offline player for all selected procedural files. The firmware page assembles the player from the current viewer, worker, WebAssembly module, font and notices on download. The archive keeps the original command files in `Loops`, including saves created before simulator packaging.

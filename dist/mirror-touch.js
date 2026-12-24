@@ -51,7 +51,9 @@ export function makeMirrorTouch(output){
  const columns=new Uint8Array(size);
  let image,dest,lookup,point,origin,moved,down,x,y,stamp;
  let gesture,amount,since,painted,sign,folds;
+ let gridSeen,shiftX,shiftY,source,cosine,sinus;
  function reset(){
+  gridSeen=shiftX=shiftY=0;source=null;cosine=1;sinus=0;
   point=origin=stamp=null;moved=since=-Infinity;down=false;painted=false;
   x=y=amount=gesture=0;
  }
@@ -84,6 +86,7 @@ export function makeMirrorTouch(output){
   const elapsed=stamp===null?.064:Math.max(0,now-stamp)*.001;
   const dt=Math.min(.12,elapsed);
   stamp=now;painted=true;
+  source=null;gridSeen=mode==='tiles'?grid:0;cosine=1;sinus=0;
   let dx=0,dy=0;
   if(mode==='tiles'){
    const [carry,spring]=mirrorForces.tiles;
@@ -97,6 +100,7 @@ export function makeMirrorTouch(output){
    if(!dx&&!dy&&grid>1&&Math.max(Math.abs(x),Math.abs(y))>=.5){
     if(Math.abs(x)>Math.abs(y))dx=Math.sign(x);else dy=Math.sign(y);
    }
+   shiftX=dx;shiftY=dy;
    if(grid===1||!dx&&!dy){
     if(dx||dy){output.fillStyle='#000';output.fillRect(0,0,size,size);}
     output.drawImage(src.canvas,dx,dy);
@@ -122,26 +126,37 @@ export function makeMirrorTouch(output){
    const n=count||original;
    if(folds!==n){sign=polarities(n);folds=n;}
    if(count&&(lookup?.count!==count||lookup.original!==original))lookup=refold(count,original);
-   const angle=amount*Math.PI/n,c=Math.cos(angle),s=Math.sin(angle);
-   for(let j=0,p=0;j<size;j++)for(let i=0;i<size;i++,p++){
-    if(!sign[p]){dest[p]=data[p];continue;}
-    const u=i-119.5,v=j-119.5,sine=s*sign[p];
-    let a=Math.floor(120+u*c+v*sine),b=Math.floor(120+v*c-u*sine);
-    // A rounded sample can overshoot the rim by less than a pixel.
-    const ax=a-119.5,by=b-119.5;
-    if(ax*ax+by*by>=14400){
-     if(Math.abs(ax)>Math.abs(by))a-=Math.sign(ax);else b-=Math.sign(by);
-    }
-    const at=b*size+a;
-    if(!count){dest[p]=data[at];continue;}
-    const {bands,map}=lookup,start=at*bands;
-    let colour=data[map[start]];
-    for(let k=1;k<bands&&!(colour&0xf8fcf8);k++)
-     if(map[start+k])colour=data[map[start+k]];
-    dest[p]=colour;
-   }
+   const angle=amount*Math.PI/n;
+   cosine=Math.cos(angle);sinus=Math.sin(angle);
+   if(count)source=data;
+   for(let j=0,p=0;j<size;j++)for(let i=0;i<size;i++,p++)dest[p]=data[reflected(i,j,p)];
   }
   output.putImageData(image,0,0);
  }
- return {reset,start,move,end,draw};
+ // Rendering and hit-testing share the exact texel, including hidden panes
+ // uncovered when the user chooses a different replay fold count.
+ function reflected(i,j,p){
+  if(!sign?.[p])return p;
+  const u=i-119.5,v=j-119.5,sine=sinus*sign[p];
+  let a=Math.floor(120+u*cosine+v*sine),b=Math.floor(120+v*cosine-u*sine);
+  const ax=a-119.5,by=b-119.5;
+  if(ax*ax+by*by>=14400){
+   if(Math.abs(ax)>Math.abs(by))a-=Math.sign(ax);else b-=Math.sign(by);
+  }
+  const at=b*size+a;
+  if(!source)return at;
+  const {bands,map}=lookup,start=at*bands;
+  let index=map[start];
+  for(let k=1;k<bands&&!(source[index]&0xf8fcf8);k++)
+   if(map[start+k])index=map[start+k];
+  return index;
+ }
+ function sourcePoint(p){
+  const i=Math.min(239,Math.max(0,Math.floor(p.x))),j=Math.min(239,Math.max(0,Math.floor(p.y)));
+  if(gridSeen===1)return {x:i-shiftX,y:j-shiftY};
+  if(gridSeen)return {x:tile(i,shiftX,size/gridSeen),y:tile(j,shiftY,size/gridSeen)};
+  const at=reflected(i,j,j*size+i);
+  return {x:at%size,y:Math.floor(at/size)};
+ }
+ return {reset,start,move,end,draw,sourcePoint};
 }

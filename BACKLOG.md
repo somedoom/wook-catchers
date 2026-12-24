@@ -4,6 +4,11 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Fluid playback · local candidate
+
+- Hold to lift a plume in Lava lamp, then drag and reverse. During replay, **Phone tilt** moves the whole mix toward the low side in Lava lamp, Vortex and Free play. A level phone lets the mix settle.
+- Chrome checks cover both axes, fast reversals, mixed materials, picking through displaced pixels and return to rest. Check the throw and physical direction on a pendant before release.
+
 ## Folding mirrors · local candidate
 
 - Kaleidoscope keeps its flowing lace and Crystal cave keeps its lit facets. The original look carries through recording and export. During replay a press on a mirror freezes the displayed picture, including a partially blended frame. Drag toward the centre or trace a circle to fold paired mirrors. Drag outward to open them and lift to return to the recording. The centre stays put. Holding still keeps the exact pose. Lifting resumes at the held point. Adjacent Mirror tiles slide in opposite directions.

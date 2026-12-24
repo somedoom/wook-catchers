@@ -44,6 +44,7 @@ class MaterialSpring {
  public:
   void reset() {
     active_ = down_ = kicked_ = deform_ = false;
+    lean_={};
     field_.fill(Node{});
   }
 
@@ -65,8 +66,15 @@ class MaterialSpring {
     down_ = false;
   }
 
-  void advance(double now, double elapsed, uint8_t grid,const TouchResponse& response,double strength=.58) {
+  void advance(double now, double elapsed, uint8_t grid,const TouchResponse& response,double strength=.58,
+               bool lava=false,TouchPoint sensor={}) {
+    const bool tilted=sensor.x!=0||sensor.y!=0;
+    if (tilted) active_=true;
     if (!active_) return;
+    const double scale=34/std::max(1.0,std::hypot(sensor.x,sensor.y));
+    const TouchPoint tilt={sensor.x*scale,sensor.y*scale};
+    const TouchPoint impulse={17*(tilt.x-lean_.x),17*(tilt.y-lean_.y)};
+    lean_=tilt;
     const double side = double(displaySide)/grid;
     if (grid_ != grid) {
       grid_ = grid;
@@ -87,14 +95,24 @@ class MaterialSpring {
     constexpr double pi = 3.14159265358979323846;
     const double push = kicked_ ? std::sin(pi*std::sqrt(std::max(0.0,now-kickTime_)/360))*21 : 0;
     const double pull = down_ ? std::min(1.0,(now-start_)/320) : 0;
-    const double uniformDecay=std::exp(-(9+8*response.uniform.travel)*dt);
+    const auto speedOf=[&](double a){return lava||tilted?13+3*a:9+8*a;};
+    const double uniformDecay=std::exp(-speedOf(response.uniform.travel)*dt);
+    const double towX=lava&&down_?(px-origin_.x)*.36+travelX*carry*.17:0;
+    const double towY=lava&&down_?(py-origin_.y)*.36+travelY*carry*.17:0;
     double peak = 0;
     for (int y = 0; y < sideNodes; ++y) {
       for (int x = 0; x < sideNodes; ++x) {
         double tx = 0, ty = 0;
         const auto traits=response.node(x,y,grid);
-        const double speed=9+8*traits.travel,decay=response.map?std::exp(-speed*dt):uniformDecay;
-        if (pressed) {
+        const double speed=speedOf(traits.travel),decay=response.map?std::exp(-speed*dt):uniformDecay;
+        if (pressed&&lava) {
+          const double u=x*step-px,v=y*step-py;
+          const double weight=std::exp(-(u*u+v*v)/4400),spread=.12*pull+.011*push;
+          const double mx=towX+u*spread-v*traits.drift*pull*.12;
+          const double my=towY+v*spread+u*traits.drift*pull*.12-(pull*20+push*.75)*(1+traits.lift*.28);
+          const double gain=weight*32/std::sqrt(1024+mx*mx+my*my);
+          tx=mx*gain;ty=my*gain;
+        } else if (pressed) {
           const double u = x*step-px, v = y*step-py, r = std::sqrt(u*u+v*v+120);
           const double near = std::exp(-r*r/3700)*strength;
           const double radial=push/r-pull*.36, swirl=traits.drift*(pull*.32+push*.015);
@@ -102,12 +120,17 @@ class MaterialSpring {
           ty=near*(traits.travel*(v*radial+u*swirl)+carry*travelY-traits.lift*(pull*13+push*.6));
         }
         auto& n = field_[y*sideNodes+x];
+        if (tilted||impulse.x||impulse.y) {
+          const double u=x*step-120,v=y*step-120,room=std::max(0.0,1-(u*u+v*v)/14400);
+          tx+=room*tilt.x;ty+=room*tilt.y;
+          n.vx+=room*impulse.x;n.vy+=room*impulse.y;
+        }
         spring(n.x,n.vx,tx,dt,decay,speed,peak);
         spring(n.y,n.vy,ty,dt,decay,speed,peak);
       }
     }
     if (down_) last_ = point_;
-    if (!pressed && peak<.02) reset();
+    if (!pressed && !tilted && peak<.02) reset();
     else deform_ = peak>=.01;
   }
 
@@ -130,7 +153,7 @@ class MaterialSpring {
   std::array<Node, sideNodes*sideNodes> field_{};
   std::array<float, displaySide> axis_, orientation_;
   uint8_t grid_=0;
-  TouchPoint origin_{},point_{},last_{},kick_{};
+  TouchPoint origin_{},point_{},last_{},kick_{},lean_{};
   double start_=0,kickTime_=0;
   bool active_=false,down_=false,kicked_=false,deform_=false;
 
@@ -216,7 +239,7 @@ class MaterialTouch {
     } else finish(now,cancel);
   }
 
-  void advance(double now,double dt,uint8_t grid=1,const TouchResponse& response={},uint8_t folds=10) {
+  void advance(double now,double dt,uint8_t grid=1,const TouchResponse& response={},uint8_t folds=10,TouchPoint sensor={}) {
     if (waiting_) {
       if (!rendered_) releaseAt_=std::max(releaseAt_,now+48);
       if (now>=releaseAt_) finish(now,false);
@@ -228,7 +251,9 @@ class MaterialTouch {
       advanceMirrors(now,folds);
       return;
     }
-    spring_.advance(now,dt,1,response,usesGaze()?.32:.58);
+    const bool fluid=mode_==Mode::Lava||mode_==Mode::Free||mode_==Mode::Vortex;
+    spring_.advance(now,dt,1,response,usesGaze()?.32:.58,mode_==Mode::Lava,fluid?sensor:TouchPoint{});
+    if (mode_==Mode::Lava) return;
     if (usesGaze()) {
       const double requested=down_?binding((now-start_-180)/850,0,1):0;
       dilation_+=(requested-dilation_)*(1-std::exp(-dt/(requested>dilation_?85:240)));
@@ -265,7 +290,7 @@ class MaterialTouch {
     const auto displaced=[&](int px,int py){return spring_.sample(read,px,py);};
     if (usesGaze()) return gazeSample(displaced,x,y,pupil);
     if (usesMirrors()) return reflection(read,x,y,folds,original,refold && folds!=original && mode_==Mode::Kaleidoscope);
-    if (mode_==Mode::Free || mode_==Mode::ParticleIris || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
+    if (mode_==Mode::Free || mode_==Mode::Lava || mode_==Mode::ParticleIris || hold_+std::abs(dx_)+std::abs(dy_)+std::abs(turn_)+pulse_<.001)
       return displaced(x,y);
     const int u=x-120,v=y-120,squared=u*u+v*v;
     if (squared>=120*120) return displaced(x,y);
@@ -282,11 +307,6 @@ class MaterialTouch {
       const double drop=std::exp(-w*w/1150)*(.68+.32*std::sin(column*17));
       sy-=4*std::floor(drop*(pulse_*28+hold_*48+dy_*36)/4+.5);
       sx-=4*std::floor(drop*dx_*6+.5);
-    } else if (mode_==Mode::Lava) {
-      const double w=x-aim_.x,h=y-aim_.y+hold_*22;
-      const double buoyancy=std::exp(-(w*w+h*h)/1500);
-      sx-=buoyancy*(dx_*32+w*(pulse_*.48+hold_*.28));
-      sy+=buoyancy*(pulse_*21+hold_*(35+5*std::sin(time_*4))-dy_*30);
     } else {
       const double a=std::atan2(v,u),aim=angle(aim_),fan=(1+std::cos(a-aim))*.5;
       const double fan3=fan*fan*fan;

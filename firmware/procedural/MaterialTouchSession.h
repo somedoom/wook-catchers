@@ -92,11 +92,11 @@ class MaterialTouchSession {
     pressed_=false;
   }
 
-  void advance(double now,double elapsed,const TouchResponse& current={},const TouchResponse& outgoing={}) {
+  void advance(double now,double elapsed,const TouchResponse& current={},const TouchResponse& outgoing={},TouchPoint sensor={}) {
     blend_=binding((now-handoff_)/180,0,1);
     if (blend_>=1) previous_=false;
     if (previous_) advanceOn(current_^1,old_,now,elapsed,outgoing);
-    advanceOn(current_,view_,now,elapsed,current);
+    advanceOn(current_,view_,now,elapsed,current,sensor);
   }
 
   template <class Read>
@@ -140,9 +140,9 @@ class MaterialTouchSession {
     else touch_[slot].end(now,cancel);
   }
 
-  void advanceOn(uint8_t slot,const TouchView& view,double now,double dt,const TouchResponse& response) {
+  void advanceOn(uint8_t slot,const TouchView& view,double now,double dt,const TouchResponse& response,TouchPoint sensor={}) {
     if (isIris(slot,view)) iris_[slot]->advance(now);
-    else touch_[slot].advance(now,dt,view.grid,response,view.folds);
+    else touch_[slot].advance(now,dt,view.grid,response,view.folds,sensor);
   }
 
   void drawOn(uint8_t slot,const TouchView& view,const Rgba* source,Rgba* output,

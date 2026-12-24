@@ -3,7 +3,7 @@
 const {sin, cos, atan2, hypot, exp, min, max, abs, PI} = Math;
 const size = 240;
 const center = 120;
-const patterns = new Set(['oil','vortex','bloom','lava','weave','melt',
+const patterns = new Set(['oil','vortex','bloom','weave','melt',
   'aurora','shell','silk','solar','free']);
 export const isPattern = mode => patterns.has(mode);
 
@@ -11,7 +11,9 @@ export function makePatternTouch(output, sample) {
  const result = output.createImageData(size, size);
  let origin, point, down, dragging, tapped, hold, dx, dy, turn, rotation, aimX, aimY;
 
+ let swirl=null;
  function reset() {
+  swirl=null;
   origin = point = null;
   tapped = -Infinity;
   dragging = false;
@@ -58,6 +60,7 @@ export function makePatternTouch(output, sample) {
   }
   const age = max(0,(now-tapped)/1000);
   const pulse = age<.92 ? sin(min(1,age/.09)*PI/2)*(1-age/.92)**1.6 : 0;
+  swirl=null;
   // Free play uses the full material response without an additional pattern.
   if (mode==='free' || hold+abs(dx)+abs(dy)+abs(turn)+pulse<.001) {
    output.drawImage(src.canvas,0,0);
@@ -70,6 +73,7 @@ export function makePatternTouch(output, sample) {
   const at = hypot(aimX-center,aimY-center);
   const phase = pose?.phase ?? 0;
   const time = now/1000;
+  if(mode==='vortex')swirl={x:aimX,y:aimY,angle:pulse*1.6+hold*(1.9+.32*sin(time*4))+dx*1.6-dy};
   for (let x=0; x<size; x++) {
    const u=x-center, w=x-aimX;
    const column=exp(-w*w/2400);
@@ -88,15 +92,9 @@ export function makePatternTouch(output, sample) {
       break;
      }
      case 'vortex': {
-      const spin=near*(pulse*1.6+hold*(1.9+.32*sin(time*4))+dx*1.6-dy);
+      const spin=near*swirl.angle;
       sx=aimX+w*cos(spin)-h*sin(spin);
       sy=aimY+w*sin(spin)+h*cos(spin);
-      break;
-     }
-     case 'lava': {
-      const buoyancy=exp(-(w*w+(h+hold*22)**2)/1500);
-      sx-=buoyancy*(dx*32+w*(pulse*.48+hold*.28));
-      sy+=buoyancy*(pulse*21+hold*(35+5*sin(time*4))-dy*30);
       break;
      }
      case 'weave': {
@@ -167,5 +165,10 @@ export function makePatternTouch(output, sample) {
   }
   output.putImageData(result,0,0);
  }
- return {reset,start,move,end,draw};
+ function sourcePoint(p){
+  if(!swirl)return p;
+  const u=p.x-swirl.x,v=p.y-swirl.y,angle=swirl.angle*exp(-(u*u+v*v)/3100);
+  return {x:swirl.x+u*cos(angle)-v*sin(angle),y:swirl.y+u*sin(angle)+v*cos(angle)};
+ }
+ return {reset,start,move,end,draw,sourcePoint};
 }

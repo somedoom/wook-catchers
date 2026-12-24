@@ -71,11 +71,14 @@ with sync_playwright() as w:
  report[mode]=stats;
  }
  // A buoyant material must move in matching directions in reflected cells.
- src.fillStyle='black';src.fillRect(0,0,240,240);src.fillStyle='#cd7';
- for(let x=0;x<240;x+=8)for(let y=0;y<240;y+=8)src.fillRect(x+2,y+2,4,4);
- const original=pixels(src);
  for(const grid of [2,3,4,5,6]){
   const side=240/grid,seam=side*Math.floor(grid/2);
+  src.fillStyle='black';src.fillRect(0,0,240,240);src.fillStyle='#cd7';
+  for(let x=0;x<240;x+=8)for(let y=0;y<240;y+=8)src.fillRect(x+2,y+2,4,4);
+  // Eight pixels is both the repeat period and a full two-tile pan.
+  // Preserve the grid and add a symmetric non-repeating landmark.
+  src.fillStyle='#fff';src.fillRect(seam-2,0,4,240);
+  const original=pixels(src);
   const finger={x:seam-side*.3,y:seam-side*.3};
   for(const gesture of ['tap','hold','swipe']){
    tool.reset('tiles');tool.start(finger,0);

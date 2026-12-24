@@ -31,7 +31,8 @@ TouchView view{MaterialTouch::Mode::Free,1,10};
 alignas(MaterialTake) uint8_t takeStorage[sizeof(MaterialTake)];
 MaterialTake* take=nullptr;
 uint16_t current=MixFrame::noFrame;
-double gestureUntil=-1;
+double gestureUntil=-1,tiltUntil=-1;
+TouchPoint gravity{};
 bool blended=false,heldMirror=false;
 
 bool readInput(const void*,uint32_t offset,uint8_t* bytes,size_t count) {
@@ -112,7 +113,7 @@ void wook_reset_touch() {
     gesture=MaterialTouchSession{&(*irisTouches)[0],&(*irisTouches)[1]};
   } else gesture=MaterialTouchSession{};
   previousResponse={};
-  gestureUntil=-1;heldMirror=false;
+  gestureUntil=tiltUntil=-1;heldMirror=false;gravity={};
 }
 
 int wook_open(uint32_t size) {
@@ -134,6 +135,18 @@ uint32_t wook_frames() { return take?take->frames():0; }
 
 uint32_t wook_mirror() {
   return current!=MixFrame::noFrame && MaterialTouch::flatMirror(view.mode);
+}
+
+uint32_t wook_fluid() {
+  using Mode=MaterialTouch::Mode;
+  return current!=MixFrame::noFrame &&
+      (view.mode==Mode::Lava || view.mode==Mode::Free || view.mode==Mode::Vortex);
+}
+
+void wook_tilt(double x,double y,double now) {
+  if (!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(now)) return;
+  if (gravity.x!=x||gravity.y!=y) tiltUntil=now+1900;
+  gravity={binding(x,-1,1),binding(y,-1,1)};
 }
 
 void wook_touch(uint32_t kind,double x,double y,double now) {
@@ -159,13 +172,13 @@ int wook_render(uint32_t position,double now,double dt) {
   if (!heldMirror && position!=current && !renderFrame(position)) return 0;
   const ColourGrade finish(take->outgoing().settings().finishGrade);
   const auto& base=blended?combined:first;
-  if (now>gestureUntil) {
+  if (now>gestureUntil&&!(wook_fluid()&&(gravity.x||gravity.y||now<tiltUntil))) {
     // The final grade still applies on a frame with no playback contact.
     for (size_t i=0; i<base.size(); ++i) output[i]=finish.apply(base[i]);
     return 1;
   }
   gesture.follow(view,now);
-  gesture.advance(now,std::min(100.0,dt),response,previousResponse);
+  gesture.advance(now,std::min(100.0,dt),response,previousResponse,gravity);
   if (gesture.needsIrisRaster()) {
     gesture.draw(base.data(),output.data(),scratch.data(),irisTouchScratch,response,previousResponse);
     for (auto& pixel : output) pixel=finish.apply(pixel);

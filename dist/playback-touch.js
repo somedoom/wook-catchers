@@ -56,6 +56,7 @@ export function createPlaybackTouch(output) {
   if(mirrorForces[mode])return mirror.start(point,now);
   if(mode!=='ambient'&&mode!=='iris')motion.start(point,now);
   if(mode==='melt')grains.start(point);
+  if(mode==='lava')return;
   if(isPattern(mode))return pattern.start(point,now);
   if(usesSpecial())return special.start(point,now);
   if(mode==='iris')return iris.start(point,now);
@@ -155,7 +156,9 @@ export function createPlaybackTouch(output) {
    return;
   }
   const strength=mode==='ripple'?rippleStrength*.65:mode==='color'?1:usesGaze()?.32:.58;
-  source=motion.draw(source,now,elapsed,profile,strength);
+  const fluid=mode==='lava'||mode==='free'||mode==='vortex';
+  source=motion.draw(source,now,elapsed,profile,strength,1,mode==='lava',fluid?sensor:null);
+  if(mode==='lava'){output.drawImage(source.canvas,0,0);return;}
   if(isPattern(mode))return pattern.draw(source,now,elapsed,mode,pose);
   if(usesSpecial())return special.draw(source,now,elapsed,mode);
   if(mode==='iris')return iris.draw(source,now,particles,profile);
@@ -315,7 +318,12 @@ export function createPlaybackTouch(output) {
   output.putImageData(result,0,0);
  }
 
- return {start, move, end, reset, draw, setStrength(value){rippleStrength=value;}};
+ function sourcePoint(p){
+  if(mirrorForces[mode])return mirror.sourcePoint(p);
+  if(mode==='vortex')return motion.sourcePoint(pattern.sourcePoint(p));
+  return mode==='lava'||mode==='free'?motion.sourcePoint(p):p;
+ }
+ return {start, move, end, reset, draw, sourcePoint, setStrength(value){rippleStrength=value;}};
 }
 
 function samplePixel(source, dest, index, x, y, mix) {

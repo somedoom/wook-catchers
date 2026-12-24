@@ -99,8 +99,8 @@ export const playbackModes = {
  },
  lava: {
   tap:'Pop a lobe upward.',
-  hold:'Lift a swaying bubble of material.',
-  drag:'Guide the rising lobe.'
+  hold:'Hold to lift a plume.',
+  drag:'Pull the mix along your stroke. Turn on Phone tilt to tip the whole mix.'
  },
  tiles: {
   tap:'Tap to nudge the reflections across the grid.',

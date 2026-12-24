@@ -1,3 +1,4 @@
+import {tiltVector} from './tilt.js';
 const FPS=12; // WOOK display frames per second.
 
 const $=id=>document.getElementById(id);
@@ -20,7 +21,44 @@ let count=0,frame=0,shown=-1,lastRequest=-Infinity,playing=false;
 let started=0,offset=0,busy=false,token=0,filename='';
 let pointer=null,keyDown=false,touchUntil=-Infinity;
 let mirror=false,frozen=false,fraction=0;
+// Share the Studio screen orientation convention, including the offline pack.
+const tiltButton=$('fluidTilt');
+let gravity=null,tiltUntil=-Infinity,tiltRequest=0,sensing=false,timeout;
+function tiltOff(){
+ ++tiltRequest;clearTimeout(timeout);
+ removeEventListener('deviceorientation',orient);
+ if(gravity)tiltUntil=performance.now()+1900;
+ gravity=null;sensing=false;
+ tiltButton.setAttribute('aria-pressed','false');
+ tiltButton.textContent='Phone tilt';
+}
+function orient(event){
+ if(!sensing||!Number.isFinite(event.beta)||!Number.isFinite(event.gamma))return;
+ const g=tiltVector(event.beta,event.gamma,screen.orientation?.angle??window.orientation??0);
+ if(!gravity)gravity=g;
+ else{gravity.x+=(g.x-gravity.x)*.27;gravity.y+=(g.y-gravity.y)*.27;}
+ tiltUntil=performance.now()+1900;
+}
+tiltButton.onclick=async()=>{
+ if(sensing)return tiltOff();
+ const request=++tiltRequest;
+ function unavailable(){
+  if(request!==tiltRequest)return;
+  tiltOff();tiltButton.textContent='No sensor';
+ }
+ try{
+  const api=window.DeviceOrientationEvent;
+  if(!api||api.requestPermission&&await api.requestPermission()!=='granted')return unavailable();
+  if(request!==tiltRequest)return;
+  sensing=true;
+  tiltButton.setAttribute('aria-pressed','true');
+  tiltButton.textContent='Stop tilt';
+  addEventListener('deviceorientation',orient);
+  timeout=setTimeout(()=>{if(!gravity)unavailable();},2000);
+ }catch{unavailable();}
+};
 function releaseControls(){
+ tiltOff();tiltUntil=-Infinity;tiltButton.hidden=true;
  const id=pointer;
  pointer=null;keyDown=frozen=mirror=false;fraction=0;touchUntil=-Infinity;
  if(id!==null&&display.hasPointerCapture(id))display.releasePointerCapture(id);
@@ -102,6 +140,8 @@ worker.onmessage=({data})=>{
  }
  if(data.type==='draw'){
   context.putImageData(new ImageData(data.pixels,size,size),0,0);
+  if(!data.fluid&&!tiltButton.hidden)tiltOff();
+  tiltButton.hidden=!data.fluid;
   shown=data.frame;mirror=data.mirror;display.dataset.frame=shown;busy=false;
   if(playing)showPosition(shown);
  }
@@ -132,10 +172,10 @@ function animate(now){
  requestAnimationFrame(animate);
  if(!count||busy||now-lastRequest<1000/30-1)return;
  if(playing&&!frozen)frame=(offset+Math.floor(Math.max(0,now-started)*FPS/1000))%count;
- if(frame===shown&&now>touchUntil)return;
+ if(frame===shown&&now>touchUntil&&now>tiltUntil)return;
  const elapsed=Number.isFinite(lastRequest)?Math.min(100,now-lastRequest):0;
  lastRequest=now;busy=true;
- worker.postMessage({type:'draw',token,frame,now,elapsed});
+ worker.postMessage({type:'draw',token,frame,now,elapsed,tiltX:gravity?.x,tiltY:gravity?.y});
 }
 requestAnimationFrame(animate);
 

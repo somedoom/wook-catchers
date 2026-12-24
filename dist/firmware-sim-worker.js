@@ -38,9 +38,10 @@ self.onmessage=async ({data})=>{
   }
   if(type==='clear')engine.wook_reset_touch();
   if(type==='draw'){
+   engine.wook_tilt(data.tiltX??0,data.tiltY??0,data.now);
    if(!engine.wook_render(data.frame,data.now,data.elapsed))throw Error('Cannot render frame');
    const pixels=new Uint8ClampedArray(engine.memory.buffer,engine.wook_pixels(),rasterBytes).slice();
-   self.postMessage({type,token,frame:data.frame,mirror:!!engine.wook_mirror(),pixels},[pixels.buffer]);
+   self.postMessage({type,token,frame:data.frame,mirror:!!engine.wook_mirror(),fluid:!!engine.wook_fluid(),pixels},[pixels.buffer]);
   }
  }catch{
   self.postMessage({type:'error',token});

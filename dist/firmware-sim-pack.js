@@ -11,11 +11,11 @@ export async function offlineSimulator(){
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(binary);
  }
- const [html,css,app,worker,wasm,font,notices,fontNotice]=await Promise.all([
+ const [html,css,app,worker,wasm,font,notices,fontNotice,tilt]=await Promise.all([
   asset('firmware-sim.html'),asset('firmware-sim.css'),asset('firmware-sim.js'),
   asset('firmware-sim-worker.js','arrayBuffer'),asset('firmware-sim.wasm','arrayBuffer'),
   asset('assets/paint-desk/silkscreen.ttf','arrayBuffer'),asset('firmware-sim-notices.txt'),
-  asset('assets/paint-desk/OFL.txt')
+  asset('assets/paint-desk/OFL.txt'),asset('tilt.js','arrayBuffer')
  ]);
  const doc=new DOMParser().parseFromString(html,'text/html');
  const style=doc.createElement('style');
@@ -33,7 +33,7 @@ export async function offlineSimulator(){
  }
  const script=doc.createElement('script');
  script.type='module';
- script.textContent=app.replace(/<\/script/gi,'<\\/script');
+ script.textContent=app.replace('./tilt.js','data:text/javascript;base64,'+base64(tilt)).replace(/<\/script/gi,'<\\/script');
  doc.querySelector('script[src]').replaceWith(script);
 
  const rights=doc.createElement('details'),heading=doc.createElement('summary'),text=doc.createElement('pre');

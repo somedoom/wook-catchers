@@ -1,6 +1,6 @@
 # Pendant firmware verification
 
-The Studio download page serves 56 kits for seven Waveshare profiles. Each contains the editable sketch, build recipe, guarded installer and tests. Rebuild a changed sketch in its extracted kit, update the archive and chooser metadata, and send the candidate through review.
+The Studio download page serves 56 kits for seven Waveshare profiles. Each contains the editable sketch, build recipe, guarded installer and tests. All of them come from one source tree in [kits/](kits/README.md). Edit that, run its build command and send the candidate through review. Never edit a ZIP by hand.
 
 ## Local and GitHub checks
 

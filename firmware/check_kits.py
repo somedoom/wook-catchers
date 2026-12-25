@@ -11,22 +11,10 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
 from flash_guard import APP_OFFSET, PARTITION_OFFSET, load_release, validate_image
+from kits.build import BOARDS, VARIANTS, check_sources
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = {
-    '1.28': 16,
-    '1.32': 8,
-    '1.43C': 8,
-    '1.43-B-SH8601': 16,
-    '1.43-B-CO5300': 16,
-    '1.75': 16,
-    '1.75C': 32,
-}
-VARIANTS = [
-    'Chumbii', 'Chumbii + Orbit Explorer', 'Chumbii + Ouroboros',
-    'Chumbii + Orbit Explorer + Ouroboros', 'Loops only', 'Orbit Explorer',
-    'Ouroboros', 'Orbit Explorer + Ouroboros',
-]
+PROFILES = {profile: board['flash'] for profile, board in BOARDS.items()}
 
 
 def check(condition, message):
@@ -126,6 +114,11 @@ def main():
     expected_archives = {f'{profile}-{i}.zip' for profile in PROFILES for i in range(len(VARIANTS))}
     actual_archives = {path.name for path in (ROOT / 'dist/firmware-kits').glob('*.zip')}
     check(actual_archives == expected_archives, 'Missing or unexpected firmware kits')
+    try:
+        check_sources()
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
+    print('PASS kits match firmware/kits/source', flush=True)
     for profile in ([args.profile] if args.profile else PROFILES):
         check(len(kits[profile]) == len(VARIANTS), f'{profile} has incomplete variant coverage')
         for index, entry in enumerate(kits[profile]):

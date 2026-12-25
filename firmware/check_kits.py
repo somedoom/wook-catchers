@@ -63,6 +63,11 @@ def unpack(path, title, dest):
             output.chmod((info.external_attr >> 16) & 0o777)
         for script in ('Install firmware.command', 'Restore Backup.command', 'build.sh'):
             check((dest / script).stat().st_mode & 0o100, f'{script} lacks execute permission')
+        # Each launcher must call a file that ships beside it.
+        for script in (*dest.glob('*.command'), *dest.glob('*.cmd')):
+            text = script.read_text()
+            for name in re.findall(r'(?:%~dp0|"\./)([^"%]+\.(?:cmd|command))"', text):
+                check((dest / name).is_file(), f'{script.name} calls {name}, which is not in the kit')
 
 
 def check_kit(profile, index, entry, jpeg_src, rebuild):

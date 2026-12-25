@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0Install Chumbii.cmd" --restore
+call "%~dp0Install firmware.cmd" --restore

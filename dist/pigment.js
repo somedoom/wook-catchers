@@ -42,7 +42,7 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
    else if(shape==='film'){
     if(r2>=1)continue;
     const r=sqrt(r2);
-    bump=.025*(1-r2)+.83*Math.exp(-((r-.89)**2)/.003)+.3*Math.exp(-((u+.3)**2+(v+.50)**2)/.024);
+    bump=.051*(1-r2)+.76*Math.exp(-((r-.89)**2)/.007)+.41*Math.exp(-((u+.3)**2+(v+.50)**2)/.024);
    }else{
     if(r2>=1)continue;
     bump=fluid?(1-r2)**2:shape==='haze'?(1-r2)**2:sqrt(1-r2)*(1-r2*.52);
@@ -140,7 +140,7 @@ export function makePigment(){
 
  const c=document.createElement('canvas');c.width=c.height=S;
  const ctx=c.getContext('2d'),image=ctx.createImageData(S,S),out=image.data;
- function shade(base,t,physics,fold,mode){
+ function shade(base,t,physics,fold,mode,recordCoverage=true){
   workHeight.fill(0);out.fill(0);tints.fill(0);
   if(hasMetal){metal.fill(0);metalTints.fill(0);hasMetal=false;}
   if(!physics.paint(workHeight,workIds,finish,lay,tints)){ctx.clearRect(0,0,S,S);return c;}
@@ -160,9 +160,9 @@ export function makePigment(){
    if(mat===5){
     // Thin suspended wisps scatter lavender light. Dense cores absorb it.
     const transmission=Math.exp(-h*.59),opacity=1-Math.exp(-h*1.48);
-    out[i*4]=66+133*transmission+bg[i*4]*.075;
-    out[i*4+1]=35+112*transmission+bg[i*4+1]*.065;
-    out[i*4+2]=147+103*transmission+bg[i*4+2]*.075;
+    out[i*4]=51+185*transmission+bg[i*4]*.075;
+    out[i*4+1]=24+164*transmission+bg[i*4+1]*.065;
+    out[i*4+2]=161+90*transmission+bg[i*4+2]*.075;
     if(tints[i]){
      for(let k=0;k<3;k++){
       const channel=tints[i]>>(16-k*8)&255;
@@ -193,7 +193,7 @@ export function makePigment(){
     let pigment=color[k]*(.21+.70*light+.22*caustic);
     let glass=opts[1]*(.66-.28*fill),highlight=shine*196+caustic*(17+13*fresnel);
     if(mat===0){pigment=[47,144,63][k]*(.18+.92*light)+[55,63,-11][k]*caustic;glass=.37+.19*(1-fill);highlight=shine*140+caustic*15+pocket*45;}
-    if(mat===17){pigment=[109,208,190][k]*(.56+.44*light);glass=.38+.13*n;highlight+=28+(1-n)*83;}
+    if(mat===17){pigment=[78,218,208][k]*(.56+.44*light);glass=.38+.13*n;highlight+=17+(1-n)*92;}
     if(mat===8){
      const ribbon=max(0,1-abs(nx*.72+ny*.48+.21)*5);
      pigment=[11,12,32][k]+[59,84,196][k]*ribbon+[71,39,99][k]*fresnel;
@@ -203,8 +203,8 @@ export function makePigment(){
     if(mat===7){pigment=[92,166,207][k]*(.55+.50*light)+[45,44,38][k]*fresnel;highlight+=50*caustic;}
     if(mat===9){const star=max(0,cos(t*2.8+finish[i]))**12;pigment=[245,196,147][k]+[5,29,90][k]*cos(finish[i]);highlight=star*105+shine*42;glass=.16;}
     if(mat===10){
-      pigment=[12,134,102][k]*(.19+.73*light+.12*caustic);
-      glass=.16;highlight=shine*178+caustic*8+fresnel*19;
+      pigment=[10,158,113][k]*(.19+.73*light+.12*caustic);
+      glass=.16;highlight=shine*184+caustic*13+fresnel*24;
     }
     if(mat===11){pigment=color[k]*(.48+.34*light)+[25,9,14][k]*fresnel;highlight*=.51;}
     if(mat===12){pigment=([210,197,203][k]+19*cos(k*2+nx*2.6+ny*1.7+h*.18))*(.54+.53*light);glass=.22;highlight=shine*115+23*fresnel;}
@@ -220,7 +220,7 @@ export function makePigment(){
     lava(physics.bodies,out,workIds,t,mode===6);
   }
   ctx.putImageData(image,0,0);
-  drawBodies(ctx,physics.bodies,workIds,out);
+  drawBodies(ctx,physics.bodies,workIds,out,recordCoverage);
   return c;
  }
  return {shade,ids:workIds,rgba:out};
@@ -232,7 +232,7 @@ function makeBodyLayer(){
   const layer=document.createElement('canvas');
   layer.width=layer.height=S;
   const ctx=layer.getContext('2d',{willReadFrequently:true});
-  return (target,bodies,ids,pixels)=>{
+  return (target,bodies,ids,pixels,recordCoverage)=>{
     for(const mat of [10,13,ANEMONE,KOI]){
       const group=bodies.filter(b=>b.mat===mat);
       if(!group.length)continue;
@@ -249,6 +249,9 @@ function makeBodyLayer(){
         ctx.restore();
       });
       target.drawImage(layer,0,0);
+      // Live painting picks from the simulation. Only captured touchback
+      // and the grain bed need a pixel-by-pixel material map.
+      if(!recordCoverage)continue;
       const mask=ctx.getImageData(0,0,S,S).data;
       for(let i=3;i<mask.length;i+=4){
         if(mask[i]>0){

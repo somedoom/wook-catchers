@@ -1,4 +1,5 @@
 import {neutralColour,packColour,naturalColour} from './colour.js';
+const meltTick=now=>Math.round(now*100);
 export const FPS=12;
 export const blends=[
  ['Crossfade','Feather one clip into the next.','crossfade'],
@@ -8,27 +9,28 @@ export const blends=[
 export function captureFrame(canvas){
  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),'image/webp',.94));
 }
-export function makeTimeline(clips,glowPhase){
- const valid=clips.filter(c=>c.length);
- const overlap=valid.map((clip,i)=>{
-  // The opening is a real sample. Only cuts *inside* the take overlap.
-  if(i===valid.length-1)return 0;
-  const next=valid[i+1],limit=Math.min(16,Math.floor(clip.length/3),Math.floor(next.length/3));
+export function chooseOverlaps(lengths,phase,wrap=true){
+ return lengths.map((length,i)=>{
+  if(!wrap&&i===lengths.length-1)return 0;
+  const next=(i+1)%lengths.length,limit=Math.min(16,Math.floor(length/3),Math.floor(lengths[next]/3));
   let best=Math.min(6,limit),score=Infinity;
-  // Line up the light pulses across a cut. This prevents a bright bell
-  // crossfading into a dark one half a beat away.
-  const start=glowPhase?.get(next[0]);
+  // Line up the light pulses across a cut, including the wrap.
+  const start=phase(next,0);
   if(start!==undefined)for(let n=1;n<=limit;n++){
-   const end=glowPhase.get(clip[clip.length-n]);
+   const end=phase(i,length-n);
    if(end===undefined)continue;
    const delta=Math.abs(end-start),error=Math.min(delta,1-delta)+.012*Math.abs(n-6);
    if(error<score){best=n;score=error;}
   }
   return best;
  });
+}
+export function makeTimeline(clips,glowPhase,{wrap=false}={}){
+ const valid=clips.filter(c=>c.length);
+ const overlap=chooseOverlaps(valid.map(clip=>clip.length),(i,n)=>glowPhase?.get(valid[i][n]),wrap);
  const list=[];
  valid.forEach((clip,i)=>{
-  const incoming=i?overlap[i-1]:0,out=overlap[i],next=valid[i+1];
+  const incoming=overlap[(i+valid.length-1)%valid.length],out=overlap[i],next=valid[(i+1)%valid.length];
   for(let n=incoming;n<clip.length;n++){
    const k=n-(clip.length-out);
    list.push({a:clip[n],b:k>=0?next[k]:null,t:k>=0?(k+1)/(out+1):0,clip:i});
@@ -86,43 +88,180 @@ export async function showFrame(ctx,frame,style){
  ctx.restore();
 }
 // Version 1 commands occupy four bytes, including their opcode.
-const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21 };
+const command = { wait: 0, stamp: 1, line: 2, origin: 3, material: 4, mode: 5, reset: 6, rim: 7, fold: 8, colour: 9, size: 10, gaze: 11, blink: 12, eyePose: 13, tint: 14, naturalTint: 15, palette: 16, swatch: 17, phase: 18, pop: 19, tempo: 20, grid: 21, clock: 22, physics: 23, brushDetail: 24, brushFine: 25, gripX: 26, gripY: 27, gripDx: 28, gripDy: 29, focusX: 30, focusY: 31, footprintX: 32, footprintY: 33, footprintArea: 34, display: 35, vortexHold: 36, meltDraw: 37, meltTiles: 38, meltBirth: 39, eyeX: 40, eyeY: 41, eyeBlink: 42, eyeFocus: 43, irisStart: 44, irisStep: 45, irisPop: 46, irisKick: 47, irisGlow: 48, bloomOpen: 49, bloomStroke: 50, bloomTick: 51, bloomDraw: 52, bloomSeal: 53, bloomPop: 54, releasePaint: 55, jellyGlow: 56 };
 
-export function makeLoopRecording(initial) {
- const clips = [];
- let pending = [], previous = null;
- let brushSize = initial.materialSize ?? 100;
- function add(type, a = 0, b = 0, c = 0) {
-  pending.push(command[type], a, b, c);
+function makeClipCapture() {
+ const clips=[];
+ let pending=[];
+ return {clips,
+  add(type,a,b,c){pending.push(command[type],a,b,c);},
+  mark(){return {bytes:pending,offset:pending.length};},
+  pending(){return pending.slice();},
+  capture(newClip,draw,glow){
+   if(newClip||!clips.length)clips.push({ticks:0,nextTick:0,bytes:[]});
+   const clip=clips.at(-1);
+   if(glow!==undefined)(clip.glow??=[])[clip.ticks]=glow;
+   if(pending.length){
+    const delay=clip.ticks-clip.nextTick;
+    if(delay>0xffffff)throw new RangeError('Loop clip is too long.');
+    if(delay)clip.bytes.push(command.wait,delay&255,(delay>>>8)&255,delay>>>16);
+    if(draw?.bytes===pending){
+     draw.bytes=clip.bytes;
+     draw.offset+=clip.bytes.length;
+    }
+    for(const byte of pending)clip.bytes.push(byte);
+    clip.nextTick=clip.ticks;
+    pending=[];
+   }
+   clip.ticks++;
+  }
+ };
+}
+
+export function makeLoopRecording(initial,{timed=false,traceOnly=false}={}) {
+ const legacy=traceOnly?null:makeClipCapture();
+ let trace=timed?makeClipCapture():null, traceCues=0, captured=0, previous=null, tracePrevious=null;
+ let brushSize=initial.materialSize??100,lastDraw=null;
+ function traceCue(type,a=0,b=0,c=0) {
+  if(!trace)return;
+  if(++traceCues>65536){trace=null;return;}
+  trace.add(type,a,b,c);
+ }
+ function add(type,a=0,b=0,c=0) {
+  legacy?.add(type,a,b,c);
+  if(type!=='tempo'&&type!=='gaze'&&type!=='blink'&&type!=='eyePose')traceCue(type,a,b,c);
+ }
+ function meltTime(type,now) {
+  // Subtract quantized absolute ticks so draw and birth agree with the
+  // live tile clock even when the recording straddles a rounding boundary.
+  const units=meltTick(now)-meltTick(initial.meltOrigin);
+  if(!Number.isInteger(units)||units<0||units>0xffffff){trace=null;return;}
+  traceCue(type,units&255,units>>>8&255,units>>>16);
+ }
+ function meltSample(left,top,right,bottom,now) {
+  if(left>=right||top>=bottom)return;
+  const bounds=left|top<<6|right<<12|bottom<<18;
+  traceCue('meltTiles',bounds&255,bounds>>>8&255,bounds>>>16);
+  meltTime('meltBirth',now);
+ }
+ function clock(dt) {
+  const units=Math.round(dt*1e8);
+  traceCue('clock',units&255,(units>>>8)&255,units>>>16);
+ }
+ function physics(steps,advanceFlow) {
+  traceCue('physics',steps,Number(advanceFlow));
+ }
+ function scalar(type,value) {
+  const units=Math.round(value*65536);
+  traceCue(type,units&255,(units>>>8)&255,units>>>16);
+ }
+ function irisStart(){traceCue('irisStart');}
+ function irisStep(steps){traceCue('irisStep',steps);}
+ function irisPop(x,y,r,site) {
+  legacy?.add('pop',x,y,r);
+  traceCue('irisPop',site);
+ }
+ function eyeState({x,y,blink,pressure}) {
+  scalar('eyeX',x);scalar('eyeY',y);
+  scalar('eyeBlink',blink*16);scalar('eyeFocus',pressure*16);
+ }
+ function irisScatter(type,amount) { scalar(type,amount*16); }
+ function grip({x,y,dx,dy}) {
+  scalar('gripX',x);scalar('gripY',y);
+  scalar('gripDx',dx+14);scalar('gripDy',dy+14);
+ }
+ function focus(x,y) {
+  scalar('focusX',x);scalar('focusY',y);
+ }
+ function footprint({left,right,top,bottom,coverage}) {
+  traceCue('footprintX',left,right<0?240:right);
+  traceCue('footprintY',top,bottom<0?240:bottom);
+  traceCue('footprintArea',coverage&255,(coverage>>>8)&255,coverage>>>16);
  }
  function position(point) {
   return [point.x, point.y].map(value => Math.max(0, Math.min(239, Math.round(value))));
  }
- function brush(point, pressure, from, rim, size=brushSize) {
+ function tracePosition(type,point,pressure=0) {
+  const x=Math.round(point.x),y=Math.round(point.y),p=Math.round(pressure*255);
+  const detail=value=>Math.max(-32768,Math.min(32767,Math.round(value*65536)))+32768;
+  const dx=detail(point.x-x),dy=detail(point.y-y),dp=detail(pressure*255-p);
+  traceCue('brushDetail',dx>>>8,dy>>>8,dp>>>8);
+  if((dx|dy|dp)&255)traceCue('brushFine',dx&255,dy&255,dp&255);
+  traceCue(type,x,y,p);
+ }
+ function brush(point,pressure,from,rim,size=brushSize,vortexHold=false) {
   if(size!==brushSize){add('size',size);brushSize=size;}
-  const [x, y] = position(point);
-  if (from) {
-   const [fromX, fromY] = position(from);
-   if (previous?.[0] !== fromX || previous?.[1] !== fromY) add('origin', fromX, fromY);
+  pressure=Math.max(0,Math.min(1,pressure));
+  const [x,y]=position(point);
+  if(from){
+   const [fromX,fromY]=position(from);
+   if(previous?.[0]!==fromX||previous?.[1]!==fromY)legacy?.add('origin',fromX,fromY,0);
+   if(trace&&(tracePrevious?.x!==from.x||tracePrevious?.y!==from.y))
+    tracePosition('origin',from);
   }
-  if (rim) add('rim');
-  add(from ? 'line' : 'stamp', x, y, Math.round(255 * Math.max(0, Math.min(1, pressure))));
-  previous = [x, y];
- }
- function capture(newClip) {
-  if (newClip || !clips.length) clips.push({ ticks: 0, nextTick: 0, bytes: [] });
-  const clip = clips.at(-1);
-  if (pending.length) {
-   const delay = clip.ticks - clip.nextTick;
-   if (delay > 0xffffff) throw new RangeError('Loop clip is too long.');
-   if (delay) clip.bytes.push(command.wait, delay & 255, (delay >>> 8) & 255, delay >>> 16);
-   for (const byte of pending) clip.bytes.push(byte);
-   clip.nextTick = clip.ticks;
-   pending = [];
+  if(rim)add('rim');
+  const type=from?'line':'stamp';
+  legacy?.add(type,x,y,Math.round(255*pressure));
+  if(trace){
+   if(vortexHold)traceCue('vortexHold');
+   tracePosition(type,point,pressure);
+   tracePrevious={x:point.x,y:point.y};
   }
-  clip.ticks++;
+  previous=[x,y];
  }
- return { initial, clips, add, brush, capture };
+ function bloomOpen(inner){scalar('bloomOpen',inner);}
+ function bloomStroke(){traceCue('bloomStroke');}
+ function bloomTick(steps,shrink,sealed){traceCue('bloomTick',steps,Number(shrink)|Number(sealed)<<1);}
+ function bloomDraw(shape,properties=false){
+  if(!trace)return;
+  const point=trace.mark(),before=properties&&!traceOnly;
+  let display;
+  if(before){
+   if(lastDraw?.bytes!==point.bytes||lastDraw.offset!==point.offset-4){trace=null;return;}
+   display=point.bytes.splice(lastDraw.offset,4);
+  }
+  footprint(shape);
+  traceCue('bloomDraw',Number(properties));
+  if(display&&trace){
+   lastDraw=trace.mark();
+   lastDraw.bytes.push(...display);
+  }
+ }
+ function releasePaint(mask){traceCue('releasePaint',mask);}
+ function jellyGlow(beat){
+  const units=Math.round((beat%1+1)%1*16777216)&0xffffff;
+  traceCue('jellyGlow',units&255,(units>>>8)&255,units>>>16);
+ }
+ function bloomSeal(){traceCue('bloomSeal');}
+ function soapPop(x,y,r,index,count,bloom){
+  legacy?.add('pop',x,y,r);
+  traceCue(bloom?'bloomPop':'pop',index,count,0);
+ }
+ function draw(progress,expand) {
+  if(!trace)return;
+  lastDraw=trace.mark();
+  const eased=Math.round(progress*65535);
+  traceCue('display',eased&255,eased>>>8,expand?4:0);
+  if(!trace)lastDraw=null;
+ }
+ function freezeDraw() {
+  if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=1;
+ }
+ function capture(newClip,glow) {
+  legacy?.capture(newClip);
+  if(trace){
+   if(lastDraw)lastDraw.bytes[lastDraw.offset+3]|=2;
+   trace.capture(newClip,lastDraw,glow);
+   if(++captured===1)tracePrevious=null;
+   if(captured>720)trace=null;
+  }
+ }
+ return {initial,clips:legacy?.clips,add,brush,capture,clock,physics,grip,focus,footprint,draw,freezeDraw,meltTime,meltSample,eyeState,irisStart,irisStep,irisPop,irisScatter,
+  bloomOpen,bloomStroke,bloomTick,bloomDraw,bloomSeal,soapPop,releasePaint,jellyGlow,
+  pending(){return trace?.pending()??null;},
+  get origin(){return previous;},
+  get timedClips(){return timed?(trace?.clips??null):undefined;}
+ };
 }
 
 export function encodeLoop({ initial, clips }, style, finish=naturalColour()) {

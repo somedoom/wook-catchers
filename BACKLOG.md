@@ -4,9 +4,43 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## Soap bubble playback · local candidate
+
+New takes assign IDs to visible soap films and their reflected copies. A tap hides the selected film for this pass. Movement beyond six display pixels defers to the active gesture. Restart or automatic wrap restores it. Studio retains the map with each recorded frame. Pendant JPEGs carry a bounded WBP1 span map in APP15, inside the existing WT02 size and checksum. Players that skip the marker show the original image. Existing recordings without the map need a fresh take for playback pops. Test mixed-material backgrounds and small projected copies on hardware. Background restoration is an approximation on dense or translucent layers.
+
+## Fluid playback · local candidate
+
+- Hold to lift a plume in Lava lamp, then drag and reverse. During replay, **Phone tilt** moves the whole mix toward the low side in Lava lamp, Vortex and Free play. A level phone lets the mix settle.
+- Chrome checks cover both axes, fast reversals, mixed materials, picking through displaced pixels and return to rest. Check the throw and physical direction on a pendant before release.
+
+## Folding mirrors · local candidate
+
+- Kaleidoscope keeps its flowing lace and Crystal cave keeps its lit facets. The original look carries through recording and export. During replay a press on a mirror freezes the displayed picture, including a partially blended frame. Drag toward the centre or trace a circle to fold paired mirrors. Drag outward to open them and lift to return to the recording. The centre stays put. Holding still keeps the exact pose. Lifting resumes at the held point. Adjacent Mirror tiles slide in opposite directions.
+- Chrome checks compare the original colours and touch maps at six fold counts, 12 JPEG exports and all six tile grids. A coordinate pattern verifies every pixel through taps, holds, inward drags, reversals and release. A previously recorded frame retains its baked artwork.
+- On a compatible pendant, compare the two effects at rest, then hold near the rim, sweep inward, reverse a circle and release. Check the centre, clear edges and the first touch across a mode change.
+
+## Portable motion · local candidate
+
+- **Name on pendant** starts with the Studio name or the selected filename. Edit it just for this send, or leave it blank for a slot label. A receiver advertising NAME1 gets the name and 128 × 24 text mask before the usual frames. The optional packet takes 584 bytes of storage. Downloaded files stay unchanged.
+- **Checked with mock serial** — direct, saved and imported names, 48 Unicode characters, accents, emoji, packet checksums, rejection before sending any frames, and fallback to older receivers. On a physical pendant, check readability, persistence after restart and a near-full named transfer.
+- **Export → Pendant .bin** carries the finished 12 fps frames, mode, fold and grid settings, force parameters and projected material response. **Send .bin** opens a copy in a fresh browser. Direct and browser-saved sends negotiate receiver support. Commands, procedural checkpoints, legacy JPEG playback and existing ZIP contents remain available.
+- **Checked in Chrome with mock serial** — mixed Soap bubbles and Koi, Free play into Mirror tiles, generated return, byte-identical direct, saved and imported transfers, rejection of damaged files and older receiver fallback. The software checks cover all 21 mode programs. They do not establish identical motion on hardware.
+- **Next on a compatible pendant** — replay a mixed recording through a mirrored cut and the return. Try a tap, sustained drag, lift, tilt and sound. Check repeated sends near the storage limit and confirm old slots survive a rejected file.
+
 ## Public paint desk
 
 The public build has four work areas. Old audio links return to the full desk. Keep track selection, audio analysis and visualizers in the separate local prototype. Check the four phone navigation buttons and preserve active takes when switching views.
+
+## Round display and ready-made scenes · local candidate
+
+- **Painting speed** — reuse mirror angles until the fold count changes, skip interpolation of empty paint and precompute the three response channels for each material. Check that switching folds and erasing paint leave no stale colour or touch response.
+- **Paint** now chooses stroke size and spacing for the selected brush and projection. Moving Material size switches to manual control. Check Auto size for pendant to resume. Earlier strokes keep their size. The same recording commands carry the percentages. Clear the distance from the previous stroke on release so a large Moon jelly drag cannot leave an out-of-range opening checkpoint.
+- **Display** pairs the material lighting in Studio and the portable loop renderer. Kaleidoscope reuses symmetric projections while leaving touch in screen space. Live painting skips a material mask readback except where the grain simulation needs it. Recording retains the touch mask. The browser check covers all 120 shelf combinations, black starts and visible RGB565 strokes.
+- **Eyes** use the painted colours for layered iris fibres, a wavy inner ring and softly lit whites. A small reflection trails the gaze. Check sparse strokes, changing focus and blinking in all three eyes. Keep the pupil centre clear and reflections out of touch masks.
+- **Navi** opens in a separate window. Studio draws the wings, glow and woodland directly at 720 × 720 RGBA. Both render sizes use the same 240 × 240 motion and touch coordinates. The pendant path draws RGB565 at 240 × 240. Six eight-beat dances alternate strong strokes and glides. The far wing folds behind the glow. She rolls on alternating sides during free flight. Double-tap either half to cue a roll, tap once for colour or hold to guide her. Optional microphone input adds immediate pulses and adjusts the dance to the beat. Check both sizes across clock rollover, pointer alignment on small screens and microphone shutdown on pause, cancellation and hidden tabs. Keep the downloadable firmware kits separate.
+- **Ouroboros** carries a single travelling bend around the coil and keeps the same joints when play begins. Inner mandala layers fade in at the centre. Check rapid bites, a held start, release and the return to the rim.
+- **Orbit Explorer** distinguishes parking from a flick, accounts for moving stars and shows where a throw crosses a well. Check gold charge, the outward transfer, free flybys, and nested views during linked and onward travel.
+- **Next on hardware** compare short and long drags, first response after a tap, frame pacing through successive bites and dense mixed loops. Confirm colour and fine detail at actual size. Browser and host comparisons alone cannot establish physical touch latency.
 
 ## December 21, 2026 · Local audio mixer
 
@@ -23,6 +57,46 @@ Export accepts a file name for downloads and browser saves. Firmware kit ZIPs ke
 ## Pendant flash safety
 
 The [firmware checks](firmware/README.md) validate the downloadable kits and exercise installer failure paths offline. Pending physical verification includes clean install, app-only update and interrupted-write recovery for each affected board profile. Record the exact binaries and board revisions tested before promoting a firmware change.
+
+## Native procedural loop playback
+
+New Pixel Melt takes record the public grain bed in rendered frames, including tilt and re-forming. Keep procedural export hidden for these takes until the receiver can reproduce the grain bed. Existing tile-based files still play in the simulator.
+
+The [portable loop prototype](firmware/procedural/README.md) generates Soap Bubbles, Glitter, Ink Drop, Lava, Moss Gel, Plasma, Sea Foam, Koi, Anemones and Moon Jellies from WOOK in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Pixel Melt, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze and Particle Iris. The materials exchange motion, refract together and respond independently to touches. Hot Lava can burst soap films. Native comparisons cover these materials and mixed playback across clip seams and wrap, animated palettes, touchback handoff and the three clip blends. Continue with exact Studio raster parity, broader mixed-scene comparisons, and physical display timing and verification. Ink Drop reconstructs wet paint from the brush and timing history before capture. The WOOK file can carry that history into an effect change and rebuild it during a backward seek. Sea Foam retains its opening raft, animated colour, drainage, and the small pulse from a collapsing film. Moss Gel restores its growing clumps and rebuilds their stems, leaves and dew as pressure changes. Plasma restores pole positions and brush links, regenerates live arcs, and exchanges force with conductive Glitter and growing Moss Gel. Koi restore their active school and coat deck and redraw their seeded markings, fins and scales as they swim. Anemones restore their form deck and joint motion and redraw all eight crown forms, including retraction from touch and bending from passing Koi and Lava. Very fine Koi markings and Anemone strokes preserve their ink weight as they cross display pixels. Moon Jellies restore their opening bell, arms and wake, follow Studio’s glow tempo and use the same phase-aligned clip seams. The portable stroke renderer rounds their bends and keeps overlapping turns filled. Mixed contacts transfer spin back to the bell, so later tentacle motion and Glitter coverage follow the Studio take. Particle Iris uses round dashes spaced along the curved eyelids. The three eye modes retain the sampled lens clipping used by accelerated Studio captures. Glass Eye and Feline Gaze draw both solid lids and their corneal reflections from the saved pose, including overlapping lid strokes during a blink. The sampled rendering path blends the soft arcs and tessellated glints over the iris, including partial image coverage along the lens rim. The browser simulator reproduces live mode and mirror-grid fades, including overlapping fades and reduced motion. Pixel Melt records the tile sampling geometry and rebuilds the visible paint from the procedural lead-in when capture starts with existing blocks. The browser firmware simulator opens supported WOOK files and accepts a Studio export directly. The simulator download stores the existing supported paint at the first captured frame, the Studio physics schedule and fractional brush inputs. Eligible saved loop exports now ship alongside the legacy command files in preset packs, with a self-contained offline simulator. Glass Eye captures the moving pose and rebuilds the painted lens and eyelids. Feline Gaze reconstructs its separate anchored particle simulation from procedural seeds and the opening paint state. Particle Iris shares that particle simulation and adds procedural grain lighting, scatter cues and playback touchback. Prism Bloom rebuilds layered petals from the paint that formed them, including rings retained from before capture. This covers all 12 selectable effects for all ten shelf materials. Physical pendant checks remain separate.
+
+Procedural exports retain the specific soap film Studio popped when two films overlap. Older exports still use their recorded position and radius. The installed pendant loop transfer remains a separate path.
+
+Pixel Melt retains the quantized alpha and premultiplied colour of the source texture as its tiles fade into falling drops. Browser comparisons still track differences in the live material that supplies those tiles.
+
+Plasma's thin channels and forks use the same directional ink coverage as Studio's hairlines. Crossing segments retain their additive light.
+
+Moss Gel rebuilds thin curved stems and leaf veins with the shared hairline coverage, using ordinary paint blending at their joins. The broader stems, leaf silhouettes and dew continue to come from the saved growth state.
+
+Eye playback touch uses a shared response for a single material and a projected response for mixed paint. During a recorded mode fade, touch follows the dominant clip and carries the outgoing material response through the handoff.
+
+Particle Iris now uses one edge per quadrant for its smallest grains in sampled captures. The highlights retain the same motion and lens clipping.
+
+Particle Iris places its sampled eyelid dots using the short chord lengths and rounded caps used in live Studio. The two dashed strokes stay separate through a blink.
+
+Live mode and mirror-grid fades now match Canvas opacity rounding and use subpixel interpolation through the final blend.
+
+Pixel Melt records and renders tile ages using the same hundredth-of-a-millisecond clock, including tiles carried in from before recording.
+
+Pixel Melt now records the tile ranges that Studio actually replaced. The renderer reconstructs the color and texture in those ranges from procedural paint.
+
+Koi coat, Anemone disc and Moon Jelly bell details now apply clipping to each paint operation, matching the order used by Studio.
+
+Moon Jelly keeps the gradient precision through screen blending and draws its bell rim and diameter as one path. Narrow stroke differences still vary with the Studio Canvas backend.
+
+Moon Jelly stores each tentacle coordinate at uniform subpixel precision in the same four bytes. This keeps more of the small changes in motion that move the glowing tips and nearby Glitter.
+
+Crowded Moon Jelly scenes now keep six bytes per tentacle coordinate and use Studio’s order of operations for each step. The 120-frame regression checks a crowded school through the original cut and loop wrap.
+
+The procedural path rasterizer now reuses the edges that cross each display row. This speeds up dense reef scenes while keeping their coverage and colors.
+
+Studio and new Moon Jelly exports now round each completed physics step to the same fine grid. The crowded full-minute regression stays aligned without adding saved poses. Versions 29 and 30 retain the existing command and checkpoint layout.
+
+Glass Eye replay now uses Studio’s fine-brush magnification for Moss Gel, Plasma and Sea Foam. The iris renderer shades only texture rows that the moving lids can reveal. Glass Eye replay also preserves paint along the edge of the rotated source copies that colour the iris. The sampled renderer reconstructs the solid Glass Eye and Feline Gaze lid strokes from their cubic curves and quantized outline vertices. Studio now applies Glass Eye brush inputs, gaze and timing at the precision already stored in WOOK. A live mixed-scene regression compares the tentacles and Glitter through taps, drags, holds and releases on phone and desktop.
 
 ## December 15, 2026
 
@@ -101,7 +175,7 @@ The paint desk has a top loop mixer and Chumbii launcher, two material shelves, 
 | Material movement during loop playback | Browser tested | One adaptive touchback follows the recorded mode in all 21 modes. Each has its own tap, hold and drag response. Preserve differences in weight, lift and drift across mixed materials. |
 | Particle Iris material playback | Browser tested | Bubble rims and glitter flakes stay together on tap, follow a hold and return to the moving iris on release. |
 | Feline Gaze | Browser tested | Material colours drive the iris. Preserve the slit, fine radial texture, reflected light and dilation. |
-| Prism Bloom | Browser tested | Layered refracting petals respond to touch and settle on release. |
+| Prism Bloom | Browser and simulator tested | Recorded and pre-existing rings preserve their paint, contraction, phase and touch response. |
 | Spiral Shell | Browser tested | A growing spiral with visible chambers responds to horizontal and vertical movement. |
 | Aurora | Browser tested | Flowing curtains of light follow a touch and relax after release. |
 | Crystal Cave | Browser tested | Faceted crystals respond to moving light and fold count. |
@@ -131,3 +205,7 @@ Chumbii pauses to inspect a tap, leans toward a slow stroke near his bell, and r
 The WebGPU tank opens with Aurelia’s original palette, bell, arms and swimming cycle. Drag Palette to shift the crown, inner bell, shaded faces of the center ribbons and glow together against the blue water. Out-of-range colors soften automatically. Two quick taps on his bell send seven colored pulses across his bell and frills before his usual palette returns. He turns bell-first toward a touch, and the rim brightens on the swim pulse. Both ends of the slider restore the original colors. The browser remembers the setting.
 
 Four translucent oral arms attach to the inner bell. Short, cupped frills gather above the longer folds and move with their seams. A shorter seam near each free end encourages a curl. Contraction feeds a traveling water jet. The upper folds cup inward first and the lower lips follow, then loosen during refill. The free frills clear the moving skirt through turns.
+
+### Local procedural USB transfer
+
+Send loop now negotiates WOOK1 on the procedural receiver. It sends the saved state-bearing WOOK recording when available and keeps the original command file readable. The existing LOOP1 devices receive the compatible frame path and show its touch limitation. The local Loop 4 receiver acknowledges a session load after checking the complete payload. The preview remains separate from the installed library.

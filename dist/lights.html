@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Navi · Wook Studio</title>
+  <link rel="icon" href="assets/paint-desk/navi.svg">
+  <link rel="stylesheet" href="preset-window.css?v=2">
+  <link rel="stylesheet" href="medusa.css">
+  <style>
+    .reading {font-size:14px;line-height:1.4}
+    .tools button {min-width:86px;min-height:42px}
+    .tools [aria-pressed=true] {background:#ffd7ee;box-shadow:var(--sink)}
+    body {--shade:#1c4c4b;--deep:#10152b}
+    canvas {cursor:crosshair}
+    @media(max-width:920px){
+      .tools button {flex:1}
+      .reading {min-height:58px}
+      section {height:max(280px,calc(100dvh - 212px))}
+    }
+    @media(max-width:610px){
+      .reading {min-height:78px}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="assets/paint-desk/navi.svg" alt="">Navi<i></i>
+    <a id="studio" href="./">Back to Studio</a>
+  </header>
+  <section>
+    <div class="medusa-window">
+      <div class="medusa-case">
+        <img src="assets/medusa-front.webp" alt="Blue Medusa Compact on a rainbow pixel cord" draggable="false">
+        <canvas class="display" width="720" height="720" tabindex="0" aria-label="Navi. Use the arrow keys to guide a touch. Hold Space to keep it pressed." aria-describedby="hint"></canvas>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <div class="reading" role="status">
+      <h1>Navi</h1><span id="hint">Opening the pendant…</span>
+    </div>
+    <div class="tools" role="group" aria-label="Navi controls">
+      <button id="mic" type="button" disabled aria-pressed="false" title="Use the local microphone for motion only. Nothing is saved or sent.">Mic off</button>
+      <button id="pause" type="button" disabled>Pause</button>
+    </div>
+  </footer>
+</main>
+<script type="module" src="lights.js"></script>
+</body>
+</html>

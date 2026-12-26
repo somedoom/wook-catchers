@@ -18,7 +18,7 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 The front view starts with one CSS pixel per canvas pixel on the 240 × 240 paint surface. Very narrow windows scale it down to keep the entire case in view. The existing Expand and angled view controls change the preview only. Physical display density, colour and motion can differ.
 
-The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer and Ouroboros size the round display to the available space. The case and cord stay outside the recorded canvas.
+The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer, Ouroboros and Navi size the round display to the available space. The case and cord stay outside the recorded canvas.
 
 The full desk opens first. Choose Canvas for the pendant and mixer. Materials and Effects keep one shelf beside the display. Palette brings the swatches and colour editor together. Choose All tools to return.
 
@@ -28,6 +28,15 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 
 1. Pick a mode and a material, then draw on the display. Every material mode starts black. The deposited material supplies the visible shape, color, and texture, and the mode shapes its motion.
 2. Choose **Play & capture**, draw a short take, then stop and replay it. Try a tap, hold, and release during replay. The mint section of the timeline marks the return. Use **Export → Download looping PNG** for the animation, **Commands (.bin)** for the original gestures (enter a file name or leave it blank for the default) or **Save for firmware** to keep the name, commands and frames in this browser.
+3. Choose **Export → Pendant .bin** to keep a portable copy of the finished frames and the motion for each frame. Use **Send .bin** in desktop Chrome to choose that file again, even in a fresh browser. The firmware page also has **Choose Pendant .bin**. Connect the pendant, choose **Send via USB** and wait for confirmation. This file needs a motion-capable receiver.
+
+**Name on pendant** starts with the current title, the saved name or the imported filename without its extension. Edit it before sending to change only the displayed name. A compatible receiver saves the label with its recording. Older receivers keep numbered slots. A downloaded Pendant .bin carries its title in the filename, so keep that name when moving the file.
+
+**Send loop** sends the current take directly. **Send via USB** next to a browser save works the same way. Studio asks the receiver which format it supports. It sends the [motion file](STRANGELIGHT-LOOPS.md#pendant-bin-with-motion) to a compatible pendant, procedural commands to a WOOK1 receiver or plain frames to older frame receivers. Old browser saves lack a captured material map and retain their original playback options. A downloaded Pendant .bin will stop before transfer if the receiver lacks motion support.
+
+**Auto size for pendant** starts on. It adapts the width and spacing of future strokes to the 240 × 240 canvas, the material and the effect. Try Koi in Free play at 120%, then switch to a two-by-two Mirror tiles grid and place a second fish at 150%. Move **Material size** for a fixed percentage across materials and effects. Check the box again to resume. Existing paint keeps its original size. Captures store the chosen sizes in the existing loop format.
+
+For eligible takes using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use Pendant .bin for interactive playback or the looping PNG for the animation. The simulator still opens existing tile-based Pixel Melt files.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
@@ -39,7 +48,16 @@ Pick a named preset to apply a whole look, then fine-tune each part. **Save cust
 
 Choose **↑ Pendant** to preview the five swatches. **Download preset** saves the colours and swim seed. **Send via USB** in desktop Chrome requires the matching firmware with Chumbii selected. Studio waits for a [CHUM2 receiver](STRANGELIGHT-LOOPS.md#chumbii-receiver) and checks the saved values. On older CHUM1 firmware, sending just the base hue is a separate choice. The pendant uses its native 2D drawing and RGB565 shading. Colour and lighting can differ from the browser.
 
-The **Orbit Explorer** and **Ouroboros** title buttons open separate windows. The browser versions use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
+### Ready-made scenes
+
+The title buttons open separate windows so you can leave a painting on the desk. A scene has its own gestures. The paint controls and loop recorder stay in Studio.
+
+- Open [Navi](dist/lights.html) from the title bar. The browser draws her wings and glow at 720 × 720 while keeping the pendant’s 240 × 240 touch coordinates. Tap to change her glow. Double-tap the left or right half to roll in that direction. Hold to let her circle your finger, drag to lead her and release to watch her settle. With the display focused, hold Space and use the arrow keys to drag.
+- **Navi** dances on her own. To let her respond to music around you, click **Mic off** and allow microphone access. Analysis stays in the browser and nothing is recorded or sent. Click **Mic on** to stop. Pausing, hiding the tab or closing it also stops listening.
+- In [Ouroboros](dist/ouroboros.html), tap the head or pull it inward to start. Steer toward fruit and avoid the serpent’s body. Each bite moves the mandala deeper into view. Every third bite opens a kaleidoscope.
+- In [Orbit Explorer](dist/orbit.html), drag a planet, pause and release to place it in orbit. Flick to throw. Watch a tight orbit charge gold, then sling the planet into a wider lane. Circle a spiral to send bodies through and triple-tap to follow. Watch for the departing system inside the spiral on linked trips and onward jumps.
+
+The browser games use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
 
 In the browser, draw a circle around a spiral to send bodies through a black hole. Triple-tap the spiral to follow them. Each spiral can take up to 10 suns, including four heavy suns, and either 16 planets from a single-star system or eight from a multi-star system. Excess bodies stay with you. If the destination fails its 36-second orbit simulation, retry the same spiral to keep your transfers. Choosing another destination leaves them behind.
 
@@ -64,28 +82,36 @@ A take that already joins can play as drawn. Otherwise the return adds 5–24 fr
 
 ### Saved loops
 
-Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP or download each .bin separately. Use **Looping PNG** on a saved row to download the 240 × 240 animated image. The ZIP keeps only the command files in a separate Loops folder. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available.
+Choose **Download firmware** in the same browser profile. Under **Saved loops**, check the loops to include in the ZIP. Use **Looping PNG** to download the animated image. A **Preview** link appears on saves that have a procedural version. The ZIP puts those procedural files and an offline player in its `Simulator` folder. Open `Simulator/Open firmware simulator.html`, then choose one of the .bin files from that folder to play, scrub or test touchback.
 
-A saved loop includes the command file and captured visual frames for USB playback. The USB limits of 720 frames and 6 MiB include the return. The compact .bin cannot store that motion or the initial paint layer. Older saved frames stay as recorded. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
+The `Loops` folder keeps the original command files for all checked rows. The installer leaves them there. To play a saved loop on your pendant after installing, use **Send via USB** on that row. **Back to Studio** returns to the original Studio tab when available. Older saves can be included in the kit as they were saved.
+
+A new saved loop includes the command file, the captured frames and motion data, and a procedural simulator file when that take supports it. Choose **Pendant .bin** on that row to keep the interactive copy outside browser storage. The USB limits of 720 frames and 6 MiB include the return. The loops stay on this device until removed or browser storage is cleared or evicted. Download a copy for long-term storage.
 
 ## Where to pick up
 
 | Area | Entry point |
 | --- | --- |
 | Studio controls, canvas, and recording | [`dist/studio.js`](dist/studio.js) |
+| Automatic brush sizing and stroke smoothing | [`dist/brush.js`](dist/brush.js) |
+| Navi preview | [shared RGB565 and RGBA renderer](firmware/lights/Lights.h), [WebAssembly build](firmware/lights/build_browser.py), [browser controls](dist/lights.js) |
 | Material motion, scene rendering, and Pixel Melt | [`dist/material-physics.js`](dist/material-physics.js), [`dist/scenes.js`](dist/scenes.js), [`dist/pixel-melt.js`](dist/pixel-melt.js) |
 | Loop timeline, binary export, and live touch during playback | [`dist/loops.js`](dist/loops.js), [return motion](dist/loop-return.js), [material transport](dist/loop-transport.js), [PNG export](dist/loop-png.js), [`dist/playback-touch.js`](dist/playback-touch.js), [`dist/touch-controls.js`](dist/touch-controls.js) |
 | Regression checks and technical notes | [Request backlog](BACKLOG.md), [simulation references](SIMULATION-REFERENCES.md), [Strangelight loop format](STRANGELIGHT-LOOPS.md) |
 
 ## Verification and pendant integration
 
-The release suite checks black starts in all 12 selectable modes, the 10 visible tools, and touch responses for all 21 material IDs. It also exercised recorded Particle Iris touch, Feline Gaze material colors, scene gestures, and the four public work areas. The backlog records the specific checks and the playback limitation around fast-moving particle edges.
+The release suite checks all 120 visible mode and material combinations for a black start and a stroke visible after RGB565 quantization. It also checks automatic sizing, manual override, touch responses, scene gestures and the four public work areas. For Navi it compares 279 WebAssembly frames with native C++ at each output size during holds, drags, releases and clock rollover. It verifies that the preview reuses one `ImageData` view over the WebAssembly frame buffer.
 
-Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. The exported `.bin` holds commands that the firmware must render.
+To rebuild Navi, install `ziglang==0.13.0` in a Python environment and run `python3 -B firmware/lights/build_browser.py`. This regenerates `dist/lights.wasm`. The downloadable firmware chooser lists its supported games separately.
+
+The backlog records the specific checks and the playback limitation around fast-moving particle edges.
+
+Physical pendant playback still needs firmware and hardware verification. Use the loop-format notes to check decoder support for versions 1–10, then compare a captured material loop and its touch response on the pendant with browser playback. Browser replay uses captured preview frames. **Commands (.bin)** stores commands for a compatible renderer. **Pendant .bin** carries rendered images and motion parameters for the receiver.
 
 ### Standalone Chumbii + Loop firmware
 
-In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
+In desktop Chrome, capture a visual loop and press Stop, then **Send loop → Send via USB**. Choose the pendant serial port and keep the tab open through confirmation. The legacy standalone board plays one silent rendered loop at 12 fps with a touch ripple. Hold BOOT for 1.4 seconds to open the menu. The existing Export button still saves command files for other decoders. This transfer requires the standalone firmware, which replaces the board’s previous software. Physical compatibility remains unverified.
 
 ## Pendant firmware verification
 

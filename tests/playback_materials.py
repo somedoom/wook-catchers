@@ -15,6 +15,9 @@ with sync_playwright() as w:
  modes=p.evaluate("""async()=> (await import('./touch-controls.js')).liveModes.map(m=>m.playback)""")
  assert len(set(modes))==21
  p.mouse.click(x+23,y)
+ # A press starting on a mirror intentionally freezes that exposure.
+ # Start elsewhere to test all twelve handoffs on one sustained gesture.
+ p.wait_for_function("!['Kaleidoscope','Crystal cave','Mirror tiles'].includes(document.querySelector('#touchHint').textContent)")
  p.mouse.move(x+20,y+8)
  p.mouse.down()
  p.wait_for_timeout(355)
@@ -59,18 +62,23 @@ with sync_playwright() as w:
  for(let t=80;t<=200;t+=40)draw(t);
  if(action==='hold'||action==='drag'){for(let t=240;t<=720;t+=40)draw(t);tool.end(730)}
  const n=diff();stats.push(n);
- if((action==='black')?n!==0:n===0)throw Error(mode+' '+action+' '+n);
+ const still=action==='hold'&&['tiles','crystal','kaleidoscope'].includes(mode);
+ if(still&&pixels(out).some((v,i)=>v!==orig[i]))throw Error('Mirror drift '+mode);
+ if((action==='black'||still)?n!==0:n===0)throw Error(mode+' '+action+' '+n);
  for(let t=760;t<=3000;t+=40)draw(t);
  if(diff())throw Error(mode+' did not settle '+diff());
  }
  report[mode]=stats;
  }
  // A buoyant material must move in matching directions in reflected cells.
- src.fillStyle='black';src.fillRect(0,0,240,240);src.fillStyle='#cd7';
- for(let x=0;x<240;x+=8)for(let y=0;y<240;y+=8)src.fillRect(x+2,y+2,4,4);
- const original=pixels(src);
  for(const grid of [2,3,4,5,6]){
   const side=240/grid,seam=side*Math.floor(grid/2);
+  src.fillStyle='black';src.fillRect(0,0,240,240);src.fillStyle='#cd7';
+  for(let x=0;x<240;x+=8)for(let y=0;y<240;y+=8)src.fillRect(x+2,y+2,4,4);
+  // Eight pixels is both the repeat period and a full two-tile pan.
+  // Preserve the grid and add a symmetric non-repeating landmark.
+  src.fillStyle='#fff';src.fillRect(seam-2,0,4,240);
+  const original=pixels(src);
   const finger={x:seam-side*.3,y:seam-side*.3};
   for(const gesture of ['tap','hold','swipe']){
    tool.reset('tiles');tool.start(finger,0);
@@ -86,13 +94,26 @@ with sync_playwright() as w:
     error+=Math.abs(d[i]-d[4*(240*(2*seam-y-1)+x)]);
     changed+=Math.abs(d[i]-original[i]);
    }
-   if(error>changed*.02 || changed<100)throw Error([grid,gesture,error,changed].join(' '));
+   if(error>changed*.02 || (gesture==='hold'?changed!==0:changed<100))throw Error([grid,gesture,error,changed].join(' '));
   }
  }
  // Same recorded texture and touch, changing only the captured material.
  fill(false);
  const {makeResponseRecorder}=await import('./material-touch.js');
  const capture=makeResponseRecorder(),ids=new Uint8Array(240*240),rgba=pixels(src);
+ // Test the recorded map independently of replay smoothing. Each six-pixel
+ // column is solid, then every other column is erased in the next frame.
+ for(let i=0;i<ids.length;i++)ids[i]=Math.floor(i%240/6)%21;
+ const probe=rgba.slice();
+ for(const erase of [false,true]){
+  if(erase)for(let i=0;i<ids.length;i++)if(ids[i]%2)probe[i*4+3]=0;
+  const map=capture({ids,rgba:probe},(ctx,layer)=>ctx.drawImage(layer,0,0));
+  for(let j=0;j<1600;j++){
+   const id=j%40%21,[a,b,c]=erase&&id%2?[0,0,0]:response(id);
+   const sample=new Uint8ClampedArray([a*150,120+b*120,c*240]);
+   if(sample.some((v,k)=>map[j*3+k]!==v))throw Error('Captured response '+id);
+  }
+ }
  for(let i=0;i<ids.length;i++)ids[i]=i%240<120?1:2;
  const mixed=capture({ids,rgba},(ctx,layer)=>ctx.drawImage(layer,0,0));
  const signature=profile=>{

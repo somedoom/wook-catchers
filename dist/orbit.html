@@ -7,7 +7,7 @@
 <main>
 <header><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer<i></i><a href="./" id="studio">Back to Studio</a></header>
 <section><div class="medusa-window"><div class="medusa-case"><img src="assets/medusa-front.webp" alt="Blue Medusa Compact on a rainbow pixel cord" draggable="false"><canvas class="display" width=720 height=720 aria-label="Orbit Explorer. Tap or click a spiral galaxy three times to travel."></canvas></div></div></section>
-<footer><div class="reading"><div id="status"></div><h1></h1><div id="physics"></div></div><div class="tools"><details><summary>Touch guide</summary><p>Drag a planet or sun to see its path. Flick to change course. Triple-tap a spiral to travel or a star to implode it. Draw a circle to make a black hole. Circle a spiral to send bodies through it.</p></details><a class="switch" href="ouroboros.html"><img alt="" src="assets/paint-desk/ouroboros.svg">Ouroboros</a></div></footer>
+<footer><div class="reading"><div id="status"></div><h1></h1><div id="physics"></div></div><div class="tools"><details><summary>Touch guide</summary><p>Drag a planet, pause and release to set an orbit. Flick to throw. A tight orbit charges gold and springs outward. Circle a spiral to send bodies through, then triple-tap it to follow. Circle open sky to make a black hole. Triple-tap a star to implode it.</p></details><a class="switch" href="ouroboros.html"><img alt="" src="assets/paint-desk/ouroboros.svg">Ouroboros</a></div></footer>
 </main>
 <script>
 document.getElementById('studio').onclick=()=>{if(history.length===1)window.close()};
@@ -45,7 +45,7 @@ function twist(x,y,dx,dy){
  spin=cl(spin+.27*turn,-1,1)
 }
 function remember(p,direct=false){
- let focus=companions.length?center(bodies,true):sun
+ let focus=companions.length||sun.gone?center(bodies,true):sun
  let x=p.x-focus.x,y=p.y-focus.y,r=H(x,y),speed=H(p.vx,p.vy)
  let tangent=(x*(p.vy-focus.vy)-y*(p.vx-focus.vx))/max(1,r)
  if(r>3&&abs(tangent)>(direct?max(3,.045*speed):16)){
@@ -53,27 +53,61 @@ function remember(p,direct=false){
   if(direct){p.chosen=true;p.kick=t}
  }
 }
-function selectPlanet(x,y){
-let best=Infinity,target=null
-for(let p of planets){let l=H(p.x-x,p.y-y),s=l-.45*p.r
-if(p.i===5||p.i===6||p.skin===2&&p.i===4){
- let a=(p.i===6?1.16:-.41)+.16*S(.92*p.spin+p.i),dx=x-p.x,dy=y-p.y
- let ring=H(dx*C(a)+dy*S(a),(-dx*S(a)+dy*C(a))/(.37+.096*S(1.23*p.spin+p.i)))
- if(ring<2.35*p.r)l=min(l,p.r+3)
+// Invert the live lens once at a body's centre. Apply the same mapping
+// to hit tests and forecast dots. Canvas fallback has no shader lens.
+function apparent(p){
+ let rim=hole&&skyPaint?hole.r*strength(t-hole.start):0
+ if(rim<.1)return p
+ let x=p.x-hole.x,y=p.y-hole.y,d=H(x,y)
+ if(d<.1)return p
+ let r2=rim*rim,b=.25*r2,r=(d+Math.sqrt(d*d+5.8*r2))*.5
+ let q=r*r+b,gradient=1+1.45*r2*(r*r-b)/(q*q)
+ r-=(r*(1-1.45*r2/q)-d)/gradient
+ return {x:hole.x+x*r/d,y:hole.y+y*r/d,mag:cl(Math.sqrt(r/(d*gradient)),.85,1.65)}
 }
-if(H(p.x-120,p.y-120)<120+p.r&&l<=max(16,p.r+6)&&s<best){best=s;target=p}}
-return target}
+function discScore(body,x,y,pad){
+ let p=apparent(body),d=H(x-p.x,y-p.y)
+ let r=body.r*(p.mag||1)*(body.star?1:1+.11*body.heat+.5*body.focus)
+ return d<=r?d/r:d<=r+pad?3+d-r:Infinity
+}
+function selectPlanet(x,y){
+ // Use the painted silhouette and animated rings. The old 16 px minimum
+ // could grab Mercury more than four radii away in an empty patch of sky.
+ let best=Infinity,target=null
+ for(let p of planets){
+  let pos=apparent(p),dx=x-pos.x,dy=y-pos.y,d=H(dx,dy),r=p.r*(pos.mag||1)*(1+.11*p.heat+.5*p.focus)
+  if(d>2.15*r+3)continue
+  let score=d<=r?d/r:d<=r+3?3+d-r:Infinity
+  if(d>r&&(p.i===5||p.i===6||p.skin===2&&p.i===4)){
+   let a=(p.i===6?1.16:p.i===5?-.41:.19*S(p.i*2))+.16*S(.92*p.spin+p.i)
+   let ring=H(dx*C(a)+dy*S(a),(-dx*S(a)+dy*C(a))/(.37+.096*S(1.23*p.spin+p.i)))/r
+   if(abs(ring-1.41)<=.21||abs(ring-1.94)<=.2)score=1+.4*ring
+  }
+  if(score<best){best=score;target=p}
+ }
+ return target
+}
 function spaceDown(e,emptySky=false){
 if(hand)return
 // Lock the pick to the instant of contact. A planet crossing under an
 // already-started sky gesture cannot take over that pointer.
 let {x,y}=point(e),p=emptySky?null:selectPlanet(x,y)
-let star=!emptySky&&companions.find(b=>H(x-b.x,y-b.y)<b.r+4)
-if(star&&(!p||H(x-star.x,y-star.y)/star.r<H(x-p.x,y-p.y)/p.r))return grabStar(e,star)
-if(!emptySky&&!sun.gone&&H(x-sun.x,y-sun.y)<starSize+3&&(!p||H(p.x-x,p.y-y)>p.r))return grabStar(e,null)
+if(!emptySky){
+ let best=p?discScore(p,x,y,3):Infinity,star=null
+ for(let b of bodies){
+  if(!b.star)break
+  let score=discScore(b,x,y,b===sun?3:4)
+  if(score<best){star=b;best=score}
+ }
+ if(star)return grabStar(e,star===sun?null:star)
+}
 hand={id:e.pointerId,obj:p,x,y,startX:x,startY:y,ox:p?p.x-x:0,oy:p?p.y-y:0,t,path:0,last:e.timeStamp,vx:0,vy:0,samples:[{x,y,time:e.timeStamp}]}
 cv.setPointerCapture(e.pointerId)
-if(p){p.lift=null;selectBody(p);hand.samples=[{...rawPoint(e),time:e.timeStamp}];hand.initial={vx:p.vx,vy:p.vy};p.heat=1;p.hit=t;p.vx=p.vy=0}
+if(p){
+ let m=orbitCentre(p)
+ hand.dir=m?Math.sign((p.x-m.x)*(p.vy-m.vy)-(p.y-m.y)*(p.vx-m.vx))||1:p.dir
+ p.lift=null;selectBody(p);hand.samples=[{...rawPoint(e),time:e.timeStamp}];hand.initial={vx:p.vx,vy:p.vy};p.heat=1;p.hit=t;p.vx=p.vy=0
+}
 }
 function spaceMove(e){
 if(e.pointerId!==hand?.id)return
@@ -128,27 +162,57 @@ const earthMass=[.0553,.815,1,.107,317.8,95.2,14.5,17.1]
 const density=[5.429,5.243,5.514,3.934,1.326,.687,1.270,1.638]
 let bodies=[],hole=null,selected=null,selectedUntil=0,stability=null
 // Compress the tactile response across a 5700-fold range of planetary masses.
-const impulse=b=>Math.pow(b.mass,-.235)
+const impulse=b=>b.star?Math.pow(b.mass,-.235):cl(b.mass**(-.17)*(5.514/b.rho)**.08,.44,1.55)
+// The local star sets a close orbit. Beyond a compact stellar group use
+// its centre of mass and the same speed correction as the opening lanes.
+function orbitCentre(p){
+ let nearest=null,field=0
+ for(let s of bodies){
+  if(!s.star)break
+  let weight=s.mass/(1+(s.x-p.x)**2+(s.y-p.y)**2)
+  if(weight>field){nearest=s;field=weight}
+ }
+ if(!nearest)return null
+ if(companions.length){
+  let m=center(bodies,true),spread=0,outer=0
+  for(let s of bodies){
+   if(!s.star)break
+   let q=(s.x-m.x)**2+(s.y-m.y)**2
+   spread+=q*s.mass;outer=max(outer,q)
+  }
+  spread/=m.mass
+  if((p.x-m.x)**2+(p.y-m.y)**2>max(25*spread,2*outer))
+   return {...m,spread,core:nearest.core}
+ }
+ return nearest
+}
 function held(h){return h?.sun?sun:h?.star||h?.obj}
 function launchVector(h,paused,age=0){
  let b=held(h),vx=h.initial?.vx??b.vx,vy=h.initial?.vy??b.vy
  if(paused||h.path<=3)return [vx,vy]
  let speed=H(h.vx,h.vy)
  if(b.star){
-  let scale=min(1.5*impulse(b),85/max(.01,speed))
+  let scale=72*Math.tanh(speed*1.5*impulse(b)/72)/max(.01,speed)
   return [vx+h.vx*scale,vy+h.vy*scale]
  }
- // A deliberate flick takes over from the old orbital velocity. Slow
- // nudges still add momentum. Let go after a hold to keep the old drift.
+ if(h.path>=9&&(age>=175||speed<32)){
+  let m=orbitCentre(b)
+  if(!m)return [vx,vy]
+  let x=b.x-m.x,y=b.y-m.y,r2=x*x+y*y
+  if(Math.sqrt(r2)<=.68*m.core+.45*b.core)return [vx,vy]
+  let rate=(h.dir||1)*Math.sqrt(G*(m.mass+b.mass)/(1+r2)**1.5)*(1+.375*(m.spread||0)/r2)
+  return [m.vx-rate*y,m.vy+rate*x]
+ }
+ // A deliberate flick takes over from the old orbital velocity.
  let live=1-smooth((age-115)/145)
  let intent=smooth((speed-42)/155)*smooth((h.path-3)/11)
  let carry=1-intent*live
  // Ease the mass penalty on deliberate throws above one Earth mass.
  // Fine nudges retain their original feel. Gravity uses the full mass.
  let response=impulse(b)
- if(b.mass>1)response=mix(response,1,.45*intent)
+ if(b.mass>1)response=mix(response,1,.30*intent)
  let force=speed*response*.68
- let scale=live*350*Math.tanh(force/350)/max(.01,speed)
+ let scale=live*210*Math.tanh(force/210)/max(.01,speed)
  return [vx*carry+h.vx*scale,vy*carry+h.vy*scale]
 }
 function selectBody(b){selected=b;selectedUntil=t+3.8}
@@ -162,6 +226,7 @@ function center(group,stellar=false){
   x+=b.x*b.mass;y+=b.y*b.mass;vx+=b.vx*b.mass;vy+=b.vy*b.mass;m+=b.mass}
  return m?{x:x/m,y:y/m,vx:vx/m,vy:vy/m,mass:m}:{x:120,y:120,vx:0,vy:0,mass:0}
 }
+const wellLifetime=5.2
 function strength(age){return smooth(age/.55)*(1-smooth((age-3.4)/1.8))}
 // Pairwise softened inverse square force. Each pair exchanges equal momentum.
 function kick(group,dt,pin,black,clock){
@@ -227,12 +292,13 @@ function hiddenArc(b,m,x,y,r,mu,extra){
  b.x=m.x+x;b.y=m.y+y;b.vx=m.vx+vx;b.vy=m.vy+vy
 }
 function keepVisible(group,pin,d,black){
- let m=center(group,true)
+ let m=center(group,true),unchanged=true
  for(let b of group){
   if(b===pin)continue
   let dx=b.x-120,dy=b.y-120,r=Math.sqrt(dx*dx+dy*dy)
   if(b.star){
    if(r>105){
+    unchanged=false
     let u=dx/r,v=dy/r,k=max(0,b.vx*u+b.vy*v)*1.35
     b.x=120+105*u;b.y=120+105*v;b.vx-=u*k;b.vy-=v*k
    }
@@ -251,12 +317,14 @@ function keepVisible(group,pin,d,black){
     let h=x*vy-y*vx,ex=vy*h/mu-u,ey=-vx*h/mu-v
     let e2=ex*ex+ey*ey
     if(e2>1e-8){
+     unchanged=false
      let p=2*(x*ex+y*ey)/e2,q=2*(vx*ex+vy*ey)/e2
      b.x=m.x+p*ex-x;b.y=m.y+p*ey-y
      b.vx=m.vx+vx-q*ex;b.vy=m.vy+vy-q*ey
      if(b.trail)b.trail.length=0
     }
    }else if(!black&&r>133&&len>110){
+    unchanged=false
     let extra=d*smooth((r-133)/24)*smooth((len-110)/24)*5*(len/160)**2
     hiddenArc(b,m,x,y,len,mu,extra)
    }
@@ -290,6 +358,7 @@ function keepVisible(group,pin,d,black){
   let damping=d*smooth(excess/22)*1.45
   b.vx-=vx*damping;b.vy-=vy*damping
  }
+ return unchanged
 }
 // An arcade assist only for sustained, tightly bound orbits. A grazing
 // ellipse always has enough energy to cross the guard radius and is exempt.
@@ -307,7 +376,7 @@ function liftTrapped(group,d,pin,black,live){
    }
   }
   if(!a||!r||!Number.isFinite(r))continue
-  let limit=1.28*(a.r||a.core)+.8*b.core
+  let limit=max(1.28*(a.r||a.core)+.8*b.core,a.r+b.r+2)
   if(!b.lift?.far&&r>limit){b.lift=null;continue}
   let x=(b.x-a.x)/r,y=(b.y-a.y)/r,vx=b.vx-a.vx,vy=b.vy-a.vy
   let radial=vx*x+vy*y,tangent=vy*x-vx*y,mu=G*(a.mass+b.mass)
@@ -343,7 +412,7 @@ function liftTrapped(group,d,pin,black,live){
   for(let lane=limit+12;lane<limit+37;lane+=2){
    let gap=20
    for(let other of group)if(other!==b&&other!==a)
-    gap=min(gap,abs(H(other.x-a.x,other.y-a.y)-lane)-other.core)
+    gap=min(gap,abs(H(other.x-a.x,other.y-a.y)-lane)-other.r-b.r)
    let score=gap-.21*abs(lane-limit-21)
    if(score>best){best=score;far=lane}
   }
@@ -354,8 +423,8 @@ function liftTrapped(group,d,pin,black,live){
 }
 function advance(group,d,pin,black,clock,mode,reuse=false){
  if(black)capture(group,black,clock,mode===1)
- // A preflight has no input or position corrections between full steps.
- // Its preceding half kick already computed gravity at these positions.
+ // Preflight and the guide can reuse the preceding half kick at unchanged
+ // positions. The live system always samples fresh input and gravity.
  if(reuse)for(let b of group){b.vx+=b.ax*(d*.5);b.vy+=b.ay*(d*.5)}
  else kick(group,d*.5,pin,black,clock)
  for(let b of group)if(b!==pin){b.x+=b.vx*d;b.y+=b.vy*d}
@@ -364,12 +433,16 @@ function advance(group,d,pin,black,clock,mode,reuse=false){
   if(resolve(group[j],group[i],pin,mode===1)&&mode===0)return false
  }
  kick(group,d*.5,pin,black,clock+d)
- if(mode!==0){liftTrapped(group,d,pin,black,mode===1);keepVisible(group,pin,d,black)}
+ if(mode!==0){
+  liftTrapped(group,d,pin,black,mode===1)
+  const stable=keepVisible(group,pin,d,black)
+  if(mode===2)return stable&&!black
+ }
  return true
 }
 function stepSpace(d){
  advance(bodies,d,held(hand),hole,t,1)
- let focus=companions.length?center(bodies,true):sun
+ let focus=companions.length||sun.gone?center(bodies,true):sun
  for(let b of planets){
   let L=(b.x-focus.x)*(b.vy-focus.vy)-(b.y-focus.y)*(b.vx-focus.vx)
   if(abs(L)>1)b.dir=Math.sign(L)
@@ -811,7 +884,7 @@ function lens(){
  }
  if(!hole)return
  let age=t-hole.start,k=strength(age)
- if(age>=5.2){hole=null;return}
+ if(age>=wellLifetime){hole=null;return}
  if(k<=0)return
  let r=hole.r*k,Ht=hole.heat,pulse=hole.flash,phase=hole.phase
  c.save();c.translate(hole.x,hole.y);c.rotate(-.39+Ht*.084*S(phase*.49))
@@ -944,6 +1017,17 @@ function portalText(){
  return ''
 }
 function guide(){
+ for(let p of planets)if(p.lift?.age>.86){
+  let q=p.lift,span=2.932*smooth((q.age-.86)/.76)
+  c.save()
+  for(let side of [-1,1]){
+   let a=side*PI/2
+   c.beginPath();c.arc(p.x,p.y,p.r*1.11+3,a,a+span*q.dir,q.dir<0)
+   c.lineWidth=3;c.strokeStyle='#100040ae';c.stroke()
+   c.lineWidth=1.4;c.strokeStyle=q.far?'#7bffe4':'#ffe354';c.stroke()
+  }
+  c.restore()
+ }
  let b=held(hand),active=b||(t<selectedUntil&&selected),readout=$('#physics')
  if(!active||transit||b?.star&&press&&!press.moved){
   readout.textContent=transit?'':portalText()||(hole?'Black hole  ·  '+(hole.mass/solarMass).toFixed(2)+' suns  ·  '+hole.eaten+' swallowed':!bodies.length?'Triple-tap a spiral to find a new system.':'')
@@ -957,12 +1041,34 @@ function guide(){
  let pool=snapshot(),p=pool[bodies.indexOf(active)],future=hole?{...hole}:null
  if(!p)return
  ;[p.vx,p.vy]=velocity
- if(b&&!b.star){c.beginPath();c.arc(b.x,b.y,b.r*(1+.5*b.focus)+4,0,T);c.lineWidth=.8;c.strokeStyle='#fffbee';c.stroke()}
+ if(b&&!b.star){
+  let q=apparent(b)
+  c.beginPath();c.arc(q.x,q.y,b.r*(q.mag||1)*(1+.11*b.heat+.5*b.focus)+4,0,T)
+  c.lineWidth=.8;c.strokeStyle='#fffbee';c.stroke()
+ }
  c.save()
+ let reuse=false
  for(let j=0;j<240;j++){
-  advance(pool,1/80,null,future,t+j/80,2)
-  if(!pool.includes(p))break
-  if(j%6===0){c.globalAlpha=(b?.94:.74*smooth((duration-1.1)/.8))*(1-j/255);dot(p.x,p.y,j%30===0?1.12:.64,'#fffbed')}
+  const clock=t+j/80
+  // Once the well fades, close orbits and hidden arcs work normally again.
+  if(future&&clock-future.start>=wellLifetime)future=null
+  reuse=advance(pool,1/80,null,future,clock,2,reuse)
+  if(!pool.includes(p)){
+   // Match the live transfer marker without spending a cargo slot.
+   c.globalAlpha=b?.94:.74*smooth((duration-1.1)/.8)
+   let q=apparent(p)
+   c.beginPath();c.moveTo(q.x,q.y-5);c.lineTo(q.x+5,q.y)
+   c.lineTo(q.x,q.y+5);c.lineTo(q.x-5,q.y);c.closePath()
+   c.lineWidth=3;c.strokeStyle='#100040c4';c.stroke()
+   c.lineWidth=1.55;c.strokeStyle=future?.gate?'#7bffe4':'#e58dff';c.stroke()
+   break
+  }
+  if(j%6===0){
+   c.globalAlpha=(b?.94:.74*smooth((duration-1.1)/.8))*(1-j/255)
+   const anchor=b&&j%30===0,q=apparent(p)
+   if(anchor)dot(q.x,q.y,2.4,'#100040d4')
+   dot(q.x,q.y,anchor?1.4:j%30===0?1.12:.64,'#fffbed')
+  }
  }
  c.restore()
 }
@@ -1330,6 +1436,9 @@ function prepareSlots(needed){
  positions=new Float32Array(capacity*4)
  try{skyPaint=galaxy(capacity,starSlots)}catch(e){skyPaint=null;console.warn(e)}
 }
+// All three strands use the same age and normal at each sample.
+// A single scratch buffer serves every planet, including visitors.
+let trailGeometry=new Float64Array(3*128)
 function orbit(d){
 
 energy*=Math.exp(-d*.76);spin*=Math.exp(-d*1.3)
@@ -1360,12 +1469,20 @@ while(trail.length&&trail[0].t<t-2.25)trail.shift()
 let count=trail.length
 if(count<2)continue
 let f=p.heat+.42*energy
+if(trailGeometry.length<count*3)trailGeometry=new Float64Array(6*count)
+const tip={x:px,y:py,t}
+for(let j=1,index=0;j<=count;j++,index+=3){
+ let b=trail[j]||tip,a=trail[j-1],n=trail[j+1]||b,k=cl(1-(t-b.t)/2.25,0,1)
+ let dx=n.x-a.x,dy=n.y-a.y,offset=(1.05+3.2*f)*S(PI*k)/max(.01,H(dx,dy))
+ trailGeometry[index]=k
+ trailGeometry[index+1]=dy*offset
+ trailGeometry[index+2]=dx*offset
+}
 for(let strand=-1;strand<=1;strand++){
 let px0=trail[0].x,py0=trail[0].y,old=-1
-for(let j=1;j<=count;j++){
-let b=trail[j]||{x:px,y:py,t},a=trail[j-1],n=trail[j+1]||b,k=cl(1-(t-b.t)/2.25,0,1)
-let dx=n.x-a.x,dy=n.y-a.y,offset=strand*(1.05+3.2*f)*S(PI*k)/max(.01,H(dx,dy))
-let X=b.x+dy*offset,Y=b.y-dx*offset
+for(let j=1,index=0;j<=count;j++,index+=3){
+let b=trail[j]||tip,k=trailGeometry[index]
+let X=b.x+strand*trailGeometry[index+1],Y=b.y-strand*trailGeometry[index+2]
 let x1=(px0+X)*.5,y1=(py0+Y)*.5
 let band=Math.floor(k*16)
 if(band!==old){
@@ -1515,7 +1632,11 @@ function starField(){
 
 function nearest(x,y,limit=29){
  let best=null
- for(let g of islands){let r=H(g.x-x,g.y-y);if(r<limit){limit=r;best=g}}
+ for(let g of islands){
+  let q=apparent(g),r=H(q.x-x,q.y-y)
+  if(hole?.gate===g&&hole.r*strength(t-hole.start)>2)r=min(r,H(hole.x-x,hole.y-y))
+  if(r<limit){limit=r;best=g}
+ }
  return best
 }
 // Seven rows of seven bits, with a stepped rake and wider-than-tall pixels.
@@ -1579,8 +1700,9 @@ function highlight(){
  if(tap&&performance.now()-tap.time>tapWindow)tap=null
  let g=tap?.g||hover
  if(!g||transit||hand&&press?.moved)return
- let r=g.size+3+S(t*3)*.6
- c.save();c.translate(g.x,g.y);c.lineCap='round'
+ let rim=hole?.gate===g?hole.r*strength(t-hole.start):0
+ let centre=rim>2?hole:apparent(g),r=(rim>2?rim*.8:g.size*(centre.mag||1))+3+S(t*3)*.6
+ c.save();c.translate(centre.x,centre.y);c.lineCap='round'
  for(let i=0;i<3;i++){
   let lit=i<(tap?.count||0),a=-PI/2+i*T/3
   c.beginPath();c.arc(0,0,r,a+.11,a+T/3-.11)
@@ -1621,7 +1743,7 @@ function fly(g){
   grad.addColorStop(0,'hsla('+(g.h+90*S(a+r*.007))+',98%,64%,'+intensity*.13+')')
   grad.addColorStop(1,'transparent');m.fillStyle=grad;m.fillRect(x-size,y-size,2*size,2*size)
  }
- transit={g,shot,grains:g.scatter(true),start:performance.now(),changed:false,field,cloud,phase:t*(.17+g.spin*.26)}
+ transit={g,shot,nested:!home||!!g.cargo?.length,grains:g.scatter(true),start:performance.now(),changed:false,field,cloud,phase:t*(.17+g.spin*.26)}
  hand=pending=tap=null;contacts.clear()
 }
 function flight(now,d){
@@ -1656,7 +1778,21 @@ function flight(now,d){
   }
   c.restore()
  }
- if(k>=.42)transit.shot=null
+ // Reuse the departing scene inside each linked or onward passage.
+ if(transit.nested&&k>.06&&k<.54){
+  let fade=smooth((k-.06)/.09)*(1-smooth((k-.43)/.11))
+  let r=13*Math.exp(6.7*(k-.06))
+  for(let j=0;j<3;j++,r*=.285){
+   if(r<5||r>148)continue
+   c.save();c.translate(cx,cy);c.rotate(roll*.49-.4*j)
+   c.globalAlpha=.9*fade*smooth((r-5)/9)*smooth((148-r)/58)
+   c.beginPath();c.arc(0,0,r,0,T);c.clip()
+   c.drawImage(shot,-r,-r,2*r,2*r)
+   c.lineWidth=2.8;c.strokeStyle=hue(g.h,76);c.stroke()
+   c.restore()
+  }
+ }
+ if(k>=(transit.nested?.54:.42))transit.shot=null
  if(k>=.62)transit.grains=null
  if(k>.54){
   if(!transit.changed){
@@ -1734,9 +1870,9 @@ cv.onpointerdown=e=>{
  press={...p,g,moved:false,born:performance.now(),bright:brightStar(p)}
  if(tap?.g!==g)tap=null
  aim(null)
- let local=point(e),planet=selectPlanet(local.x,local.y),s=companions.find(b=>H(local.x-b.x,local.y-b.y)<b.r+4)
- if(s||planet||(!sun.gone&&H(local.x-sun.x,local.y-sun.y)<starSize+3)){
-  let backup=[s,planet,sun].filter(Boolean).map(body=>({body,prior:{vx:body.vx,vy:body.vy,hit:body.hit,heat:body.heat}}))
+ let planet=selectPlanet(p.x,p.y)
+ if(planet||bodies.some(b=>b.star&&discScore(b,p.x,p.y,b===sun?3:4)<Infinity)){
+  let backup=[...companions,planet,sun].filter(Boolean).map(body=>({body,prior:{vx:body.vx,vy:body.vy,hit:body.hit,heat:body.heat}}))
   spaceDown(e);if(hand)hand.frozen=backup.find(a=>a.body===held(hand))
  }else pending=e
 }
@@ -1748,7 +1884,7 @@ cv.onpointermove=e=>{
   return
  }
  if(!press||contacts.size!==1)return
- if(!press.moved&&H(p.x-press.x,p.y-press.y)<(press.g||press.bright||held(hand)?.star?4:1.5))return
+ if(!press.moved&&H(p.x-press.x,p.y-press.y)<(press.g?8.5:press.bright||held(hand)?.star?4:1.5))return
  press.moved=true;tap=stellarTap=null
  if(pending){spaceDown(pending,true);pending=null}
  if(hand)spaceMove(e)
@@ -1757,7 +1893,7 @@ cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
  if(!contacts.delete(e.pointerId))return
  if(e.type!=='pointerup'||!press){abortPress();return}
  let origin=press,p=point(e);press=null
- if(origin.g&&!origin.moved&&H(p.x-origin.x,p.y-origin.y)<5){
+ if(origin.g&&!origin.moved&&H(p.x-origin.x,p.y-origin.y)<8.5){
   if(hand?.frozen)Object.assign(hand.frozen.body,hand.frozen.prior)
   stellarTap=null;hand=pending=null;markGalaxy(origin.g);return
  }

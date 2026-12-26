@@ -26,6 +26,9 @@ const traits=[
  [ .53,.16,.47] // Anemones
 ];
 export const response=id=>traits[id]??[1,0,0];
+// ImageData clamps and rounds the three profile channels. Perform that
+// conversion once per material, not once per painted pixel on every frame.
+const channels=new Uint8ClampedArray(traits.flatMap(([a,b,c])=>[a*150,120+b*120,c*240]));
 const size=240,step=6,n=size/step;
 function surface(){
  const c=document.createElement('canvas');c.width=c.height=size;
@@ -45,8 +48,10 @@ export function makeResponseRecorder(){
   if(!mixed&&!force)return response(first);
   const d=image.data;
   for(let i=0;i<ids.length;i++){
-   const j=i*4,v=traits[ids[i]];
-   d[j]=v[0]*150;d[j+1]=120+v[1]*120;d[j+2]=v[2]*240;d[j+3]=rgba[j+3];
+   const j=i*4,k=ids[i]*3;
+   d[j+3]=rgba[j+3];
+   if(!d[j+3])continue;
+   d[j]=channels[k];d[j+1]=channels[k+1];d[j+2]=channels[k+2];
   }
   raw.putImageData(image,0,0);projected.clearRect(0,0,size,size);
   project(projected,raw.canvas);
@@ -67,8 +72,9 @@ export function makeResponseRecorder(){
 export function makeMaterialTouch(sample){
  const ctx=surface(),image=ctx.createImageData(size,size),stride=n+1;
  const field=new Float32Array(stride*stride*4);
- let point,down,origin,kick,last,active;
- function reset(){point=kick=null;active=false;field.fill(0);}
+ let point,down,origin,kick,last,active,deformed,leanX,leanY;
+ function reset(){point=kick=null;active=deformed=false;leanX=leanY=0;field.fill(0);}
+ reset();
  function start(p,t){kick=null;point=origin=last=p;down=t;active=true;}
  function move(p){if(point)point=p;}
  function end(t,cancel){
@@ -79,8 +85,16 @@ export function makeMaterialTouch(sample){
  // Each reflection reads that field with its own orientation and scale.
  const axis=new Float32Array(size),orientation=new Float32Array(size);
  let previousGrid=0;
- function draw(src,now,elapsed,profile,strength,grid=1){
+ function draw(src,now,elapsed,profile,strength,grid=1,lava=false,sensor=null){
+  // Tilt drives every node, including empty space between materials.
+  // A change of direction throws the mix. A steady slope simply holds it.
+  const gx=Number.isFinite(sensor?.x)?sensor.x:0,gy=Number.isFinite(sensor?.y)?sensor.y:0;
+  const scale=34/Math.max(1,Math.hypot(gx,gy));
+  const tiltX=gx*scale,tiltY=gy*scale;
+  if(tiltX||tiltY)active=true;
   if(!active)return src;
+  const throwX=17*(tiltX-leanX),throwY=17*(tiltY-leanY);
+  leanX=tiltX;leanY=tiltY;
   const side=size/grid;
   if(grid!==previousGrid){
    previousGrid=grid;
@@ -102,6 +116,8 @@ export function makeMaterialTouch(sample){
   const node=i=>grid===1?i:Math.round((cell*n+(cell%2?n-i:i))/grid);
   const push=kick?Math.sin(Math.PI*Math.sqrt(age))*21:0;
   const pull=point?Math.min(1,(now-down)/320):0;
+  const towX=lava&&point?(px-origin.x)*.36+travelX*carry*.17:0;
+  const towY=lava&&point?(py-origin.y)*.36+travelY*carry*.17:0;
   let peak=0;
   for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
    const i=(y*stride+x)*4;
@@ -121,14 +137,30 @@ export function makeMaterialTouch(sample){
     if(mass){a=travel/(150*mass);b=lift/(120*mass)-1;c=swirl/(240*mass);}
    }
    let tx=0,ty=0;
-   if(p){
+   if(p&&lava){
+    // One smooth, bounded pull. Never lens the already displaced image.
+    // Its width exceeds the maximum displacement even on a fast reversal.
+    const u=x*step-px,v=y*step-py;
+    const weight=Math.exp(-(u*u+v*v)/4400);
+    const spread=.12*pull+.011*push;
+    const mx=towX+u*spread-v*c*pull*.12;
+    const my=towY+v*spread+u*c*pull*.12-(pull*20+push*.75)*(1+b*.28);
+    const gain=weight*32/Math.sqrt(1024+mx*mx+my*my);
+    tx=mx*gain;ty=my*gain;
+   }else if(p){
     const u=x*step-px,v=y*step-py,r=Math.sqrt(u*u+v*v+120);
     const near=Math.exp(-r*r/3700)*strength;
     const radial=push/r-pull*.36,swirl=c*(pull*.32+push*.015);
     tx=near*(a*(u*radial-v*swirl)+carry*travelX);
     ty=near*(a*(v*radial+u*swirl)+carry*travelY-b*(pull*13+push*.6));
    }
-   const speed=9+8*a,decay=Math.exp(-speed*dt);
+   if(tiltX||tiltY||throwX||throwY){
+    const u=x*step-120,v=y*step-120;
+    const room=Math.max(0,1-(u*u+v*v)/14400);
+    tx+=room*tiltX;ty+=room*tiltY;
+    field[i+2]+=room*throwX;field[i+3]+=room*throwY;
+   }
+   const speed=lava||tiltX||tiltY?13+3*a:9+8*a,decay=Math.exp(-speed*dt);
    for(let j=i;j<i+2;j++){
     const target=j===i?tx:ty,error=field[j]-target;
     const impulse=(field[j+2]+speed*error)*dt;
@@ -138,8 +170,9 @@ export function makeMaterialTouch(sample){
    }
   }
   if(point)last=point;
-  if(!p&&peak<.02){reset();return src;}
-  if(peak<.01)return src;
+  if(!p&&!tiltX&&!tiltY&&peak<.02){reset();return src;}
+  deformed=peak>=.01;
+  if(!deformed)return src;
   const pixels=src.getImageData(0,0,size,size).data,d=image.data;
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    const gx=axis[x]/step,gy=axis[y]/step;
@@ -152,5 +185,16 @@ export function makeMaterialTouch(sample){
   }
   ctx.putImageData(image,0,0);return ctx;
  }
- return {start,move,end,draw,reset};
+ // Hit-test against the same bilinear grid as the visible picture.
+ function sourcePoint(p){
+  if(!deformed)return p;
+  const x=Math.min(239,Math.max(0,Math.floor(p.x))),y=Math.min(239,Math.max(0,Math.floor(p.y)));
+  const a=axis[x]/step,b=axis[y]/step,u=a%1,v=b%1;
+  const i=(Math.floor(b)*stride+Math.floor(a))*4,j=i+stride*4;
+  const shift=k=>(1-v)*((1-u)*field[i+k]+u*field[i+4+k])+v*((1-u)*field[j+k]+u*field[j+4+k]);
+  const dx=x-shift(0)*orientation[x]-120,dy=y-shift(1)*orientation[y]-120;
+  const gain=119/Math.max(119,Math.hypot(dx,dy));
+  return {x:120+dx*gain,y:120+dy*gain};
+ }
+ return {start,move,end,draw,reset,sourcePoint};
 }

@@ -2,7 +2,7 @@ import {makeMaterialPhysics} from './material-physics.js';
 
 // The first deposit supplies the whole iris. Subsequent deposits replace local
 // groups. Each site emits the same physical material used on the main display.
-export function makeIrisParticles(){
+export function makeIrisParticles(onStart){
   const sites=Array.from({length:51},(_,i)=>{
     const a=i*2.3999632297, r=110*Math.sqrt((i+.5)/51);
     return {x:120+r*Math.cos(a),y:120+r*Math.sin(a),index:i,deposit:null,last:-1};
@@ -40,21 +40,28 @@ export function makeIrisParticles(){
     if(!sim&&sites[0].deposit){
       sim=makeMaterialPhysics({iris:true});
       for(const site of sites)spawn(site);
+      onStart?.();
     }
     return sim;
   }
   function advance(dt,flow){
     if(!live())return;
-    sim.advance(dt,flow);clock+=dt;refreshTime+=dt;
+    const steps=sim.advance(dt,flow);clock+=dt;refreshTime+=dt;
     if(refreshTime>.12){
       refreshTime-=.12;cursor=(cursor+19)%sites.length;
       const site=sites[cursor];
       // A new film or wisp replaces evaporated material in the same sector.
       if(clock-site.last>1&&[1,2,5,17].includes(site.deposit.mat))spawn(site);
     }
+    return steps;
+  }
+  function checkpoint(){
+    const surface=sim?.checkpoint(true);
+    if(sim&&!surface)return null;
+    return {sites:sites[0].deposit?sites:[],clock,refreshTime,cursor,surface};
   }
   const snapshot=eye=>particleFrame(sim,eye);
-  return {add,live,advance,snapshot,clear(){sim=null;clock=refreshTime=cursor=0;for(const s of sites)s.deposit=null;}};
+  return {add,live,advance,snapshot,checkpoint,clear(){sim=null;clock=refreshTime=cursor=0;for(const s of sites)s.deposit=null;}};
 }
 
 export function particleFrame(sim,eye){

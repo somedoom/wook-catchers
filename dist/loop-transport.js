@@ -1,6 +1,7 @@
 // Transport concentration between two different footprints. Also used when
 // a cut changes the projection itself (e.g. mirror tiles to an iris). Each
 // parcel has one position. Neither endpoint is drawn behind the other.
+import {filmPixels} from './loop-bubbles.js';
 const S=240,N=S*S,TAU=Math.PI*2;
 const {max,sin,cos,hypot}=Math;
 
@@ -30,7 +31,7 @@ function order(points){
   partition(0,points.length,'x');
 }
 function collect(frame,dye){
-  const points=[];
+  const points=[],films=!dye&&filmPixels(frame.films);
   for(let i=0;i<N;i++){
     const x=i%S,y=i/S|0,k=i*4;
     if(dye){
@@ -42,7 +43,7 @@ function collect(frame,dye){
       if((x-119.5)**2+(y-119.5)**2>14400)continue;
       const data=frame.pixels;
       if(max(data[k],data[k+1],data[k+2])<4)continue;
-      points.push({x,y,mass:1,r:data[k],g:data[k+1],b:data[k+2]});
+      points.push({x,y,mass:1,film:films?.[i],r:data[k],g:data[k+1],b:data[k+2]});
     }
   }
   order(points);
@@ -86,12 +87,15 @@ export function transport(from,to,dye=false){
     paths[k+10]=i*a.length/n|0;paths[k+11]=i*b.length/n|0;
   }
   const field=new Float32Array(N*4);
+  let coat=0;
   function add(x,y,w,r,g,b){
     if(x<0||y<0||x>=S||y>=S)return;
     const k=4*(y*S+x);
+    if(coat&&w>.18)move.films[k/4]=coat;
     field[k]+=w;field[k+1]+=w*r;field[k+2]+=w*g;field[k+3]+=w*b;
   }
-  return (t,height,ids,tints)=>{
+  const move=(t,height,ids,tints)=>{
+    move.films?.fill(0);
     field.fill(0);
     const s=t*t*(3-2*t),leave=t*(1-t)**2,arrive=-t*t*(1-t);
     for(let k=0;k<paths.length;k+=12){
@@ -100,6 +104,7 @@ export function transport(from,to,dye=false){
       const ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;
       const mass=paths[k+8]*(1-s)+paths[k+9]*s;
       const p=a[paths[k+10]],q=b[paths[k+11]],l=p||q,h=q||p;
+      if(move.films)coat=(s<.5?l:h).film;
       const r=l.r+(h.r-l.r)*s,g=l.g+(h.g-l.g)*s,blue=l.b+(h.b-l.b)*s;
       add(ix,iy,mass*(1-u)*(1-v),r,g,blue);add(ix+1,iy,mass*u*(1-v),r,g,blue);
       add(ix,iy+1,mass*(1-u)*v,r,g,blue);add(ix+1,iy+1,mass*u*v,r,g,blue);
@@ -118,4 +123,6 @@ export function transport(from,to,dye=false){
     }
     return !!n;
   };
+  if(!dye&&(from.films||to.films))move.films=new Uint32Array(N);
+  return move;
 }

@@ -52,7 +52,7 @@ jobs:
   # two levels per blend, before any Studio code is involved.
   replay:
     name: Native replay on macOS
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

@@ -47,18 +47,24 @@ jobs:
           tar -xzf "$sdk_dir/sdk.tar.gz" -C "$sdk_dir"
           python -B firmware/procedural/build_browser.py "$sdk_dir/wasi-sdk-25.0-x86_64-linux/bin/clang++" --output "$sdk_dir/firmware-sim.wasm"
 
-  # The replay comparison works to one colour level against Chrome on an Apple
-  # Silicon Mac. Chrome on Linux PCs rounds canvas blends differently, by up to
-  # two levels per blend, before any Studio code is involved.
+  # The replay comparison allows one colour level. Chrome's canvas rounds blends
+  # exactly on ARM, like an Apple Silicon Mac, but approximately on x86 (Skia's
+  # div255), so this job needs an ARM machine.
   replay:
-    name: Native replay on macOS
-    runs-on: macos-26
+    name: Native replay on ARM
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install Chrome
+        run: |
+          curl -fsSL --retry 2 https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb -o "$RUNNER_TEMP/chrome.deb"
+          sudo apt-get update -q
+          sudo apt-get install -y -q "$RUNNER_TEMP/chrome.deb"
+          google-chrome-stable --version
       - run: python -m pip install playwright
       - name: Compare native procedural replay with Studio
         run: python -B tests/procedural/check.py

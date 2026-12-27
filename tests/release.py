@@ -728,7 +728,13 @@ def check_medusa(page, frame):
     art.evaluate("img => img.decode()")
     assert art.evaluate("img => img.src.includes('medusa-') && img.naturalHeight === 2*img.naturalWidth")
     screen = case.locator(".display")
-    screen.scroll_into_view_if_needed()
+    # A popup can be backgrounded before Chrome's first compositor frame.
+    # Resolve the font and scroll synchronously, then test the actual hit
+    # target below. Waiting for two animation frames here stalls hidden tabs.
+    screen.evaluate("""async c=>{
+        await document.fonts.ready;
+        c.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    }""")
     assert screen.evaluate("""c=>{
         const box=c.getBoundingClientRect(), img=c.previousElementSibling.getBoundingClientRect();
         const x=box.x+box.width/2,y=box.y+box.height/2;
@@ -759,6 +765,7 @@ def check_preset_pages(page):
             page.locator(".launchers ." + launch).click()
         tab = popup.value
         tab.set_default_timeout(8000)
+        tab.bring_to_front()
         tab.wait_for_url("**/" + target)
         tab.locator("canvas").wait_for()
         for width, height in [(390, 844), (1180, 800)]:
@@ -813,6 +820,7 @@ def check_preset_pages(page):
               } finally { preflight=original }
             }""")
         tab.close()
+        page.bring_to_front()
         assert page.locator("#screen").is_visible()
     print("PASS Orbit Explorer and Ouroboros windows, controls and layouts", flush=True)
 
@@ -842,6 +850,7 @@ def check_firmware(page):
         save.click()
     assert download.value.path().read_bytes() == (root/"dist/firmware-kits/1.28-7.zip").read_bytes()
     chooser.close()
+    page.bring_to_front()
     assert page.locator("#screen").is_visible()
     print("PASS firmware tab, board and controller guards, ZIP download", flush=True)
 

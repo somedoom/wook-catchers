@@ -6,6 +6,7 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## CES collection · December 27, 2026
 
+- **Mirror touches.** Set Kaleidoscope to 16 folds with Light on. Compare a tap at the centre with a tap halfway to the left rim. Drag from an empty gap into a reflection. In Mirror tiles, repeat across a tile boundary. The painted mark should stay under the finger and leave no stale reflection when it fades.
 - **Handing over the controls.** Hold a planet, the snake’s head, a brush or a paused preview. Change apps before lifting, then use a fresh finger. Check hidden and visible tabs, a frozen mirror, and a press just as the showcase switches scenes. On a slow connection confirm that a late canvas stays covered until its player is ready. Interrupt the first load during a tour and check that the next piece plays.
 
 - **Night Shift.** Start [a guided flight](dist/encore.html?scene=nightshift&demo=1). Look for a clock, a furnace and a firebird on different blocks. Take a turn during the demonstration. Hold low on the outside of a steep bend with both wings out. Check the entire wingtip stays visible on a physical lens.

@@ -2,9 +2,9 @@
 // Resolve each repeated sample once and copy its packed colour and pick
 // address together. Branches below work at the full 240 px display size.
 import {foldDetail} from './symmetry.js';
-import {unit} from './illumination.js';
+import {nearestIndex as round} from './illumination.js';
 
-const {sin,cos,abs,max,min,floor,round,PI}=Math;
+const {sin,cos,abs,max,min,floor,PI}=Math;
 const C=120,S=240,N=S*S,turn=PI*2,rev=N-1;
 const wave=Float32Array.from({length:8192},(_,i)=>sin(turn*i/8192));
 const pulse=a=>wave[round(a*1303.7972938)&8191];
@@ -14,45 +14,49 @@ const taper=Float32Array.from({length:4097},(_,i)=>sin(i*PI/4096)**.72);
 export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
   const packed=new Uint32Array(out.buffer);
   const n=polar.length,at=new Uint16Array(n),radial=new Float32Array(n),turns=new Float32Array(n);
+  // Guard slots on both ends give each radial bin a two-pixel halo.
+  const shell=new Uint8Array(N),ink=new Uint8Array(C+4),wet=new Uint8Array(C);
+  shell.fill(C);
   const heat=new Float32Array(n);
   for(let i=0;i<n;i++){
     const {x,y,r,a,pixel}=polar[i];
     at[i]=pixel>>2;radial[i]=r;turns[i]=a/turn;
+    shell[at[i]]=floor(r);
     heat[i]=1.7*cos(x*.035+y*.02);
   }
   const q=quadrant.length;
   const ix=new Uint16Array(q),across=new Uint16Array(q),rotated=new Uint16Array(q);
-  const radius=new Float32Array(q),angle=new Float32Array(q);
+  const radius=new Float32Array(q),angle=new Float32Array(q),pos16=new Uint16Array(q);
   for(let j=0;j<q;j++){
     const {x,y,r,a,pixel}=quadrant[j];
     ix[j]=pixel>>2;across[j]=y*S+S-1-x;rotated[j]=x*S+S-1-y;
-    radius[j]=r;angle[j]=a/turn;
+    radius[j]=r;angle[j]=a/turn;pos16[j]=round(radius[j]*16);
   }
   let data,properties;
-  // Premultiply before interpolation. Keep fine edges even if three of
-  // the four samples are empty, and avoid dividing each channel separately.
-  function sample(i,sx,sy,gain,red,blue,spark){
+  // Keep the exact pick address even in a gap. Resolve the support
+  // before computing glints, grain and edge light on a transparent patch.
+  function locate(i,sx,sy){
     const x=floor(sx),y=floor(sy);
-    if(x<0||x>238||y<0||y>238)return;
+    if(x<0||x>238||y<0||y>238)return -1;
     const src=y*S+x,j=src*4;
     if(!properties)sourcePixel[i]=src;
-    if(!(data[j+3]|data[j+7]|data[j+963]|data[j+967]))return;
-    const fx=sx-x,fy=sy-y;
+    return data[j+3]|data[j+7]|data[j+963]|data[j+967]?j:-1;
+  }
+  function channel(j,a,b,c,d){
+    return data[j]*a+data[j+4]*b+data[j+960]*c+data[j+964]*d;
+  }
+  // Premultiply before interpolation. Keep fine edges even if three of
+  // the four samples are empty, and avoid dividing each channel separately.
+  function sample(i,j,sx,sy,gain,red,blue,spark){
+    const fx=sx-floor(sx),fy=sy-floor(sy);
     const a=(1-fx)*(1-fy)*data[j+3],b=fx*(1-fy)*data[j+7];
     const c=(1-fx)*fy*data[j+963],d=fx*fy*data[j+967];
     const alpha=a+b+c+d;
     if(alpha<.5)return;
     const p=i*4,k=1/alpha;
-    const r=data[j]*a+data[j+4]*b+data[j+960]*c+data[j+964]*d;
-    const g=data[j+1]*a+data[j+5]*b+data[j+961]*c+data[j+965]*d;
-    const v=data[j+2]*a+data[j+6]*b+data[j+962]*c+data[j+966]*d;
-    if(properties){
-      out[p]=r*k;out[p+1]=g*k;out[p+2]=v*k;
-    }else{
-      out[p]=r*k*(gain+red)+spark;
-      out[p+1]=g*k*gain+spark;
-      out[p+2]=v*k*(gain+blue)+spark;
-    }
+    out[p]=channel(j,a,b,c,d)*k*(gain+red)+spark;
+    out[p+1]=channel(j+1,a,b,c,d)*k*gain+spark;
+    out[p+2]=channel(j+2,a,b,c,d)*k*(gain+blue)+spark;
     out[p+3]=alpha;
   }
   function repeat(i,j){
@@ -66,6 +70,11 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
   let folds=0;
   function kaleidoscope(t,count,h,lace){
     const spin=h.optics?.spin??.27*t,tilt=h.optics?.tilt??.68*t,breathe=h.optics?.breathe??1.3*t;
+    // A bilinear footprint is at most sqrt(2) source pixels from
+    // the rotated point. Ignore annuli without any contributing samples.
+    ink.fill(0);
+    for(let i=0;i<N;i++)if(data[i*4+3])ink[shell[i]+2]=1;
+    for(let i=0;i<C;i++)wet[i]=ink[i]|ink[i+1]|ink[i+2]|ink[i+3]|ink[i+4];
     const period=turn/count,detail=foldDetail(count);
     if(count!==folds){
       folds=count;
@@ -85,9 +94,10 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
     }
     const engage=h.engagement||0,release=h.pulse||0;
     for(let j=0;j<q;j++){
-      const r=radius[j],m=lobe[j],pos=round(r*16);
+      const r=radius[j],m=lobe[j],pos=pos16[j];
       const bend=(.041+.062*detail)*m+(.026+.06*detail)*pulse(r*.06-breathe+lace*m);
       const d=r*(1+min(1,(C-r)/26)*bend);
+      if(d<C&&!wet[floor(d)])continue;
       const x=d*twistX[pos],y=d*twistY[pos],cw=cosW[j],sw=sinW[j];
       let rr=0,gg=0,bb=0,left=1,best=0,pick=0;
       for(let side=1;side>=-1&&left>.01;side-=2){
@@ -150,6 +160,9 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       if(abs(petal)>width)continue;
       const z=petal/width,v=abs(z);
       const sx=shape.cx+.5*shape.width*z,sy=shape.cy+shape.height*(u-.5)*(inner?-1:1);
+      const hit=locate(ix[j],sx,sy);
+      if(hit<0){repeat(ix[j],rotated[j]);continue;}
+      if(properties){sample(ix[j],hit,sx,sy,1,0,0,0);repeat(ix[j],rotated[j]);continue;}
       const vein=max(0,1-v*16),edge=max(0,1-abs(.89-v)*16);
       const fibre=crest(24*z+4*u+1.47*pulse(6*u-t));
       const flow=crest(9*u-v*1.9-t*1.45);
@@ -157,36 +170,51 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const gain=.74+.52*(1-v)+.18*flow+.085*fibre+.18*flash;
       const sheen=.17*z+.1*flow;
       const tip=27*vein+51*edge+32*flash*flash;
-      sample(ix[j],sx,sy,gain,-sheen,sheen,tip);
+      sample(ix[j],hit,sx,sy,gain,-sheen,sheen,tip);
       repeat(ix[j],rotated[j]);
     }
+  }
+
+  // Build a double-width reflected row. The rest of the pattern repeats
+  // every two cells, including when the last cell has no reflected mate.
+  function repeatTiles(data,side){
+    if(side===S)return;
+    for(let row=0;row<S*side;row+=S){
+      for(let x=0;x<side;x++)data[row+side+x]=data[row+side-1-x];
+      for(let x=2*side;x<S;x*=2)data.copyWithin(row+x,row,row+min(x,S-x));
+    }
+    for(let y=side;y<2*side;y++){
+      const row=(2*side-1-y)*S;
+      data.copyWithin(y*S,row,row+S);
+    }
+    for(let y=2*side;y<S;y*=2)data.copyWithin(y*S,0,min(y,S-y)*S);
   }
 
   // All supported grids divide 240 evenly. Resolve one cell then copy
   // the repeated reflections. Every copy retains the source hit address.
   function mirrors(t,h){
-    const side=S/(h.grid??2),engage=h.engagement||0;
+    const grid=h.grid??2;
+    if(!Number.isInteger(grid)||grid<1||S%grid)return;
+    const side=S/grid,engage=h.engagement||0;
     const step=S/side;
     for(let y=0;y<side;y++){
       const sy=(y+.5)*step-.5;
       for(let x=0;x<side;x++){
         const sx=(x+.5)*step-.5;
+        const hit=locate(y*S+x,sx,sy);
+        if(hit<0)continue;
+        if(properties){sample(y*S+x,hit,sx,sy,1,0,0,0);continue;}
         const u=(x+.5)/side,v=(y+.5)/side;
         const crease=min(u,v,1-u,1-v);
         const edge=max(0,1-crease*31);
         const z=pulse((u+v)*4.7-t*.8+.51*engage);
         const strip=max(0,1-abs(z-.31)*5.4);
         const glow=.94+.075*z+strip*.19+.13*engage;
-        sample(y*S+x,sx,sy,glow,.09*strip,.07*edge,22*edge+11*strip);
+        sample(y*S+x,hit,sx,sy,glow,.09*strip,.07*edge,22*edge+11*strip);
       }
     }
-    for(let y=0;y<S;y++){
-      const src=(floor(y/side)%2?side-1-y%side:y%side)*S;
-      for(let x=y<side?side:0;x<S;x++){
-        const i=y*S+x,j=src+(floor(x/side)%2?side-1-x%side:x%side);
-        packed[i]=packed[j];if(!properties)sourcePixel[i]=sourcePixel[j];
-      }
-    }
+    repeatTiles(packed,side);
+    if(!properties)repeatTiles(sourcePixel,side);
     // Do not extend a touchable tile beyond the round drawing area.
     for(let y=0;y<S;y++){
       const inset=Math.ceil(C-.5-Math.sqrt(C*C-(y+.5-C)**2));
@@ -208,6 +236,9 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
     for(let j=0;j<n;j++){
       const i=at[j],x=i%S,y=i/S|0;
       const sx=x+sway[y]+heat[j],sy=y+roll[x]+rise[y];
+      const hit=locate(i,sx,sy);
+      if(hit<0)continue;
+      if(properties){sample(i,hit,sx,sy,1,0,0,0);continue;}
       // Rising bands bend around the physical columns. The hot plate
       // below catches the lower rim and cools to violet at the top.
       const phase=roll[x]*.28+rise[y]*.51+heat[j]*.35;
@@ -215,7 +246,7 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const depth=y/S;
       const wave=release*max(0,1-abs(y-h.y+138*(1-release))/26);
       const glow=.91+.11*depth+.14*phase+.18*wave;
-      sample(i,sx,sy,glow,.17*depth,.14*(1-depth),38*reflect*reflect+23*wave);
+      sample(i,hit,sx,sy,glow,.17*depth,.14*(1-depth),38*reflect*reflect+23*wave);
     }
   }
 
@@ -229,6 +260,9 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const depth=(radial[j]-tip)/(base-tip);
       if(depth<0||depth>1)continue;
       const sx=shape.cx+shape.width*(depth-.5),sy=shape.cy+shape.height*(bevel-.5);
+      const hit=locate(at[j],sx,sy);
+      if(hit<0)continue;
+      if(properties){sample(at[j],hit,sx,sy,1,0,0,0);continue;}
       // Three differently oriented planes meet on each ridge. The narrow
       // polished edge catches light first, then passes it into the inclusion.
       const normal=turn*turns[j]-shine+Math.sign(side)*.85;
@@ -242,7 +276,7 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const hot=release*max(0,1-abs(depth-(1-release))*7);
       const gain=(diagonal<0?.68:1.12)+.26*key+.081*stria+.49*ridge+.18*glint+.32*hot;
       const hue=.24*side+.13*key-.15*ridge;
-      sample(at[j],sx,sy,gain,.06-hue,.06+hue,49*ridge+24*cut+23*edge+39*hot+30*glint*glint);
+      sample(at[j],hit,sx,sy,gain,.06-hue,.06+hue,49*ridge+24*cut+23*edge+39*hot+30*glint*glint);
     }
   }
 
@@ -256,6 +290,9 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const ejection=ray*ray*ray*(.5+.5*pulse(swell-r*.026));
       const flare=1-.57*ejection;
       const sx=C+x*flare,sy=C+y*flare;
+      const hit=locate(i,sx,sy);
+      if(hit<0)continue;
+      if(properties){sample(i,hit,sx,sy,1,0,0,0);continue;}
       // Solar prominences rise in nine lobes. A faster thread of light
       // travels outward along each ray as the pointer lifts.
       const filament=crest(az*2.7+2.3*ray+r*.039-swell*.27);
@@ -263,7 +300,7 @@ export function makeOpticalProjection(polar,quadrant,sourcePixel,out){
       const rim=max(0,1-abs(.74-ray)*13);
       const wave=release*max(0,1-abs(r-148*(1-release))/26);
       const gain=.91+.64*ejection+.12*filament+.22*press*ray+.26*wave;
-      sample(i,sx,sy,gain,.21*ray,.15*(1-ray),17*rim+31*stream*ray+43*wave*wave);
+      sample(i,hit,sx,sy,gain,.21*ray,.15*(1-ray),17*rim+31*stream*ray+43*wave*wave);
     }
   }
 

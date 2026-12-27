@@ -144,6 +144,14 @@ At the faster refresh rate, a capture can catch a crown just six pixels wide. Na
 
 The fixed replay check compared 128 Natural crowns and 128 Rainbow crowns at three opening ages. On the baseline, 152 of the 768 comparisons exceeded eight levels of mean absolute error over painted RGB channels. All 768 passed in this build. The worst crown at the first step fell from 12.76 to 5.58 levels for Natural and from 12.16 to 6.89 for Rainbow. The live mixed Anemones and Koi download test also passed four times each at 390 and 1,220 px.
 
+### Painting between reflections
+
+Kaleidoscope checks which rings contain paint each frame. It still records where a finger would land in an empty ring. Mirror tiles copies the pick addresses along with the light from a reflected tile pair. Both keep the full 240-pixel output. The eye modes look up the slit directions once and reuse colour buffers.
+
+To compare a first stroke, run `python3 -B tests/paint_frames.py /tmp/centre --modes 0 --tap 120 120 --folds 16 --warm 16 --frames 72`. Repeat with `--tap 54 111` in a different directory. Use `--source` with the previous dist directory for the comparison. Check the snapshots as well as the timings.
+
+In Chrome on the same Mac, the median CPU time for a centre tap across ten brushes fell from 2.85 to 1.05 ms relative to `c2a2273`. Off centre it fell from 2.75 to 2.00 ms. Three alternating runs of the denser shelf gestures gave 2.90 to 2.73 ms across all 120 pairs. Crystal cave, Solar flare, Lava lamp and Mirror tiles improved for every brush. Some dense pairs took up to 0.10 ms longer. The comparison snapshots matched for all 120 pairs and both sets of taps. Display cadence and physical pendant response require separate measurements.
+
 ### Loop files
 
 Nine desktop and phone-width interaction tests saved 336 frames. These covered Natural, Rainbow, custom red, mixed foil and soap, Pixel melt tilt and re-form, Moon jellies, Anemones, Koi and Sea foam. The host build of TJpg_Decoder 1.1.0 decoded all frames into RGB565 using its 3,500-byte workspace. The largest packet was 31,197 bytes. In the 38-frame Natural take, 69.55% of bright saturated pixels remained cool and 12.23% red or orange. Near-white measured 0.119%. Median RGB change between consecutive frames measured 28.72 levels and the return seam measured 26.01. Custom red kept 99.96% in the red and orange bins. These were separate gestures from the six-second colour comparison above.

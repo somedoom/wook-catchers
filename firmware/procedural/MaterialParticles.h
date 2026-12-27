@@ -84,7 +84,7 @@ class MaterialParticles {
     wet_ = wet;
     lavaCount_ = foamCount_ = mossCount_ = plasmaCount_ = koiCount_ = anemoneCount_ = jellyCount_ = 0;
     if (jellies_) jellies_->clear();
-    jetCount_=0;
+    jetCount_=0;orderedJets_=version>=29;
     if (anemones_) anemones_->clear();
     anemoneDeck_={};
     if (koi_) koi_->occupied.fill(false);
@@ -168,15 +168,30 @@ class MaterialParticles {
             jelly->age<0||jelly->swim<0||jelly->swim>=1||jelly->period<1.57||jelly->period>2.401||
             jelly->pitch<.18||jelly->pitch>.46||jelly->hue<173||jelly->hue>292) return false;
         if (!jelly->allocate(count)) return false;
+        const bool fresh=version>=29&&jelly->age==0;
+        jelly->stable=version>=29&&!fresh;
+        const double c=fresh?std::cos(jelly->angle):0,s=fresh?std::sin(jelly->angle):0;
         for (int i=0;i<count;++i) {
           auto& arm=jelly->arms[i];
           arm.side=2.0*i/(count-1)-1;
           reader.numbers(arm.phase,arm.step);
           if (arm.phase<0||arm.phase>tau||arm.step<.05||arm.step>17) return false;
-          for (auto& node : arm.nodes) {
-            node.x=reader.scalar(600);node.y=reader.scalar(600);
-            node.px=reader.scalar(600);node.py=reader.scalar(600);
+          for (int j=0;j<=JellyState::segments;++j) {
+            auto& node=arm.nodes[j];
+            const double x=reader.scalar(600),y=reader.scalar(600);
+            const double px=reader.scalar(600),py=reader.scalar(600);
             if (!reader.good()) return false;
+            // A zero-tick hatch still has full precision in Studio, but the
+            // wire stores its coordinates as floats. Rebuild from binary64
+            // geometry only if all four values match the encoded pose.
+            if (fresh&&x==px&&y==py) {
+              const auto p=hatchPose(b,arm,arm.step*JellyState::segments,c,s,j);
+              if (float(p.x)==x&&float(p.y)==y) {
+                node.set(false,p.x,p.y,p.x,p.y);
+                continue;
+              }
+            }
+            node.set(jelly->stable,x,y,px,py);
           }
         }
         b.expired=expired!=0;
@@ -346,6 +361,7 @@ class MaterialParticles {
   }
 
   void stir(Workspace& work,double x,double y,double dx,double dy,double scale) {
+    if (orderedJets_) flushJets(work);
     wake_.stir(work.wake,x,y,dx,dy,scale);
     if (ink_) ink_->stir(x,y,dx,dy,scale);
     for (size_t i=0; i<count_; ++i) {
@@ -395,10 +411,7 @@ class MaterialParticles {
                          (lavaCount_||foamCount_||mossCount_||plasmaCount_||koiCount_||anemoneCount_||jellyCount_);
     const bool mixed=(count_&&(filmCount||different)) || (inky&&(count_||filmCount));
     if (mixed) {
-      for (size_t i=0;i<jetCount_;++i) {
-        const auto& jet=jets_[i];
-        MaterialWake::feed(work.wake,jet.x,jet.y,jet.dx,jet.dy,jet.r,.8);
-      }
+      flushJets(work);
       if (inky) ink_->share([&](double x,double y,double vx,double vy,double r,double weight){
         MaterialWake::feed(work.wake,x,y,vx,vy,r,weight);
       });
@@ -425,7 +438,7 @@ class MaterialParticles {
       work.wake.clearFeed();
       wet_=false;
     }
-    jetCount_=0;
+    jetCount_=0;orderedJets_=stableJelly;
     if (inky) ink_->advance(materialStep,mode,mode!=20,mixed,
       [&](double x,double y){return vortex?vortex->sample(x,y):modeVelocity(x,y,mode,flowTime,folds,grip);},
       [&](double x,double y){return wake_.sampleAt(x,y);});
@@ -485,8 +498,8 @@ class MaterialParticles {
     for (size_t i=count_;i>0;--i) if (!work.drained[i-1]) {
       auto& body=bodies_[i-1];
       wall(body);
-      if (body.material==18) trailJelly(body,jellies_->state(body.reefSlot),time_,flow,wake,
-        [&](const JellyState::Node& node){jellyGlitter(node);});
+      if (body.material==18) trailJelly(body,jellies_->state(body.reefSlot),time_,flow,wake,stableJelly,
+        [&](double x,double y,double px,double py){jellyGlitter(x,y,px,py);});
     }
     if (plasmaCount_) {
       for (size_t i=0;i<count_;++i) if (bodies_[i].material==13) {
@@ -572,7 +585,7 @@ class MaterialParticles {
   std::unique_ptr<MossPool> moss_;
   size_t count_=0,lavaCount_=0,foamCount_=0,mossCount_=0,plasmaCount_=0,koiCount_=0,anemoneCount_=0,jellyCount_=0;
   double time_=0;
-  bool wet_=false,allocationFailed_=false;
+  bool wet_=false,allocationFailed_=false,orderedJets_=false;
 
   static int cell(double p) { return std::floor(p/32)+origin; }
 
@@ -814,6 +827,16 @@ class MaterialParticles {
       disturbAnemone(b,reef,visitor.x,visitor.y,visitor.vx*materialStep,visitor.vy*materialStep,visitor.r/reef.size+4);
   }
 
+  // The previous swim feeds the Float32 current before the next gaze or
+  // brush stir. Replay those additions in the same order as Studio.
+  void flushJets(Workspace& work) {
+    for (size_t i=0;i<jetCount_;++i) {
+      const auto& jet=jets_[i];
+      MaterialWake::feed(work.wake,jet.x,jet.y,jet.dx,jet.dy,jet.r,.8);
+    }
+    jetCount_=0;
+  }
+
   void pushJet(const JellyJet& jet) {
     if (jetCount_==jetCapacity_) {
       const size_t size=std::min(size_t(capacity),std::max(size_t(16),jetCapacity_*2));
@@ -857,15 +880,15 @@ class MaterialParticles {
     return true;
   }
 
-  void jellyGlitter(const JellyState::Node& node) {
+  void jellyGlitter(double x,double y,double px,double py) {
     for (size_t i=0;i<count_;++i) {
       auto& flake=bodies_[i];
       if (flake.material!=4) continue;
-      const double dx=flake.x-node.x,dy=flake.y-node.y;
+      const double dx=flake.x-x,dy=flake.y-y;
       if (std::abs(dx)>7||std::abs(dy)>7) continue;
       const double w=.16*std::max(0.0,1-std::hypot(dx,dy)/7);
-      flake.vx+=w*((double(node.x)-node.px)/materialStep-flake.vx);
-      flake.vy+=w*((double(node.y)-node.py)/materialStep-flake.vy);
+      flake.vx+=w*((x-px)/materialStep-flake.vx);
+      flake.vy+=w*((y-py)/materialStep-flake.vy);
     }
   }
 

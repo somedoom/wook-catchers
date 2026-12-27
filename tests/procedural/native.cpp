@@ -57,6 +57,11 @@ class WindingProbe : public wook::PathRaster {
     std::array<wook::Rgba,wook::displaySide> line{};
     row(32,line.data(),nullptr,0);
     const auto edge=line[10];
+    // Chrome software Canvas. A translucent reef tip (#ff4762cb) covering
+    // 128/255 of an opaque #c19d74 pixel must premultiply before coverage.
+    auto swatch=rgba(0xc19d74);
+    over(swatch,rgba(0xff4762,0xcb),128./255);
+    if (swatch.r!=218 || swatch.g!=122 || swatch.b!=108 || swatch.a!=255) return 4;
     // Two half-covered paints retain the red contribution from the first draw.
     return line[32].a==255 && line[64].a==0 &&
            edge.r==85 && edge.g==0 && edge.b==170 && edge.a==192 ? 0 : 3;
@@ -173,8 +178,10 @@ static int material(wook::Source source, const char* command, bool display = fal
           printf("u %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g\n",
                  b.x,b.y,b.r,b.vx,b.vy,b.phase,jelly.age,jelly.size,jelly.angle,jelly.turn,jelly.spin,
                  jelly.swim,jelly.period,jelly.pitch,jelly.hue,player.jellyGlow());
-          for (int j=0;j<jelly.count;++j) for (auto n : jelly.arms[j].nodes)
-            printf("n %.12g %.12g %.12g %.12g\n",double(n.x),double(n.y),double(n.px),double(n.py));
+          for (int j=0;j<jelly.count;++j) for (const auto& node : jelly.arms[j].nodes) {
+            const auto n=node.get(jelly.stable);
+            printf("n %.12g %.12g %.12g %.12g\n",n.x,n.y,n.px,n.py);
+          }
         } else if (b.material==20) {
           const auto& polyp=particles.anemone(b);
           printf("a %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %.14g %lu %u %u %u\n",

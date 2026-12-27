@@ -131,8 +131,14 @@ class PathRaster {
   }
 
   static void over(Rgba& dest,Rgba src,double coverage) {
-    const double alpha=clampByte(src.a*coverage)/255.0,rest=1-alpha;
-    const auto channel=[&](uint8_t c,uint8_t before){return clampByte(c*alpha+before*rest);};
+    // Software Canvas premultiplies the paint before applying path coverage.
+    // Keep both steps in bytes so repeated translucent strokes round the same way.
+    const unsigned scale=1+clampByte(255*coverage);
+    const unsigned alpha=(src.a*scale)>>8;
+    const auto channel=[&](unsigned color,unsigned before)->uint8_t {
+      const unsigned premultiplied=(color*src.a+127)/255;
+      return ((premultiplied*scale)>>8)+((before*(256-alpha))>>8);
+    };
     dest={channel(src.r,dest.r),channel(src.g,dest.g),channel(src.b,dest.b),channel(255,dest.a)};
   }
 
@@ -302,20 +308,23 @@ class PathRaster {
     fill(strokeOutline(line,width,closed,round,roundJoins),frame,colour);
   }
 
-  void detailStroke(const Path& path,const Frame& frame,double width,Rgba colour,bool closed=false,bool round=false) {
-    // Very thin Canvas strokes distribute opacity across a device pixel.
-    // The geometric mean keeps the ink weight under the flattened crown transform.
+  void detailStroke(const Path& path,const Frame& frame,double width,Rgba colour,
+                    bool closed=false,bool round=false,double hairlineLoss=.05) {
+    // Canvas spreads a hairline over one pixel. In a 256-position sweep,
+    // short fins and stems lost about 5% of the ideal geometric coverage.
+    // Fade that correction away as the projected stroke reaches one pixel.
     const double deviceWidth=width*std::sqrt(frame.scale*frame.scaleY);
-    constexpr double diagonalPixel=.7071067811865475;
-    if (deviceWidth<diagonalPixel) {
-      colour.a=clampByte(colour.a*deviceWidth);
+    if (deviceWidth<=0) return;
+    if (deviceWidth<1) {
+      const double ink=deviceWidth*(1-std::min(hairlineLoss,1-deviceWidth));
+      colour.a=clampByte(colour.a*ink);
       width/=deviceWidth;
     }
     stroke(path,frame,width,colour,closed,round);
   }
 
   void ray(Point from,Point to,const Frame& frame,double width,Rgba colour) {
-    Path path;path.add(from);path.add(to);stroke(path,frame,width,colour);
+    Path path;path.add(from);path.add(to);detailStroke(path,frame,width,colour);
   }
 
   void oval(Point at,double rx,double ry,const Frame& frame,Rgba colour) {

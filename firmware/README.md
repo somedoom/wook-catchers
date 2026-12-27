@@ -35,3 +35,7 @@ Record bench evidence against the exact candidate binary SHA-256 and the board m
 A green offline run does not certify hardware compatibility. Record the bench results separately from Studio browser checks. A planned bootloader, pin or partition change requires review and fresh bench evidence before distribution.
 
 The installer checks the full-flash backup against the board before it writes. It keeps the board in download mode during readback. After it reports verification succeeded, tap RESET to boot. On failure, keep the backup and recover the same pendant through its documented BOOT and RESET sequence.
+
+## Pick-your-own pre-builds
+
+For the 1.28 board the download page can offer all eight pre-builds, up to three at a time, with the app space left. It is off (`const modes=null`) until `firmware/pendant_modes.py` is given the builds, so the 56 kits above are unchanged. Build them with `Share/build.py OUT all` in the pendant firmware repository, then run `python3 -B firmware/pendant_modes.py OUT` and `python3 -B tests/pendant_modes.py`. The 93 ZIPs come to about 30 MB in `dist/pendant-modes/`. Test the image on a pendant before publishing.

@@ -91,7 +91,7 @@ export async function createTank(canvas, pose) {
   const color=scenePass.getTextureNode();
   const mask=scenePass.getTextureNode('bloomIntensity');
   const charge=mask.g;
-  const halo=bloom(vec4(color.rgb.mul(mask.r).mul(vec3(charge.mul(-.5).add(1),charge.oneMinus(),1)),1),.4,.8,.001);
+  const halo=bloom(vec4(color.rgb.mul(mask.r).mul(vec3(1,charge.mul(-.56).add(1),charge.mul(.36).add(.85))),1),.37,.72,.004);
   const post=new THREE.PostProcessing(renderer);
   post.outputColorTransform=false;
   post.outputNode=Fn(()=>{
@@ -102,6 +102,9 @@ export async function createTank(canvas, pose) {
   const underlight=lights.ambientLight.groundColor;
   const originalUnderlight=underlight.toArray();
   let lastPalette;
+  // Dispatch adjacent dependent kernels in order on the same queue.
+  // A new frame's body transform never shares a bind group with the last.
+  const threads = [jelly.tentacles.measureExits,jelly.tentacles.sampleTrail,jelly.tentacles.settleFilaments];
   async function draw(dt){
     state=pose();
     jelly.targetSwim=state.swim;
@@ -125,6 +128,10 @@ export async function createTank(canvas, pose) {
     Medusa.uniforms.spinLight.value=state.spinLight ?? 0;
     Medusa.uniforms.spinPhase.value=state.roll;
     Medusa.uniforms.spinProgress.value=state.spinProgress ?? 0;
+    const wave=state.wave;
+    Background.wave.value.set((wave?.x??-480)/240,(wave?.y??-480)/240,
+      wave ? Math.max(0,state.age-wave.time) : 5, state.finger ? 1 : 0);
+    Background.swimmer.value.set(state.x/240,state.y/240,state.glow,state.age);
     const distance=10.8-(state.depth-.5)*3.4;
     const extent=distance*tangent;
     Medusa.uniforms.threadRadius.value=Math.min(.012,1.5*extent/state.previewPixels);
@@ -137,12 +144,10 @@ export async function createTank(canvas, pose) {
     jelly.updatePointerInteraction(ray.ray);
     jelly.charge=Math.max(jelly.charge,state.glow*.7);
     const startTime=physics.time;
-    await renderer.computeAsync(jelly.tentacles.followSeams);
+    renderer.compute(jelly.tentacles.followSeams);
     await physics.update(dt,state.age);
     await jelly.arms.updateFlow(renderer,physics.time-startTime);
-    await renderer.computeAsync(jelly.tentacles.measureExits);
-    await renderer.computeAsync(jelly.tentacles.sampleTrail);
-    await renderer.computeAsync(jelly.tentacles.settleFilaments);
+    renderer.compute(threads);
     await post.renderAsync();
   }
   // Test the visible bell in its current pitch and roll.

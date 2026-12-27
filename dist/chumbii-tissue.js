@@ -87,16 +87,16 @@ function veil(ctx, pet, arm, index, light) {
   for(let k=0;k<strips;k++){
     const edge=edges[k],other=edges[k+1];
     const gradient=ctx.createLinearGradient(nodes[0].x,nodes[0].y,nodes[last].x+.01,nodes[last].y+.01);
-    gradient.addColorStop(0,pet.tintShade(arm.outer?.62:.41,arm.outer?.38:.52,ribbon ? pearlTone : edgeTone));
+    gradient.addColorStop(0,pet.tintShade(arm.outer?.62:.41,arm.outer?.56:.71,ribbon ? pearlTone : edgeTone));
     const midTone = ribbon ? (k<2 ? "curlShade" : "curl") : edgeTone;
-    gradient.addColorStop(.46,pet.tintShade(arm.outer?.48:.12+k*.04,arm.outer?.32:.43+.15*light,midTone));
+    gradient.addColorStop(.46,pet.tintShade(arm.outer?.48:.12+k*.04,arm.outer?.48:.56+.21*light,midTone));
     gradient.addColorStop(1,pet.tintShade(.28,.22,pearlTone));
     ctx.beginPath();ctx.moveTo(...edge[0]);
     for(const p of edge)ctx.lineTo(...p);
     for(let i=other.length-1;i>=0;i--)ctx.lineTo(...other[i]);
     ctx.closePath();ctx.fillStyle=gradient;ctx.fill();
     ctx.beginPath();ctx.moveTo(...edge[0]);for(const p of edge)ctx.lineTo(...p);
-    ctx.lineWidth=ribbon?.24:arm.outer?.23:.32;ctx.strokeStyle=gradient;ctx.stroke();
+    ctx.lineWidth=ribbon?.31:arm.outer?.28:.39;ctx.strokeStyle=gradient;ctx.stroke();
     if (ribbon && k===strips-1) {
       ctx.beginPath();ctx.moveTo(...other[0]);
       for (const p of other) ctx.lineTo(...p);
@@ -147,6 +147,36 @@ function veil(ctx, pet, arm, index, light) {
   }
 }
 
+// A small pool of refracted sunlight. Draw in glass coordinates so the
+// shafts stay overhead while the bell rolls. No particle trail.
+export function drawLagoon(ctx,pet,hand,glow) {
+  const t=pet.age;
+  const sea=ctx.createRadialGradient(95,0,0,104,18,230);
+  sea.addColorStop(0,'#117b99');sea.addColorStop(.44,'#084562');
+  sea.addColorStop(.73,'#092142');sea.addColorStop(1,'#060e29');
+  ctx.fillStyle=sea;ctx.fillRect(0,0,240,240);
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  for(let i=0;i<13;i++){
+    const start = 6+i*15+5*cos(t*.35+i*3.12);
+    const width = 4+3*sin(i*3.9+t*.32);
+    const ray = ctx.createLinearGradient(0,0,0,118+42*sin(i*.9+t*.48));
+    ray.addColorStop(0,'rgba(109,248,255,'+(.12+.08*cos(i+t*.6))+')');
+    ray.addColorStop(1,'rgba(57,193,250,0)');
+    ctx.fillStyle=ray;ctx.beginPath();ctx.moveTo(start-width,0);ctx.lineTo(start+width,0);
+    const base=start+(start-72)*1.4;
+    ctx.lineTo(base+3.4*width,165);ctx.lineTo(base-3.4*width,165);ctx.fill();
+  }
+  function pool(x,y,r,colour){
+    const light=ctx.createRadialGradient(x,y,0,x,y,r);
+    light.addColorStop(0,colour);light.addColorStop(1,'rgba(25,54,121,0)');
+    ctx.fillStyle=light;ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  pool(pet.x,pet.y,pet.r*2.8,pet.tintShade(.14,.18+glow*.24,'rim'));
+  if(hand) pool(hand.x,hand.y,39,'rgba(122,229,255,.28)');
+  ctx.restore();
+}
+
 export function drawTissue(ctx, pet) {
   const phase=pet.swim*tau, time=pet.age;
   const light=.5+.5*cos(phase);
@@ -165,19 +195,26 @@ export function drawTissue(ctx, pet) {
   // the front, including the four folded gonads inside the bell.
   function wall(front) {
     const start=front?0:Math.PI;
+    // Each row is the next band's inner contour. Project it only once.
+    const ring=u=>Array.from({length:65},(_,i)=>vertex(u,start+i*Math.PI/64));
+    let inner=ring(0);
     for(let row=0;row<30;row++){
       const u=row/30, v=(row+1)/30;
-      ctx.beginPath();curved(start,start+Math.PI,64,a=>vertex(u,a));
-      for(let i=64;i>=0;i--)ctx.lineTo(...vertex(v,start+i*Math.PI/64));
+      const outer=ring(v);
+      ctx.beginPath();ctx.moveTo(...inner[0]);
+      for(let i=1;i<=64;i++)ctx.lineTo(...inner[i]);
+      for(let i=64;i>=0;i--)ctx.lineTo(...outer[i]);
+      inner=outer;
       ctx.closePath();
       const edge=Math.pow(v,4), crown=(1-u)**4;
       const colour=ctx.createLinearGradient(-1.55*r,0,1.55*r,0);
-      const alpha=(front?.43:.22)+edge*.2;
-      colour.addColorStop(0,pet.tintShade(.21,alpha));
-      colour.addColorStop(.22,pet.tintShade(.31,.32+crown*.29));
-      colour.addColorStop(.54,pet.tintShade(0,.18+edge*.22,front?"bell":"underside"));
-      colour.addColorStop(.79,pet.tintShade(.16,.31));
-      colour.addColorStop(1,pet.tintShade(.36,.55));
+      const alpha=(front?.63:.38)+edge*.16;
+      colour.addColorStop(0,pet.tintShade(.21,alpha,'rim'));
+      colour.addColorStop(.21,pet.tintShade(.34,.46+crown*.32));
+      colour.addColorStop(.42,pet.tintShade(.04,.55+edge*.21,front?'bell':'fold'));
+      colour.addColorStop(.65,pet.tintShade(.02,.61,front?'rim':'underside'));
+      colour.addColorStop(.84,pet.tintShade(.22,.45));
+      colour.addColorStop(1,pet.tintShade(.46,.76,'rim'));
       ctx.fillStyle=colour;ctx.fill();
       if (front && pet.burst) {
         const band=1-smooth(0,.55,Math.abs(v-1.32*pet.burst.travel));
@@ -185,7 +222,8 @@ export function drawTissue(ctx, pet) {
         ctx.globalAlpha=.88*pet.burst.power*band;ctx.fillStyle=pet.burst.css;ctx.fill();ctx.restore();
       }
     }
-    ctx.beginPath();curved(start,start+Math.PI,100,a=>vertex(1,a));
+    ctx.beginPath();ctx.moveTo(...inner[0]);for(const p of inner)ctx.lineTo(...p);
+    ctx.lineWidth=front?2.3:1.3;ctx.strokeStyle=pet.tintShade(.02,.6,'fold');ctx.stroke();
     ctx.lineWidth=front?.9:.53;ctx.strokeStyle=pet.tintShade(front?.28:.16,.9,"rim");ctx.stroke();
   }
   wall(false);
@@ -203,6 +241,27 @@ export function drawTissue(ctx, pet) {
     ctx.strokeStyle=pet.tintShade(.21,.79,"fold");ctx.lineWidth=r*.089;ctx.stroke();ctx.restore();
   }
   wall(true);
+  // Tapering translucent folds grow out of the corona. Split a seam on
+  // each side of the pleat as the lip curls back over itself.
+  for(let i=0;i<16;i++){
+    const a=(i+.5)*Math.PI/16+.04*sin(pet.roll*2+i);
+    const seam=(u,side)=>vertex(u,a+side*(.009+.042*u*u)+.023*sin(8*u+a+phase));
+    ctx.beginPath();curved(.11,1,18,u=>seam(u,-1));
+    for(let k=18;k>=0;k--)ctx.lineTo(...seam(.11+.89*k/18,1));
+    ctx.closePath();ctx.fillStyle=pet.tintShade(0,.27+.16*sin(2*a+phase),'fold');ctx.fill();
+    ctx.beginPath();curved(.18,.98,18,u=>seam(u,1));
+    ctx.lineWidth=.36;ctx.strokeStyle=pet.tintShade(.55,.56,'bell');ctx.stroke();
+    const pt=seam(.98,-1);ctx.beginPath();ctx.arc(...pt,.55,0,tau);
+    ctx.fillStyle=pet.tintShade(.65,.86,'fold');ctx.fill();
+  }
+  ctx.save();ctx.globalCompositeOperation='screen';
+  const core=ctx.createRadialGradient(-.2*r,-.58*r,0,-.2*r,-.58*r,.89*r);
+  core.addColorStop(0,pet.tintShade(.14,.62+.21*light,'bell'));
+  core.addColorStop(1,pet.tintShade(0,0,'rim'));
+  ctx.fillStyle=core;ctx.fillRect(-1.1*r,-1.5*r,1.8*r,1.82*r);
+  ctx.beginPath();curved(.61,2.31,30,a=>vertex(.44+.04*sin(a*4+phase),a));
+  ctx.lineWidth=r*.058;ctx.strokeStyle=pet.tintShade(.57,.24,'bell');ctx.stroke();
+  ctx.restore();
   // A luminous band travels into the rim with the contraction.
   ctx.beginPath();curved(0,Math.PI,96,a=>vertex(.97,a));
   ctx.lineWidth=r*.062;

@@ -10,7 +10,6 @@ import {
     sin,
     dot,
     positionView,
-    triNoise3D,
     min,
     smoothstep,
     vec2,
@@ -18,9 +17,9 @@ import {
     mat3,
     If,
     uniform,
-    Loop,
     mix
 } from "three/tsl";
+import {Vector4} from "three/webgpu";
 import {Lights} from "./lights";
 
 const hash23 = /*@__PURE__*/ Fn( ( [ uv ] ) => {
@@ -33,30 +32,44 @@ const hash23 = /*@__PURE__*/ Fn( ( [ uv ] ) => {
 export class Background {
     static lightDir = uniform(Lights.lightDir);
 
+    // Pointer and swimmer are in lens UV. The soft wave continues after
+    // lift. Sample a projected moving surface once per pixel, instead of
+    // five volumetric noise fields behind every transparent wall.
+    static wave = uniform(new Vector4(-2,-2,5,0));
+    static swimmer = uniform(new Vector4(.5,.43,0,0));
     static fogFunction = Fn(() => {
-        const rayDir = positionWorld.xyz.sub(cameraPosition.xyz).normalize();
-        const value = float(0).toVar();
-        const uvRay = vec3(rayDir.xz.normalize().mul(3), 0.0).toVar();
-        const initialRayOffset = mix(rayDir.xz, uvRay.xy, 0.5);
-        const p = vec3(cameraPosition.xz.add(initialRayOffset.mul(3.0)), rayDir.y.mul(2)).toVar();
-        const factor = 0.005;
-        p.mulAssign(factor);
-        uvRay.mulAssign(factor);
-        Loop(5, () => {
-            const noise = triNoise3D(p, 0.2, time);
-            value.addAssign(noise);
-            p.addAssign(uvRay);
-        });
-        value.divAssign(5);
-        value.mulAssign(1.3);
-
-        const y = rayDir.y.mul(0.5).add(0.5);
-        const colorTop = vec3(.1, .4, .9);
-        const color = colorTop.mul(y).mul(value).toVar();
-
-        const dither = hash23(screenUV).sub(0.5).mul(1.0/255);
-        color.xyz.addAssign(dither);
-        return color;
+        const p = screenUV.toVar();
+        const light = Background.swimmer;
+        const wave = Background.wave;
+        const distance = p.sub(wave.xy).length().toVar();
+        const crest = distance.sub(wave.z.mul(.24)).toVar();
+        const fall = smoothstep(0,1.65,wave.z).oneMinus();
+        const ripple = smoothstep(0,.045,crest.abs()).oneMinus().mul(fall);
+        const ring = smoothstep(0,.006,crest.abs()).oneMinus().mul(fall);
+        const hand = smoothstep(0,.16,distance).oneMinus().mul(wave.w);
+        const t = light.w;
+        const h = p.y.oneMinus().toVar();
+        const r = p.sub(vec2(.5,.48)).length();
+        // Perspective fans out the sunlit cracks, which travel in two
+        // currents. The water moves slowly even while the finger is still.
+        const u = p.x.sub(.28).div(p.y.add(.70)).add(cameraPosition.x.mul(.009))
+            .add(ripple.mul(.018)).toVar();
+        const a = u.mul(24).add(t.mul(.48)).toVar();
+        const b = u.mul(43).sub(t.mul(.36)).toVar();
+        const warp = sin(b.add(sin(a).mul(.76)));
+        const peaks = sin(a.add(warp.mul(1.44))).mul(.5).add(.5).toVar();
+        const flutes = sin(b.mul(1.93).add(warp).add(sin(a.mul(.54))))
+            .mul(.5).add(.5).toVar();
+        const shaft = peaks.pow(3).mul(.62).add(flutes.pow(6).mul(.23))
+            .add(sin(a.mul(.45)).mul(.18).add(.22));
+        const water = vec3(.0038,.008,.048).add(vec3(.001,.101,.19).mul(h.pow(1.7)))
+            .add(vec3(.013,.165,.21).mul(shaft).mul(h.pow(1.48)))
+            .mul(smoothstep(.04,.63,r).mul(-.52).add(1));
+        const pool = smoothstep(0,.34,p.sub(light.xy).length()).oneMinus();
+        const aureole = vec3(.078,.026,.107).mul(pool.pow(2).mul(light.z.mul(.62).add(.35)));
+        const refraction = ring.mul(.29).add(ripple.mul(.10)).add(hand.mul(.16));
+        const dither = hash23(screenUV).sub(.5).mul(.00175);
+        return water.add(aureole).add(vec3(.26,.87,1).mul(refraction)).add(dither);
     })();
 
     static getFog = Fn(() => {

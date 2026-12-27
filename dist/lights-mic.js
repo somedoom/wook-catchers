@@ -48,7 +48,7 @@ function meter(context,source){
   };
 }
 
-export function microphone(button,notice,render,resume,help){
+export function microphone(button,notice,render,resume,help,activeHelp){
   let session=null;
   function stop(){
     if(!session)return;
@@ -84,7 +84,7 @@ export function microphone(button,notice,render,resume,help){
       resume();
       button.textContent='Mic on';
       button.setAttribute('aria-pressed','true');
-      notice.textContent='Navi follows the beat. Double-tap to roll or drag to guide her.';
+      notice.textContent=activeHelp || 'Navi follows the beat. Double-tap to roll or drag to guide her.';
     }catch{
       if(session!==request)return;
       stop();

@@ -1,3 +1,5 @@
+import {layerPixels,makeIllumination} from './illumination.js';
+import {makeGrainLight} from './grain-light.js';
 import {capacity,makeBed} from './grain-bed.js';
 import {response} from './material-touch.js';
 
@@ -15,8 +17,30 @@ function sheet(width,height){
 }
 // Pack each frozen patch and a bevelled rice kernel side by side. A take
 // shares the atlas across frames, including frames in the closing motion.
-function atlas(){
- return {art:sheet(64*28,Math.ceil(capacity/64)*12),seeds:[]};
+const atlasSheet=()=>sheet(64*28,Math.ceil(capacity/64)*12);
+function atlas(lit){
+ return {art:lit?null:atlasSheet(),seeds:[],frozen:new Uint8ClampedArray(capacity*tile*tile*4)};
+}
+function drawSeed(a,{srcX,srcY,red,green,blue}){
+ const tint=(gain,light)=>'rgb('+[red,green,blue].map(v=>round(v*gain+light)).join(' ')+')';
+ const grad=a.createLinearGradient(0,srcY+1,0,srcY+11);
+ grad.addColorStop(0,tint(.70,12));grad.addColorStop(.26,tint(1.06,67));
+ grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.37,0));
+ a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
+}
+// The lit bed samples frozen patches directly. Only create the classic
+// gradient atlas for a lit painting if the artist switches lighting.
+function classicArt(bank){
+ if(!bank.art){
+  const a=bank.art=atlasSheet(),image=a.createImageData(tile,tile);
+  for(let i=0;i<bank.seeds.length;i++){
+   const seed=bank.seeds[i],base=i*tile*tile*4;
+   image.data.set(bank.frozen.subarray(base,base+tile*tile*4));
+   a.putImageData(image,seed.srcX,seed.srcY);
+   drawSeed(a,seed);
+  }
+ }
+ return bank.art.canvas;
 }
 function seed(bank,raw,px,py,pixels,ids){
  let mass=0,r=0,g=0,b=0,id=0,peak=0;
@@ -28,19 +52,19 @@ function seed(bank,raw,px,py,pixels,ids){
  if(mass<85)return;
  const i=bank.seeds.length,srcX=i%64*28,srcY=(i>>6)*12;
  const a=bank.art;
- a.drawImage(raw,px,py,tile,tile,srcX,srcY,tile,tile);
+ if(a)a.drawImage(raw,px,py,tile,tile,srcX,srcY,tile,tile);
+ for(let row=0;row<tile;row++){
+  const base=((py+row)*240+px)*4;
+  bank.frozen.set(pixels.subarray(base,base+tile*4),(i*tile+row)*tile*4);
+ }
  const [speed,lift,drift]=response(id);
  const alpha=sqrt(mass/(tile*tile*255));
  const noise=.5+.5*sin(i*61.7+px*9.3+py);
  const rad=1.03+.36*alpha+.08*noise,half=.88+noise*.42+.15*alpha;
- const tint=(gain,light)=>'rgb('+[r,g,b].map(v=>round(v/mass*gain+light)).join(' ')+')';
- const grad=a.createLinearGradient(0,srcY+1,0,srcY+11);
- grad.addColorStop(0,tint(.70,12));grad.addColorStop(.26,tint(1.06,67));
- grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.37,0));
- a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
- const grain={id,srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
+ const grain={id,srcX,srcY,red:r/mass,green:g/mass,blue:b/mass,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
   drag:.995-.02*max(0,lift)-.006*drift,slip:.76+.135*speed,
   alpha};
+ if(a)drawSeed(a,grain);
  bank.seeds.push(grain);
  return grain;
 }
@@ -69,8 +93,14 @@ export function grainResponse({bank,points}){
  }
  return map;
 }
-export function drawGrains(ctx,{bank,points},hidden){
- const art=bank.art.canvas;
+let grainLight;
+export function drawGrains(ctx,{bank,points,gravity,illumination},hidden){
+ if(illumination){
+   grainLight??=makeGrainLight();
+   grainLight(ctx,bank,points,gravity,hidden);
+   return;
+ }
+ const art=classicArt(bank);
  ctx.save();
  for(let j=0,i=0;j<points.length;j+=fields,i++){
   const g=bank.seeds[i],x=points[j],y=points[j+1],a=points[j+2],loose=points[j+3],scale=points[j+6];
@@ -102,7 +132,7 @@ export function makePixelMelt(){
  reset();
  function deposit(x,y,radius,now){pending.push({x,y,radius,now});}
  function sample(layer,ids,films){
-  const pixels=layer.getContext('2d').getImageData(0,0,240,240).data;
+  const pixels=(layer[layerPixels]||layer.getContext('2d').getImageData(0,0,240,240)).data;
   for(const {x,y,radius,now} of pending){
    for(let row=max(0,floor((y-radius)/tile));row<min(side,(y+radius)/tile);row++)
     for(let col=max(0,floor((x-radius)/tile));col<min(side,(x+radius)/tile);col++){
@@ -131,8 +161,8 @@ export function makePixelMelt(){
    p.born=now;
   }
  }
- function draw(ctx,layer,now,ids,gravity,films){
-  bank??=atlas();
+ function draw(ctx,layer,now,ids,gravity,films,gesture){
+  bank??=atlas(gesture?.illumination);
   if(pending.length){sample(layer,ids,films);pending.length=0;}
   const dt=previous===null?0:(now-previous)/1000;
   previous=now;
@@ -158,7 +188,7 @@ export function makePixelMelt(){
    points[k++]=p.x;points[k++]=p.y;points[k++]=p.angle;points[k++]=p.loose;
    points[k++]=p.vx;points[k++]=p.vy;points[k++]=g.film&&popped.has(g.film)?0:1;
   }
-  pose={bank,points,gravity:{...gravity}};
+  pose={bank,points,gravity:{...gravity},illumination:!!gesture?.illumination};
   drawGrains(ctx,pose);
  }
  function pick(p){
@@ -168,7 +198,7 @@ export function makePixelMelt(){
    if(g.film&&!popped.has(g.film)&&(p.x-x)**2+(p.y-y)**2<=36)return g.film;
   }
  }
- return {reset,deposit,reform,draw,pick,pop(id){popped.add(id);},get pose(){return pose;},get held(){return held;},get full(){return grains.length>=capacity;}};
+ return {reset,deposit,reform,draw,pick,pop(id){popped.add(id);},get needsLayer(){return pending.length>0;},get pose(){return pose;},get held(){return held;},get full(){return grains.length>=capacity;}};
 }
 
 // Continue the measured velocity at both ends. Settled grains travel along
@@ -200,7 +230,7 @@ function joinGrains(last,first,t,seconds){
   points[k+3]=mix(loose,looseEnd,ease(clamp((v-(looseEnd>loose?0:.72))/.28)));
   points[k+6]=extra?clamp((125-d)/7):1;
  }
- return {bank:last.bank,points,gravity};
+ return {bank:last.bank,points,gravity,illumination:last.illumination};
 }
 
 function loadBed(bed,{bank,points:p}){
@@ -233,7 +263,7 @@ export function makeGrainReturn(last,first,seconds){
 // A live touch borrows the actual grains in the displayed frame. Keep the
 // bed running through wraps, then return each grain to the moving take.
 export function makeGrainTouch(output){
- const bed=makeBed();
+ const bed=makeBed(),illuminate=makeIllumination();
  let finger,kick,release,pose,gravity,began,visible;
  function reset(){visible=finger=kick=pose=null;release=-Infinity;bed.reset();}
  function start(p){finger=p;kick=p;release=Infinity;}
@@ -263,13 +293,14 @@ export function makeGrainTouch(output){
    p[k]=body.x;p[k+1]=body.y;p[k+2]=body.angle;p[k+3]=mix(p[k+3],1,clamp((now-began)/135));
    p[k+4]=body.vx;p[k+5]=body.vy;
   }
-  const live={bank:pose.bank,points:p,gravity};
+  const live={bank:pose.bank,points:p,gravity,illumination:pose.illumination};
   const u=clamp((now-release-240)/1010);
   // On release the recorded population may have grown since contact.
   let shown=live;
   if(u>0)shown=p.length>=frame.points.length?joinGrains(live,frame,u,1):joinGrains(frame,live,1-u,1);
   output.fillStyle='black';output.fillRect(0,0,240,240);
   visible=shown;drawGrains(output,shown,hidden);
+  if(shown.illumination)illuminate(output,9);
   return true;
  }
  reset();

@@ -10,17 +10,34 @@ for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){
   if(r>S/2-1.6)continue;
   cells.push(i);wall[i]=clamp(r-(S/2-4.1),0,1);nx[i]=dx/r;ny[i]=dy/r;
 }
+// Precompute the invariant dish-to-fluid transform. Keep full precision
+// so saved command streams still reproduce the original interpolation.
+const origin=new Uint8Array(240),blend=new Float64Array(240);
+for(let i=0;i<240;i++){
+  const k=clamp((i+.5)/CELL-.5,0,S-1.001);
+  origin[i]=k;blend[i]=k-origin[i];
+}
+const spans=[];
+for(let n=0;n<cells.length;){
+  const begin=cells[n++];
+  while(n<cells.length&&cells[n]===cells[n-1]+1)n++;
+  spans.push(begin,cells[n-1]+1);
+}
+function bilinear(a,i,fx,fy){
+  return (a[i]+(a[i+1]-a[i])*fx)*(1-fy)+(a[i+S]+(a[i+S+1]-a[i+S])*fx)*fy;
+}
 function sample(a,x,y){
   x=clamp(x,0,S-1.001);y=clamp(y,0,S-1.001);
   const ix=x|0,iy=y|0,i=iy*S+ix,fx=x-ix,fy=y-iy;
-  return (a[i]+(a[i+1]-a[i])*fx)*(1-fy)+(a[i+S]+(a[i+S+1]-a[i+S])*fx)*fy;
+  return bilinear(a,i,fx,fy);
 }
 export function makeInk(){
   let u=grid(),v=grid(),uNext=grid(),vNext=grid(),dye=grid(),next=grid();
   let pressure=grid(),pNext=grid();
   const curl=grid(),div=grid(),transport=grid();
   let wet=false,clock=0;
-  const streaks=[];
+  const streaks=[],first=new Uint8Array(S),end=new Uint8Array(S);
+  let painted=false,layer,covered;
   // Each ink palette travels with the plume. Transporting a unit vector
   // alongside dye mass lets the last stop mix seamlessly with the first.
   const layers=new Map(),colour=Array.from({length:4},grid);
@@ -88,7 +105,7 @@ export function makeInk(){
   }
   function emit(x,y,p,scale,rand,tint=0){
     const source=pigment(tint);
-    wet=true;
+    painted=false;wet=true;
     const r=(6.6+4*p)*scale,lean=rand()-.5;
     // Inject denser dye at the leading cap and leave a narrow, dilute wake.
     brush(x,y,r,(i,dx,dy,w)=>{
@@ -160,8 +177,9 @@ export function makeInk(){
   }
   function advance(dt,flow,current){
     if(!wet)return;
-    clock+=dt;if(clock+1e-9<DT)return;clock-=DT;
-    for(const i of cells){
+    clock+=dt;if(clock+1e-9<DT)return;clock-=DT;painted=false;
+    for(let k=0;k<cells.length;k++){
+      const i=cells[k];
       const x=i%S-u[i]*DT,y=(i/S|0)-v[i]*DT;
       uNext[i]=sample(u,x,y)*.993;
       vNext[i]=sample(v,x,y)*.993+DT*29*Math.min(1.55,dye[i]);
@@ -178,7 +196,8 @@ export function makeInk(){
       }
     }
     for(const i of cells)curl[i]=.5*(vNext[i+1]-vNext[i-1]-uNext[i+S]+uNext[i-S]);
-    for(const i of cells){
+    for(let k=0;k<cells.length;k++){
+      const i=cells[k];
       const dx=.5*(Math.abs(curl[i+1])-Math.abs(curl[i-1]));
       const dy=.5*(Math.abs(curl[i+S])-Math.abs(curl[i-S]));
       const strength=DT*7*curl[i]/(.08+Math.hypot(dx,dy));
@@ -186,17 +205,24 @@ export function makeInk(){
     }
     for(const i of cells)div[i]=.5*(uNext[i+1]-uNext[i-1]+vNext[i+S]-vNext[i-S]);
     for(let pass=0;pass<12;pass++){
-      for(const i of cells)pNext[i]=(pressure[i-1]+pressure[i+1]+pressure[i-S]+pressure[i+S]-div[i])*.25;
+      // Traverse the same 12 pressure iterations as contiguous row spans.
+      for(let row=0;row<spans.length;row+=2){
+        const end=spans[row+1];
+        for(let i=spans[row];i<end;i++)
+          pNext[i]=(pressure[i-1]+pressure[i+1]+pressure[i-S]+pressure[i+S]-div[i])*.25;
+      }
       [pressure,pNext]=[pNext,pressure];
     }
-    for(const i of cells){
+    for(let k=0;k<cells.length;k++){
+      const i=cells[k];
       let a=uNext[i]-.5*(pressure[i+1]-pressure[i-1]),b=vNext[i]-.5*(pressure[i+S]-pressure[i-S]);
       const normal=(a*nx[i]+b*ny[i])*wall[i];a-=normal*nx[i];b-=normal*ny[i];
       u[i]=clamp(a,-58,58);v[i]=clamp(b,-58,58);
       transport[i]=sample(dye,i%S-u[i]*DT,(i/S|0)-v[i]*DT);
     }
     let peak=0,mass=0,before=0;
-    for(const i of cells){
+    for(let k=0;k<cells.length;k++){
+      const i=cells[k];
       const x=i%S,y=i/S|0,dx=u[i]*DT,dy=v[i]*DT;
       // Forward/backward error correction preserves wisps across many small steps.
       const reverse=sample(transport,x+dx,y+dy);
@@ -222,21 +248,50 @@ export function makeInk(){
   }
   function paint(height,ids,tints){
     if(!wet)return false;
+    // The pressure solver changes the density and fine filaments at
+    // 30 Hz. Keep their Natural layer between steps. Projection, light
+    // and the independent colour clock still run on every display tick.
+    if(layers.size||streaks.some(line=>line.tint))return raster(height,ids,tints);
+    if(!painted){
+      layer??=new Float32Array(240*240);
+      covered??=new Uint8Array(240*240);
+      layer.fill(0);covered.fill(0);
+      raster(layer,covered,null);
+      painted=true;
+    }
+    // Ink goes first into a clean height field, before any particles.
+    height.set(layer);
+    for(let i=0;i<covered.length;i++)if(covered[i])ids[i]=5;
+    return true;
+  }
+  function raster(height,ids,tints){
+    // A sample can only be as thick as the largest of its four neighbours.
+    // Retain one cell of interpolation margin on both sides of each row.
+    for(let row=0;row<S;row++){
+      let l=0,r=S-1;
+      while(l<=r&&dye[row*S+l]<.0019)l++;
+      while(l<=r&&dye[row*S+r]<.0019)r--;
+      first[row]=Math.max(0,Math.floor((l-.5)*CELL));
+      end[row]=r<l?0:Math.min(240,Math.ceil((r+1.5)*CELL));
+    }
     if(layers.size)resolveColours();
-    for(let y=0;y<240;y++)for(let x=0;x<240;x++){
-      const density=sample(dye,(x+.5)/CELL-.5,(y+.5)/CELL-.5);
-      if(density<.002)continue;
-      const i=y*240+x;height[i]=density*3.7;ids[i]=5;
-      if(layers.size&&tints){
-        const gx=(x+.5)/CELL-.5,gy=(y+.5)/CELL-.5;
-        const tinted=sample(colour[0],gx,gy),mix=Math.min(1,tinted/density);
-        if(mix>.015){
-          let packed=0x1000000;
-          for(let k=0;k<3;k++){
-            const c=255*sample(colour[k+1],gx,gy)/tinted;
-            packed|=clamp(Math.round(c*mix+[129,81,197][k]*(1-mix)),0,255)<<(16-8*k);
+    for(let y=0;y<240;y++){
+      const row=origin[y],start=Math.min(first[row],first[row+1]),stop=Math.max(end[row],end[row+1]);
+      for(let x=start;x<stop;x++){
+        const index=row*S+origin[x],fx=blend[x],fy=blend[y];
+        const density=bilinear(dye,index,fx,fy);
+        if(density<.002)continue;
+        const i=y*240+x;height[i]=density*3.7;ids[i]=5;
+        if(layers.size&&tints){
+          const tinted=bilinear(colour[0],index,fx,fy),mix=Math.min(1,tinted/density);
+          if(mix>.015){
+            let packed=0x1000000;
+            for(let k=0;k<3;k++){
+              const c=255*bilinear(colour[k+1],index,fx,fy)/tinted;
+              packed|=clamp(Math.round(c*mix+[129,81,197][k]*(1-mix)),0,255)<<(16-8*k);
+            }
+            tints[i]=packed;
           }
-          tints[i]=packed;
         }
       }
     }
@@ -264,6 +319,6 @@ export function makeInk(){
   }
   return {get wet(){return wet;},share,emit,stir,couple,advance,paint,clear(){
     for(const a of [u,v,uNext,vNext,dye,next,pressure,pNext,curl,div,transport])a.fill(0);
-    wet=false;clock=0;streaks.length=0;layers.clear();
+    painted=false;wet=false;clock=0;streaks.length=0;layers.clear();
   }};
 }

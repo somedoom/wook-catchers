@@ -61,11 +61,11 @@ function oval(ctx,x,y,w,h,fill,angle=0){
   ctx.beginPath();ctx.ellipse(x,y,w,h,angle,0,TAU);ctx.fillStyle=fill;ctx.fill();
 }
 
-export function koi(ctx,b){
+export function koi(ctx,b,flat=false){
   const colours=koiColours(b);
-  ctx.rotate(b.angle);
+  if(!flat)ctx.rotate(b.angle);
   const stroke=sin(b.beat);
-  const bend=u=>u*u*(5.2*sin(b.beat-4*u)-2.2*b.turn);
+  const bend=u=>flat?0:u*u*(5.2*sin(b.beat-4*u)-2.2*b.turn);
   const tail=bend(1);
   const fan=bend(1.22);
   const fin=b.coat.edge||colours[0];
@@ -104,10 +104,24 @@ export function koi(ctx,b){
   ctx.strokeStyle='#ffffff65';ctx.lineWidth=.7;ctx.stroke();
   ctx.save();ctx.clip();
   drawCoat(ctx,b,bend,colours);
+  if(flat){
+    ctx.globalAlpha=.78;
+    ctx.beginPath();ctx.moveTo(5,0);
+    ctx.quadraticCurveTo(-1,bend(.68)-2.7,-9,bend(.88));
+    ctx.lineTo(-1,bend(.64)+.2);ctx.closePath();
+    ctx.fillStyle=fin+'9a';ctx.fill();
+    ctx.strokeStyle='#fffcdbdf';ctx.lineWidth=.49;ctx.stroke();
+  }
   ctx.restore();
   for(const side of [-1,1]){
     ctx.beginPath();ctx.moveTo(6,side*2.4);ctx.quadraticCurveTo(4.6,side*3.4,5.2,side*4.8);
     ctx.strokeStyle='#00000056';ctx.lineWidth=.5;ctx.stroke();
+    if(flat){
+      ctx.beginPath();ctx.moveTo(11,side*1.7);
+      ctx.quadraticCurveTo(13,side*2,14,side*(3+.5*stroke));
+      ctx.strokeStyle=fin;ctx.lineWidth=.61;ctx.stroke();
+      oval(ctx,9,side*3.4,1.62,1.41,'#fdd987');
+    }
     oval(ctx,9,side*3.4,1.15,1.04,'#141414');
     oval(ctx,9.4,side*3.1,.4,.4,'#fff');
   }

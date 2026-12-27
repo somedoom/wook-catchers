@@ -1,3 +1,5 @@
+import {makeOpticalProjection} from './optical-projection.js';
+import {layerPixels} from './illumination.js';
 import {mirrorAxis,foldDetail} from './symmetry.js';
 // Remap the colour and coverage of the material together.
 // All coordinates are display pixels, including the gesture origin and pull vector.
@@ -10,7 +12,7 @@ function surface(){
 export function createMaterialEffects(){
  const source=surface(),output=surface(),result=output.createImageData(SIZE,SIZE);
  const packed=new Uint32Array(result.data.buffer);
- let lace=0;
+ let lace=0,projection;
  const sourcePixel=new Uint16Array(SIZE*SIZE);
  apply.sourcePixel=sourcePixel;
  apply.pick=(p,hit)=>{
@@ -138,11 +140,16 @@ export function createMaterialEffects(){
  }
  function apply(layer,mode,t,fold,gesture,properties=false){
   if(!properties){sourcePixel.fill(0);apply.pose=null;}
-  source.clearRect(0,0,SIZE,SIZE);
-  source.drawImage(layer,0,0);
-  const data=source.getImageData(0,0,SIZE,SIZE).data,out=result.data;
+  const lit=gesture.illumination&&(mode===0||mode===4||mode===6||mode===7||mode===13||mode===14);
+  let image=lit&&!properties&&layer[layerPixels];
+  if(!image){
+   source.clearRect(0,0,SIZE,SIZE);
+   source.drawImage(layer,0,0);
+   image=source.getImageData(0,0,SIZE,SIZE);
+  }
+  const data=image.data,out=result.data;
   if(mode===1)brushDirections(data,gesture);
-  if(mode===0){
+  if(mode===0&&!lit){
    return kaleidoscope(data,t,fold,properties,gesture.optics);
   }
   const shape=gesture.shape??([4,10,11,13].includes(mode)?footprint(data):null);
@@ -151,20 +158,27 @@ export function createMaterialEffects(){
   const pitch=.195+.055*steer;
   const period=TAU/fold;
   const tileSide=SIZE/(gesture.grid??2);
-  if(mode===7&&mirrorSide!==tileSide){
+  if(!lit&&mode===7&&mirrorSide!==tileSide){
    for(let i=0;i<SIZE;i++)mirrored[i]=mirrorAxis(i+.5,tileSide)*SIZE-.5;
    mirrorSide=tileSide;
   }
   // Keep the recorded axes aligned with drifting petals and facets.
   const waves=gesture.waves;
   // Reuse the same flow samples along each row or column of the lamp.
-  if(mode===6)for(let i=0;i<SIZE;i++){
+  if(!lit&&mode===6)for(let i=0;i<SIZE;i++){
    sway[i]=3.2*sin(i*.032+(waves?.sway??t*.56));
    roll[i]=4*cos(i*.038-(waves?.roll??t*.52));
    liftY[i]=2*sin(i*.04+(waves?.lift??t*.43));
   }
   const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
   if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
+  if(lit){
+   if(mode===0&&!properties)lace=foldProfile(data);
+   projection??=makeOpticalProjection(polar,quadrant,sourcePixel,out);
+   projection(data,mode,t,fold,gesture,properties,shape,lace,caveTurn,steer,lift);
+   output.putImageData(result,0,0);
+   return output.canvas;
+  }
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
   const length=mode===1?2+min(5,hypot(dx,dy)*.34):0;
   for(const {x,y,u,v,r,a,pixel} of polar){

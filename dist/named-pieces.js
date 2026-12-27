@@ -38,7 +38,7 @@ export function pieceId(body){
 
 export function makePieceMap(){
  const owner=new Uint16Array(N),strength=new Uint8Array(N),under=new Uint8ClampedArray(4*N);
- let solo,used=false,rings=[];
+ let solo,back,used=false,rings=[];
  function surface(){
   const c=document.createElement('canvas');c.width=c.height=S;
   return c.getContext('2d',{willReadFrequently:true});
@@ -57,6 +57,33 @@ export function makePieceMap(){
   clear(){rings=[];if(used){owner.fill(0);strength.fill(0);under.fill(0);used=false;}},
   own(index,body){owner[index]=pieceId(body);used=true;},
   release(index){if(owner[index])owner[index]=strength[index]=0;},
+  // The lit brushes rasterize their strokes directly. Record ownership in
+  // that same pass, keeping the backdrop from before the group was drawn.
+  direct(pixels,strongest=false){
+   used=true;
+   back??=new Uint32Array(N);
+   back.set(new Uint32Array(pixels.buffer,pixels.byteOffset,N));
+   const saved=new Uint32Array(under.buffer);
+   let cx,cy,far=0,id,crown;
+   return {
+    start(body){cx=body.x;cy=body.y;id=pieceId(body);crown=body.mat===ANEMONE;far=0;},
+    cover(i,alpha){
+     if(alpha<9||strongest&&alpha<strength[i])return;
+     owner[i]=id;strength[i]=alpha;
+     saved[i]=back[i];
+     if(crown){
+      const dx=i%S+.5-cx,dy=(i/S|0)+.5-cy;
+      far=Math.max(far,dx*dx+dy*dy);
+     }
+    },
+    finish(){
+     if(!crown)return;
+     const x=Math.round(cx),y=Math.round(cy);
+     const half=Math.floor(Math.min(Math.sqrt(far),x,S-x));
+     if(half>4&&y>4&&y<S-5)rings.push({id,x:x-half,y:y-4,w:2*half,h:9,turn:0});
+    }
+   };
+  },
   // Redraw each body alone to learn its silhouette. It hides the canvas
   // behind the whole school. A neighbour underneath is a piece of its own,
   // and a smear of its colour would look worse than a gap. A glowing jelly

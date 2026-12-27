@@ -1,3 +1,4 @@
+import {makePendantJPEG} from './pendant-jpeg.js';
 import {withFilms} from './loop-bubbles.js';
 import {crc32,downloadFile,loopFilename} from './loop-files.js';
 import {pendantTitle,pendantFileTitle,titlePacket} from './loop-title.js';
@@ -62,21 +63,39 @@ async function renderFrames({timeline,blend,colour},progress){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  const pending=[];
+ // Illuminated recordings use lossless PNG throughout the timeline. Keep
+ // their one-pixel colour changes even when the packet size is constrained.
+ const fullColour=timeline[0].a?.type==='image/png'?makePendantJPEG():null;
+ const filmBytes=frame=>frame.films?.length?8+frame.films.length:0;
+ const trailers=frame=>filmBytes(frame)+(frame.motion?.length??0);
+ // Bound the extra decoder work of full-resolution colour on the pendant.
+ const colourBudget=24*1024;
+ let available=maxBytes-timeline.reduce((bytes,f)=>bytes+8+trailers(f),0);
  let total=0;
  for(const frame of timeline){
   await showFrame(ctx,frame,blend);
   grade(ctx,colour);
-  let blob;
-  const extra=frame.films?.length?8+frame.films.length:0;
-  for(const quality of [.82,.72,.58,.43]){
-   blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
-   if(!blob || blob.type!=='image/jpeg')throw Error('JPEG frame unavailable in this browser.');
-   if(blob.size+extra+(frame.motion?.length??0)<=maxFrame)break;
+  let image;
+  if(fullColour){
+   // Reserve every frame's packet header and metadata first. Carry
+   // unused space forward without letting a dense frame starve the tail.
+   const limit=Math.min(colourBudget,maxFrame-trailers(frame),Math.floor(available/(timeline.length-pending.length)));
+   image=fullColour(ctx.getImageData(0,0,240,240).data,limit);
+   if(!image)throw Error('This frame cannot fit. Try a shorter loop.');
+   available-=image.length;
+  }else{
+   let blob;
+   for(const quality of [.82,.72,.58,.43]){
+    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    if(!blob || blob.type!=='image/jpeg')throw Error('JPEG frame unavailable in this browser.');
+    if(blob.size+trailers(frame)<=maxFrame)break;
+   }
+   if(blob.size+filmBytes(frame)>maxFrame)throw Error('This frame cannot fit. Try a simpler loop.');
+   image=new Uint8Array(await blob.arrayBuffer());
   }
-  if(blob.size+extra>maxFrame)throw Error('This frame cannot fit. Try a simpler loop.');
-  total+=blob.size+extra+8;
+  total+=image.length+filmBytes(frame)+8;
   if(total>maxBytes)throw Error('Over 6 MiB. Record a shorter loop.');
-  pending.push(withFilms(new Uint8Array(await blob.arrayBuffer()),frame.films));
+  pending.push(withFilms(image,frame.films));
   if(!progress(pending.length))throw Error('Transfer stopped.');
  }
  return pending;

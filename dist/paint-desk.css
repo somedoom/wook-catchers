@@ -322,3 +322,8 @@ body[data-view=palette] #palettePresets i {height:22px}
  .launchers{grid-template-columns:1fr 1fr}
  .launchers a,.paint-desk #visitChumbii{font-size:12px;gap:4px;min-height:39px}
 }
+
+.paint-desk #light[aria-pressed="true"] {background:#543776;color:#fff4c2;box-shadow:inset 2px 2px #322343,inset -1px -1px #fff}
+.paint-desk #light[aria-pressed="true"] svg {color:#ffdb71;fill:currentColor}
+.paint-desk #light[disabled] {cursor:default}
+.paint-desk .menu-info #showroom {color:#5b328d;font-weight:700}

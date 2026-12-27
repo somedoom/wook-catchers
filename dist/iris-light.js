@@ -187,5 +187,5 @@ export function makeIrisLight(radius,ux,uy){
     }
     ctx.restore();
   }
-  return {gather,shade,cornea,finish,lids};
+  return {gather,shade,cornea,finish,lids,sectors,mean};
 }

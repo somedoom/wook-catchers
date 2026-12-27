@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#0d0b17">
+ <title>Scenes · Wook Studio</title>
+ <link rel="icon" href="assets/paint-desk/palette.png">
+ <link rel="stylesheet" href="encore.css">
+</head>
+<body>
+<header>
+ <a href="show.html" id="home"><img src="assets/paint-desk/palette.png" width="28" height="28" alt="">Wook Studio</a>
+ <nav aria-label="New scenes"></nav>
+ <button id="focus" type="button" aria-label="Full screen" aria-pressed="false" title="Full screen (F)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V3h7 M14 3h7v7 M3 14v7h7 M14 21h7v-7"/></svg>
+ </button>
+</header>
+<main>
+ <section aria-label="Live display" id="rim">
+  <canvas width="720" height="720" id="face" tabindex="0" aria-describedby="hint"></canvas>
+  <div id="loading" role="status">Opening…</div>
+ </section>
+ <aside>
+  <div class="copy">
+   <div class="tag"><span id="index"></span><output id="resolution"></output><button id="demo" type="button" disabled aria-pressed="false" title="Try a 15-second example. Touch to take over.">Show me</button></div>
+   <h1></h1>
+   <p id="hint"></p>
+  </div>
+  <p id="tip"></p>
+  <div class="controls">
+   <button id="mic" type="button" disabled aria-pressed="false" title="Use sound for motion only. Audio stays on this device.">Mic off</button>
+   <button id="tilt" type="button" hidden aria-pressed="false">Tilt off</button>
+   <button id="lcd" type="button" aria-pressed="false" title="Use the pendant’s 240-pixel RGB565 display">240 px</button>
+   <button id="pause" type="button" disabled>Pause</button>
+   <button id="restart" type="button" aria-label="Restart scene" title="Restart (R)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 2 5M4 5v7h7"/></svg>
+   </button>
+  </div>
+ </aside>
+</main>
+<script type="module" src="encore.js"></script>
+</body>
+</html>

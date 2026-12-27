@@ -8,8 +8,7 @@ const hint=document.querySelector('#hint');
 const pause=document.querySelector('#pause');
 const micButton=document.querySelector('#mic');
 const instructions='Tap for colour. Double-tap either side to roll. Hold to orbit or drag to lead her.';
-const frequency=1000/30;
-let running=true, next=0, active=null, engine, image, mic;
+let running=true, active=null, engine, image, mic;
 let x=120,y=120;
 const arrows={ArrowLeft:[-9,0], ArrowRight:[9,0], ArrowUp:[0,-9], ArrowDown:[0,9]};
 
@@ -26,24 +25,18 @@ function paint(ms) {
 }
 
 function animate(ms){
-  if(running&&!document.hidden&&ms+.5>=next) {
-    paint(ms);
-    next+=frequency;
-    if(next<=ms)next=ms+frequency;
-  }
+  if(running&&!document.hidden)paint(ms);
   requestAnimationFrame(animate);
 }
 function run(playing){
   if(!playing)mic.stop();
   running=playing;
   pause.textContent=playing?'Pause':'Play';
-  next=0;
 }
 function release(){
   if(active===null)return;
   engine.touch(0,x,y);
   active=null;
-  next=0;
 }
 
 function point(event) {

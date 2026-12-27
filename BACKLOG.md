@@ -4,6 +4,14 @@
 
 Follow [the release rules](AGENTS.md) for each change. The shelf has 10 materials and 12 modes including Free play. All original material and mode IDs retain their positions. Bubble pops use version 7. Moon jellies and glow tempo use version 8.
 
+## CES collection · December 27, 2026
+
+- **Showcase** opens live scenes, paint and effects at bookmarkable URLs. [Night Shift, Paper Sun and Quicksilver](firmware/encore/README.md) share their rendering code between native and WebAssembly targets. Try repeated turns, an interrupted flight, changes of light and a ring drawn in each direction. The optional booth tour returns after 45 seconds of quiet.
+- **Studio light** adds highlights and gesture reactions on every shelf pair. Keep testing light and classic takes separately. The lit export uses finished frames, including the motion map and available piece IDs. [Performance and reproduction](LIGHTING.md) include the Prism colour study. The original ID slots, automatic touchback, pitch of the grain grid, saved loops and black empty canvas remain in place.
+- Chumbii's new reference is locked at `90b78ef6dd`. Test his bell during a reversal, the free ends during both roll exits and recovery if the 3D renderer loses the device. [Reference footage and tests](SIMULATION-REFERENCES.md) cover the approved change.
+- Orbit Explorer and Ouroboros retain touch and keyboard play. Check the arrival side of a portal, a fast slingshot and the fruit collision during a turn. Navi responds to a hold, a roll and the local mic.
+- **Physical checks remain open.** Test elapsed input and panel times, audio and tilt on the target pendant. Check foreground picking and loop joins on a new mixed recording. Browser and host timings cannot establish device FPS. Existing board kits have their own version and checks.
+
 ## Soap bubble playback · local candidate
 
 New takes assign IDs to visible soap films and their reflected copies. A tap hides the selected film for this pass. Movement beyond six display pixels defers to the active gesture. Restart or automatic wrap restores it. Studio retains the map with each recorded frame. Pendant JPEGs carry a bounded WBP1 span map in APP15, inside the existing WT02 size and checksum. Players that skip the marker show the original image. Existing recordings without the map need a fresh take for playback pops. Test mixed-material backgrounds and small projected copies on hardware. Background restoration is an approximation on dense or translucent layers.

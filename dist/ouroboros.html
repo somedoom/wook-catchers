@@ -2,7 +2,8 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ouroboros · Wook Studio</title>
-<link rel="icon" href="assets/paint-desk/ouroboros.svg"><link rel="stylesheet" href="preset-window.css?v=2"><link rel="stylesheet" href="medusa.css"></head>
+<link rel="icon" href="assets/paint-desk/ouroboros.svg"><link rel="stylesheet" href="preset-window.css?v=2"><link rel="stylesheet" href="medusa.css">
+<script src="game-stage.js"></script></head>
 <body class="ouroboros">
 <main>
 <header><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros<i></i><a href="./" id="studio">Back to Studio</a></header>
@@ -12,6 +13,7 @@
 <script>
 document.getElementById('studio').onclick=()=>{if(history.length===1)window.close()};
 </script>
+<script src="ouroboros-gems.js"></script>
 <script>
 const $=q=>document.querySelector(q),cv=$('canvas'),c=cv.getContext('2d')
 const {sin:S,cos:C,hypot:H,atan2:A,PI,min,max,abs,exp,sqrt}=Math,T=PI*2,cl=x=>max(0,min(x,1)),mix=(a,b,f)=>a+(b-a)*f,smooth=x=>cl(x)**2*(3-2*cl(x))
@@ -36,23 +38,56 @@ let t,dt,finger,chain=[],angle,particles,rings,charge,background
 function burst(x,y,h,n=24){for(let i=0;i<n;i++){let a=rand()*T,v=6+rand()*42;particles.push({x,y,h:h+rand()*42,vx:C(a)*v,vy:S(a)*v-12,life:1,r:rand()*.9+.25})}particles=particles.slice(-440)}
 function ring(x,y,h){rings.push({x,y,h,born:t})}
 function dust(){
- for(let [x,y,r,i] of sky){let u=y+2*C(t+i),v=x+S(i+t)*2,l=.5+.45*S(t*2+i);dot(v,u,.15+.49*r,col(43,78,l));if(r>.962)star(v,u,l*2,'#fffada')}
+ c.fillStyle='#fff6bd'
+ for(const [x,y,r,i] of sky){
+  const u=y+2*C(t+i),v=x+S(i+t)*2,l=.5+.45*S(t*2+i),w=.24+.75*r
+  c.globalAlpha=l;c.fillRect(v-w*.5,u-w*.5,w,w)
+  if(r>.962){jewels.mote(c,44,v,u,4*l);star(v,u,l*1.84,'#fff8d9')}
+ }
+ c.globalAlpha=1
  for(let p of particles){p.life-=dt*.44;p.x+=dt*(p.vx+6*S(t*3+p.y*.1));p.y+=dt*p.vy;p.vx*=exp(-1.4*dt);p.vy=mix(p.vy,-14,dt*2);if(p.life<=0)continue
- aura(p.x,p.y,p.r*5,col(p.h,55,p.life*.52));dot(p.x,p.y,p.r*p.life,col(p.h,82))}
+ c.globalAlpha=min(1,p.life*1.4);jewels.mote(c,p.h,p.x,p.y,p.r*(3+p.life*2))}
+ c.globalAlpha=1
  particles=particles.filter(p=>p.life>0)
  for(let p of rings){let k=cl((t-p.born)/1.5);c.beginPath();c.arc(p.x,p.y,k*137,0,T);c.lineWidth=.2+1.3*(1-k);c.strokeStyle=col(p.h,73,(1-k)**2);c.stroke()}
  rings=rings.filter(p=>t-p.born<1.5)
 }
 function buildSky(){
- let g=gradient(c.createRadialGradient(0,-15,2,0,0,140),['#3b1846','#171335','#10091e']);c.fillStyle=g;c.fillRect(-120,-120,240,240)
+ let g=gradient(c.createRadialGradient(0,-15,2,0,0,140),['#261046','#0a0b29','#090416']);c.fillStyle=g;c.fillRect(-120,-120,240,240)
  for(let i=0;i<80;i++)aura(rand()*240-120,rand()*240-120,rand()*55+10,col(260+rand()*70,48,.065))
  for(let i=0;i<11000;i++)dot(rand()*240-120,rand()*240-120,rand()*.36,'#ede2ff12')
  background=document.createElement('canvas');background.width=background.height=cv.width;background.getContext('2d').drawImage(cv,0,0)
 }
 // A logarithmic stack of rosettes. A layer enters at the pupil, expands,
 // and fades beyond the bezel. Its index determines the petal geometry.
-const petalPaths=['M0 1 Q-.97 .1 0 0 Q.97 .1 0 1Z','M0 1 Q-.6 .4 -.3 .22 L0 0 .3 .22 Q.6 .4 0 1Z','M0 1 L-.37 .46 Q-.52 .16 0 0 Q.52 .16 .37 .46Z','M0 1 C-.06 .66 -.68 .28 0 0 C.68 .28 .06 .66 0 1Z'].map(d=>new Path2D(d))
-const lozenge=new Path2D('M0 .94 Q-.23 .4 0 .12 Q.23 .4 0 .94Z')
+// The number of petals changes, the engraved tracks are reusable.
+const lace=new Map()
+function decorate(n,r,h) {
+ if(!lace.has(n)){
+  const filigree=new Path2D(),stars=new Path2D(),beads=new Path2D()
+  const w=S(PI/n)*.57
+  for(let j=0;j<n;j++){
+   const a=j*T/n,X=C(a),Y=S(a)
+   const path=(item,points)=>{
+    points.forEach(([x,y],k)=>item[k?'lineTo':'moveTo'](X*x-Y*y,Y*x+X*y))
+    item.closePath()
+   }
+   path(filigree,[[0,-.96],[w,-.64],[0,-.44],[-w,-.64]])
+   path(stars,[[-.017,-.72],[-.004,-.725],[0,-.745],[.004,-.725],[.017,-.72],[.004,-.715],[0,-.695],[-.004,-.715]])
+   for(let k=1;k<=4;k++){
+    const t=a+k*T/(n*5),x=.93*S(t),y=-.93*C(t),d=.0042+.00046*k
+    beads.moveTo(x+d,y);beads.arc(x,y,d,0,T)
+   }
+  }
+  lace.set(n,{filigree,stars,beads})
+ }
+ const {filigree,stars,beads}=lace.get(n)
+ at(0,0,0,r)
+ c.strokeStyle=col(h+125,75,.61);c.lineWidth=.39/r;c.stroke(filigree)
+ c.fillStyle='#ffdf9c';c.fill(stars)
+ if(r>55){c.fillStyle=col(h+76,79,smooth((r-55)/12));c.fill(beads)}
+ end()
+}
 const rosette=list(257,i=>{
  const u=i*T/256
  return {u,x:C(u),y:S(u)}
@@ -62,20 +97,13 @@ function circle(r,color,w){
 }
 function blossom(n,r,hue,variant,phase,rich){
  at(0,0,phase)
- const d=petalPaths[variant%4]
  for(let i=0;i<n;i++){
   c.rotate(T/n)
-  let h=hue+32*S(i*T/n*3+t*.63)
-  at(0,-r,0,r*.69)
-  c.scale(8/n,1)
-  c.fillStyle=col(h,35,.28);c.fill(d)
-  c.lineWidth=(rich?.77:.48)/(r*.69);c.strokeStyle=col(h+17,73,.9);c.stroke(d)
-  c.strokeStyle=col(h+70,66,.84);c.stroke(lozenge)
-  end()
-  if(rich){dot(0,-r*.84,r*.056,col(h+38,73),r*.109);dot(0,-r*.84,r*.022,'#fffbea')}
-  else{
-   dot(0,-r*.91,max(.49,r*.011),'#ffd585')
-   if(r>32)line([0,-r*.85,0,-r*.58],col(h+78,80,.8),.36)
+  const h=hue+32*S(i*T/n*3+t*.63)
+  jewels.petal(c,variant,h,r*.69*8/n,r*.69,r)
+  if(rich){
+   dot(0,-r*.84,r*.056,col(h+38,73),r*.109)
+   dot(0,-r*.84,r*.022,'#fffbea')
   }
  }
  end()
@@ -94,7 +122,7 @@ function drift(){
  flash+=(exp(-max(0,t-bite)*1.55)-flash)*(1-exp(-dt*8))
 }
 function solar(){
- let darkness=.65+.26*skyRest
+ let darkness=.58+.34*skyRest
  let base=Math.floor(depth)
  aura(0,0,105,col(236+palette,27,.43));aura(0,0,52,'#090522ef')
  // A new inner ring must be invisible at its first whole depth step.
@@ -112,12 +140,7 @@ function solar(){
   if(r>29){
    c.globalAlpha*=smooth((r-29)/12)
    circle(r*.965,'#ffd591a8',.44)
-   for(let j=0;j<n;j++){
-    c.rotate(T/n)
-    line([0,-r*.96,r*S(PI/n)*.57,-r*.64,0,-r*.44,-r*S(PI/n)*.57,-r*.64,0,-r*.96],col(h+125,75,.61),.39)
-    star(0,-r*.72,1.38,'#ffdf9c')
-    if(r>55)for(let k=1;k<=4;k++)dot(.93*r*S(k*T/(n*5)),-.93*r*C(k*T/(n*5)),.36+k*.035,col(h+76,79,smooth((r-55)/12)))
-   }
+   decorate(n,r,h)
    if(heat+.45*flash>.003){
     c.globalAlpha*=min(1,heat+.45*flash);c.rotate(-phase*1.5)
     c.beginPath()
@@ -141,27 +164,32 @@ function galacticFruit(){
  aura(0,0,23,col(h,58,.87))
  // Crescent stem and two aurora leaves.
  curve('M-1 -7 Q-2 -12 3 -15','#ffcf7c',1.35)
- curve('M0 -9 Q1 -17 10 -15 Q6 -8 0 -9','#44ffc2')
- curve('M0 -9 Q-6 -8 -8 -14 Q-2 -15 0 -9','#94ff7b')
+ curve('M0 -9 Q1 -17 10 -15 Q6 -8 0 -9',gradient(c.createLinearGradient(0,-10,8,-17),['#097664','#50ffca','#fffcc4']))
+ curve('M0 -9 Q-6 -8 -8 -14 Q-2 -15 0 -9',gradient(c.createLinearGradient(0,-10,-7,-14),['#007863','#94ff7b','#fffcc4']))
+ line([-1,-10,-6,-13],'#185738',.43)
  line([1,-10,7,-14],'#05506b',.66)
  let tilt=.54*S(t*.83+points)
  function orbitHalf(start){
   c.beginPath();c.ellipse(0,1,14.4,3.5,tilt,start,start+PI);c.lineWidth=.76;c.strokeStyle=col(h+98,84);c.stroke()
  }
  orbitHalf(PI)
- c.fillStyle=gradient(c.createRadialGradient(-2,-2,.5,0,1,11),['#ffeb99',col(h+64,48),col(h,22),col(h,72)])
- c.fill(fruitShape);c.strokeStyle='#fff0b4';c.lineWidth=.8;c.stroke(fruitShape)
+ c.fillStyle=gradient(c.createRadialGradient(-2,-2,.5,0,1,11),['#ffda9e',col(h+24,52),col(h,24),col(h,73)])
+ c.fill(fruitShape);c.strokeStyle='#401040';c.lineWidth=1.6;c.stroke(fruitShape)
+ c.strokeStyle=gradient(c.createLinearGradient(-7,-9,6,10),['#fff4b4','#ff9d6c','#fffadd','#ff9c58']);c.lineWidth=.88;c.stroke(fruitShape)
  c.save();c.clip(fruitShape);c.translate(0,.65)
  for(let j=0;j<3;j++){
   let a=t*1.3+j*T/3
   for(let i=0;i<30;i++){
    let z=i/30,u=a+z*3.9,w=z*10
-   dot(w*C(u),w*S(u),.28+.23*C(i*3)**2,col(h+160*z,84,.85))
+   jewels.mote(c,h+170*z,w*C(u),w*S(u),.61+.58*C(i*3)**2)
   }
  }
- blossom(n,r*.93,h+88,points,-t*.66,true)
- blossom(n,r*.57,h+186,points+1,t*.81,true)
+ c.globalAlpha=.8
+ blossom(n,r*.93,h+11,points,-t*.66,true)
+ blossom(n,r*.57,h+175,points+1,t*.81,true)
+ c.globalAlpha=1
  dot(0,0,1.8,'#fff4af');star(0,0,2.18,'white');end()
+ curve('M-7 -1 Q-8 -7 -4 -7.1','#fff6da',.74);star(-4,-7,.8+.25*S(t*7),'white')
  orbitHalf(0)
  let a=t*2.6
  dot(14.4*C(a)*C(tilt)-3.5*S(a)*S(tilt),1+14.4*C(a)*S(tilt)+3.5*S(a)*C(tilt),1.16,'#fffcd0')
@@ -171,56 +199,107 @@ function scaleHue(i,j){
  let wave=S(i*.14-t*2.1)
  return 168+31*S(i*.115-t)+j*8+charge*150+palette+rest*(54*wave+26*S(.45*t))
 }
-const tile=new Path2D('M-6 0 Q-2 -5 5 -3 L7 0 L5 3 Q-2 5 -6 0')
-const gleam=new Path2D('M-4 0 L2 -1 L4 0')
-// Each joint has five painted scales. Only the transverse radius varies.
-const bands=list(5,i=>{
- const j=i-2,b=1-abs(j)*.15
- return {j,x:-abs(j)*1.45,y:j*.36,cos:b*C(j*.12),sin:b*S(j*.12)}
-})
 function crown(skull){
  c.save();c.clip(pathFor(skull))
- for(let j=-3;j<=3;j++)for(let k=0;k<6;k++){
-  let x=-15+k*5.4+(abs(j)%2)*2.6,y=j*(3.6-.23*k),h=scaleHue(-k,j)
-  at(x,y,-.11*j,.55-.035*k)
-  c.fillStyle=col(h,23+7*S(t*3-k*.9+j));c.fill(tile)
-  c.strokeStyle=col(h+28,73,.85);c.lineWidth=.76;c.stroke(tile)
-  line([-3,0,2,-1],col(h+64,81),.68);end()
+ for(let k=0;k<10;k++){
+  jewels.joint(c,scaleHue(-k,0),k%3,16.6-k*4.24,0,1.05,9.12+k*(.3+k*.06))
+ }
+ const shape=gradient(c.createLinearGradient(0,-14,0,14),['#0503119c','#fcc27e14','#02164342','#01143ebd'])
+ curve(skull,shape);end()
+}
+const cabochon=document.createElement('canvas')
+cabochon.width=cabochon.height=36
+{
+ const q=cabochon.getContext('2d')
+ q.setTransform(11,0,0,11,18,18)
+ q.fillStyle='#14071d';q.beginPath();q.arc(0,0,1.47,0,T);q.fill()
+ q.fillStyle=gradient(q.createLinearGradient(-1,-1,1,1),['#ffe69a','#fffbc7','#c37515','#ffe693'])
+ q.beginPath();q.arc(0,0,1.29,0,T);q.fill()
+ q.fillStyle=gradient(q.createRadialGradient(.3,.35,.2,0,0,.95),['#ff9ed1','#ed115a','#c3004b','#500621'])
+ q.beginPath();q.arc(0,0,.97,0,T);q.fill()
+ q.fillStyle='#ffcdea';q.fill(pathFor('M-.7 .16 L-.53 -.51 L-.23 -.74 L.36 -.58 L-.24 -.38Z'))
+ q.fillStyle='white';q.beginPath();q.arc(-.2,-.29,.18,0,T);q.fill()
+}
+function jewel(x,y,r,hot){
+ const w=r*1.6
+ c.drawImage(cabochon,x-w,y-w,2*w,2*w)
+ if(hot>.04){
+  c.save();c.globalAlpha*=hot
+  jewels.mote(c,34,x,y,r*6)
+  star(x,y,r*2.24,'#fff9cd')
+  end()
+ }
+}
+function drawSnake(){
+ // Newly grown joints overlap at the old tail until pulled apart.
+ // Keep the taper on the last visible joint through that handoff.
+ let last=chain.length-1
+ while(last>2&&chain[last].x===chain[last-1].x&&chain[last].y===chain[last-1].y)last--
+ const chase=(t-bite)*142
+ const crest=t*22%count
+ c.save()
+ for(let i=last;i>0;i--){
+  const p=chain[i],q=chain[i-1],s=p
+  const dx=q.x-s.x,dy=q.y-s.y,m=3/(sqrt(dx*dx+dy*dy)||1)
+  c.setTransform(dx*m,dy*m,-dy*m,dx*m,360+3*p.x,360+3*p.y)
+  const r=(7.6+rest*1.35)*(1-.93*(i/(last+1))**(5+rest*6))*(1+.075*S(i*.36+t*3))
+  const wave=cl(1-abs(i-chase)/14)
+  const light=1+Math.round(.86*S(.21*i-2.1*t))
+  jewels.joint(c,scaleHue(i,0)+wave*105,light,0,0,1,r)
  }
  end()
+ for(let i=7;i<last-4;i+=11){
+  const {x,y}=chain[i]
+  jewel(x,y,min(1.39,(chain.length-i)*.1),cl(1-min(abs(i-crest)/5,abs(i-chase)/8)))
+ }
+ const p=chain[0],face=heading(),watch=target&&!('angle' in target)?target:food
+ const glance=state==='play'?.84*S(A(watch.y-p.y,watch.x-p.x)-face):.24*S(t*2)
+ at(p.x,p.y,face,.72+.23*rest)
+ if(t-bite<.45||S(t*2)>.76){
+  const x=24+3*S(16*t)
+  line([14,0,x,2*S(13*t),x+5,-3],'#fa5a91',1.05)
+  line([x,2*S(13*t),x+5,3],'#ff799d',.94)
+ }
+ const skull='M-16 0 Q-18 -17 -6 -14 Q4 -13 10 -7 Q22 -5 17 0 Q22 5 10 7 Q4 13 -6 14 Q-18 17 -16 0'
+ curve(skull,'#140623',2.65);curve(skull,'#082536');crown(skull);curve(skull,'#ffe096',.9)
+ const hot=cl((S(t*3)-.67)*3)
+ for(let s of [-1,1]){
+  c.save();c.scale(1,s)
+  const horn='M-6 7 Q-18 9 -26 18 Q-11 15 -4 11'
+  const gilt=gradient(c.createLinearGradient(-13,9,-10,15),['#9d401c','#ffb443','#fffac5','#e79239','#8f260f'])
+  curve(horn,'#270f35',1.6);curve(horn,gilt)
+  curve('M-25 17.5 Q-15 12 -8 10','#fff8bd',.6)
+  curve('M-13 4 Q-8 16 3 10 L14 4 L5 2 Z',col(scaleHue(0,s),37,.45))
+  curve('M-14 2 L-6 8 Q-2 1 9 4 L16 1','#6ffff1',.68)
+  curve('M-13 4 Q-6 15 4 9 L11 6','#ffbf53',.59)
+  const eye='M-5 8 Q0 1 8 6 Q3 13 -5 8'
+  curve(eye,'#130626',2)
+  curve(eye,gradient(c.createLinearGradient(0,4,0,10),['#fffca1','#ffa833','#d13618']))
+  curve(eye,'#fff5b7',.52)
+  dot(2,7+s*glance,1.27,'#140618',2.75,.34)
+  dot(2.84,6+s*glance,.73,'white')
+  dot(13,2.7,1.95,'#061625',.87,-.2)
+  curve('M11 3 Q13 1 15 2','#fff9b5',.49)
+  curve('M-2 1.2 L1 .5 L9 1.7','#ffe3a2',.52)
+  end()
+ }
+ line([-15,0,-8,-4,1,0,-8,4],'#fed574',0,true)
+ jewel(-8,0,2.54,grip?.94:hot)
+ end()
 }
-
-function drawSnake(){
- let tangent=chain.length-1
- for(let i=chain.length-1;i>0;i--){
- const p=chain[i]
- // Newly grown joints coincide until they trail behind the last moving one.
- tangent=min(tangent,i)
- while(tangent>1&&chain[tangent].x===chain[tangent-1].x&&chain[tangent].y===chain[tangent-1].y)tangent--
- const q=chain[tangent-1],s=chain[tangent]
- let a=A(q.y-s.y,q.x-s.x),r=(7.6+rest*1.35)*(1-.93*(i/chain.length)**(5+rest*6))*(1+.075*S(i*.36+t*3))
- at(p.x,p.y,a);dot(0,0,5,'#190e24',r+1.3)
- const base=scaleHue(i,0),shade=22+9*C(i*.3-t*2),height=r/12
- for(const {j,x,y,cos,sin} of bands){
- const h=base+j*8
- c.save();c.transform(cos,sin,-sin*height,cos*height,x,y*r)
- c.fillStyle=col(h,shade-j*3+5*rest);c.fill(tile)
- c.strokeStyle=abs(j)===2||i%6===0?'#ffce7d':col(h,65);c.lineWidth=.52;c.stroke(tile)
- c.strokeStyle=col(h,72,.7);c.lineWidth=.7;c.stroke(gleam);end()}
- if(i%3===0)dot(0,0,1.15,'#ffeab3')
- end()}
- let p=chain[0]
- at(p.x,p.y,heading(),.72+.23*rest)
- if(t-bite<.45||S(t*2)>.76){let x=24+3*S(16*t);line([14,0,x,2*S(13*t),x+5,-3],'#fa5a91',.8);line([x,2*S(13*t),x+5,3],'#fa5a91',.8)}
- let skull='M-16 0 Q-18 -17 -6 -14 Q4 -13 10 -7 Q22 -5 17 0 Q22 5 10 7 Q4 13 -6 14 Q-18 17 -16 0'
- curve(skull,'#082536');crown(skull);curve(skull,'#ffe096',1)
- for(let s of [-1,1]){c.save();c.scale(1,s)
- curve('M-6 7 Q-18 9 -26 18 Q-11 15 -4 11','#ffc56b')
- curve('M-13 4 Q-8 16 3 10 L14 4 L5 2 Z',col(scaleHue(0,s),37,.5))
- curve('M-14 2 L-6 8 Q-2 1 9 4 L16 1','#6ffff1',.7)
- curve('M-5 8 Q0 1 8 6 Q3 13 -5 8','#ffb333');dot(2,7,1.2,'#1c0922',2.8,.4);dot(3,6,.7,'white')
- dot(13,2.7,1.9,'#051627',.8,-.2);end()}
- line([-14,0,-8,-4,0,0,-8,4],'#fed574',0,true);dot(-8,0,2.3,'#ed3e7e');end()
+function compass(){
+ const p=chain[0],aim=state==='pull'?grip.steer:target
+ if(!aim||'angle' in aim)return
+ let x=aim.x-p.x,y=aim.y-p.y,d=H(x,y)
+ if(d<14)return
+ at(aim.x,aim.y,A(y,x))
+ const pulse=1.4*S(7*t),r=13+pulse
+ for(let j=-1;j<=1;j+=2){
+  line([-4,j*r,0,j*(r+2),4,j*r],'#210625ba',2.2)
+  line([-4,j*r,0,j*(r+2),4,j*r],'#ffe7a2',1.12)
+ }
+ for(let u=16+t*18%6;u<d-12;u+=6)jewels.mote(c,46,u-d,0,2.56)
+ end()
 }
 function coords(e){let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*240/r.width-120,y=(e.clientY-r.top)*240/r.height-120,k=min(1,112/(H(x,y)||1));return {x:x*k,y:y*k}}
 let target,points,food,state,bite,boost,lastFrame=0,topScore=0
@@ -232,7 +311,7 @@ function label(){
  active.textContent=({idle:'Play',play:'Pause',pause:'Resume',unwind:'Returning',pull:'Play'})[state]
  active.disabled=state==='unwind'
  $('h1').textContent=state==='pause'?'Paused':'Ouroboros'
- $('p').textContent=state==='idle'||state==='pull'?'Tap the serpent’s head or pull it inward to begin. Each fruit takes you deeper into the mandala.':state==='unwind'?'The circle closes.':'Drag to steer. Eat the mandala fruit and avoid your coils. Every third bite opens a kaleidoscope.'
+ $('p').textContent=state==='idle'||state==='pull'?'Tap the serpent’s head or pull it inward to begin. Each fruit takes you deeper into the mandala.':state==='unwind'?'The circle closes.':'Drag or use the arrow keys to steer. Collect fruit and avoid your coils. Every third bite opens a kaleidoscope.'
 }
 function around(){
  chain.length=count
@@ -334,6 +413,7 @@ cv.onpointerdown=e=>{
   if(nearHead(p))beginPull(p)
  }else if(state==='pause')play()
  if(state==='play')target=p
+ if(state==='pull'&&grip.auto)grip.steer=p
  cv.setPointerCapture(e.pointerId);finger=e.pointerId
 }
 cv.onpointermove=e=>{
@@ -353,6 +433,7 @@ cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=e=>{
    if(!grip.auto)play()
   }else{state='idle';grip=null;label()}
  }
+ if(e.type!=='pointerup'){target=null;if(grip)grip.steer=null}
  finger=null
 }
 onkeydown=e=>{
@@ -435,7 +516,7 @@ function render(now){
  for(let i=0;i<12;i++){
  c.rotate(T/12)
  for(let j=0;j<chain.length;j+=2){
- let b=chain[j];dot(b.x,b.y,3.4,col(j*7+t*74+i*24,52,charge*.15))}
+ let b=chain[j];c.globalAlpha=charge*.24;jewels.mote(c,j*7+t*74+i*24,b.x,b.y,5.6)}
  }
  end()}
  if(state==='play')galacticFruit()
@@ -443,6 +524,7 @@ function render(now){
   let h=chain[0];aura(h.x,h.y,25,'#ffcf554e')
   at(0,0,0,1+rest*.53);galacticFruit();end()
  }
+ if(state==='play'||state==='pull')compass()
  c.save();c.globalAlpha=fade;drawSnake();end()
  if(state==='pull'&&!grip.auto){
   const h=chain[0]

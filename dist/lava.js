@@ -1,6 +1,7 @@
 // A compact density kernel joins moving parcels into one surface. Transport
 // heat and pigment with the same weights so the surface survives a split.
 import {tintNow} from './material-colour.js';
+import {touchLight} from './illumination.js';
 const {abs,cos,sin,exp,floor,ceil,hypot,min,max}=Math;
 const S=240, clamp=x=>max(0,min(1,x));
 export const LAVA=6;
@@ -48,11 +49,17 @@ export function joinLava(a,b,dx,dy,d,dt,lamp){
   }
 }
 
+// The lit surface follows parcel travel, including the internal texture.
+// A periodic table keeps the nested folds phase-coherent as a blob splits.
+const waves=Float32Array.from({length:4096},(_,i)=>sin(i*Math.PI/2048));
+const ripple=a=>waves[roundPhase(a)&4095];
+const roundPhase=a=>Math.round(a*651.8986469);
+
 export function makeLavaSurface(){
   const field=()=>new Float32Array(S*S);
   const density=field(),heat=field(),shiftX=field(),shiftY=field();
   const dyed=field(),red=field(),green=field(),blue=field();
-  function add(b,lamp){
+  function add(b,lamp,lit){
     const tint=tintNow(b.tint);
     const speed=hypot(b.vx,b.vy);
     const stretch=1+min(.54,speed*.006);
@@ -65,7 +72,7 @@ export function makeLavaSurface(){
       const u=(nx*dx+ny*dy)/(r*stretch),v=(nx*dy-ny*dx)*stretch/r;
       const falloff=1-u*u-v*v;
       if(falloff<=0)continue;
-      const w=falloff**3,i=y*S+x;
+      const w=lit?falloff*falloff*falloff:falloff**3,i=y*S+x;
       density[i]+=w;
       heat[i]+=b.warmth*w;
       shiftX[i]+=b.travelX*w;shiftY[i]+=b.travelY*w;
@@ -75,21 +82,61 @@ export function makeLavaSurface(){
       }
     }
   }
-  return function render(bodies,pixels,ids,time,lamp){
+  return function render(bodies,pixels,ids,time,lamp,hand){
+    const lit=hand?.illumination;
+    const active=lit&&(hand.held||hand.pulse>.015||hand.engagement>.015);
     for(const buffer of [density,heat,shiftX,shiftY,dyed,red,green,blue])buffer.fill(0);
-    for(const b of bodies)if(b.mat===LAVA)add(b,lamp);
+    for(const b of bodies)if(b.mat===LAVA)add(b,lamp,lit);
     for(let i=S+1;i<S*(S-1)-1;i++){
       const d=density[i];
       if(d<.012)continue;
-      const hot=clamp(heat[i]/d);
+      const touch=active?touchLight(hand,i%S,floor(i/S)):0;
+      const hot=clamp(heat[i]/d+.26*touch);
       const x=i%S-shiftX[i]/d*.67,y=floor(i/S)-shiftY[i]/d*.72;
       const edge=clamp((d-.27)*12);
-      const depth=1-exp(-max(0,d-.26)*1.5);
-      const halo=(1-edge)*clamp(d*3.3)**1.7;
+      const optical=max(0,d-.26);
+      const depth=lit?1-1/(1+optical*(1.5+1.25*optical)):1-exp(-optical*1.5);
+      const fall=clamp(d*3.3);
+      const halo=(1-edge)*(lit?fall*(.16+.84*fall):fall**1.7);
       const dx=density[i-1]-density[i+1],dy=density[i-S]-density[i+S];
       const light=clamp(.48-1.7*dx-2.6*dy);
       let emission,glint,r,g,b;
-      if(lamp){
+      if(lit&&lamp){
+        // Glassy meniscus, violet reflected edge and a moving plume
+        // suspended inside the denser molten wax.
+        const u=1-depth;
+        const spine=ripple(x*.092+.86*ripple(y*.076+time)+time*.23);
+        const flame=ripple(.175*x-.098*y+spine+.27*time);
+        emission=clamp(.11+hot*.46+.32*depth+.17*spine+.085*flame+.13*touch);
+        const core=emission*emission;
+        const litEdge=clamp(.54-1.62*dx-2.6*dy);
+        const stripe=max(0,1-abs(dx*4.8+dy*2.4+.45+spine*.19)*2.94);
+        const rim=clamp(u*1.63-.44);
+        glint=68*rim*litEdge+139*stripe*stripe*litEdge+19*core;
+        r=125+143*emission+61*rim;
+        g=3+215*core*emission+28*rim;
+        b=22+143*(1-hot)*(1-hot)+97*(1-litEdge)*rim+53*core*core;
+      }else if(lit){
+        // Lift dark basalt plates out of a fine branching seam network.
+        // The second, thinner set of fissures runs across the main folds.
+        const fold=ripple(.101*x+.064*y+1.34*ripple(y*.073+time*.4)+.41*ripple(.174*x+1.57));
+        const crease=ripple(.215*y+fold*1.87+.57*ripple(x*.26+y*.12+1.57)+time*.32);
+        const fracture=ripple(.167*x-.088*y+.97*crease+fold);
+        const thread=ripple(.267*x+.313*y+1.54*fracture+.81*fold);
+        const cut=min(abs(crease),abs(fracture)*1.32);
+        const seam=max(0,1-cut*3.4);
+        const vein=max(0,1-abs(thread)*5.1);
+        const fill=clamp((hot-.56)*1.44+.37*fold+.19*crease+depth*.26);
+        const shadow=clamp(.28+.21*fracture+.15*fold+.29*hot+.11*thread);
+        emission=clamp(.031+.74*fill+seam*(.99-.52*fill)+vein*vein*.32+.14*touch);
+        const core=emission*emission;
+        const crust=(1-fill)*shadow*light;
+        const rim=max(0,1-depth*2.4);
+        glint=18*crust+19*rim*light+29*seam*seam;
+        r=12+243*clamp(emission*1.67-.13)+52*rim;
+        g=3+201*core*emission+51*seam*seam+19*rim;
+        b=17+115*core*core*core+24*crust+17*touch;
+      }else if(lamp){
         // Smooth luminous wax with a meniscus and a moving internal plume.
         const spine=sin(x*.086+.75*sin(y*.067+time)+time*.21);
         emission=clamp(.19+hot*.39+depth*.34+.1*spine);

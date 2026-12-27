@@ -1,5 +1,5 @@
 // Both targets integrate motion in 240-unit space. Only the final sampling
-// grid changes. No animation frames, textures or second display surface.
+// grid changes. Background geometry is cached in the browser build.
 #pragma once
 #include <stdint.h>
 
@@ -334,67 +334,176 @@ private:
         blend(rounded(px(s.targetX)),rounded(px(s.targetY)),white,256);
       }
     }
-    void woodland(float sparkle,Color shade){
-      Color ramp[161];
-      for(int n=0;n<=160;n++)ramp[n]=n<64?mix(color(0x040c19),color(0x10444a),4*n):
-                                            mix(color(0x10444a),color(0x91ba7c),2*(n-64));
-      float breeze=3*wave(s.time*.102f);
-      auto canopy=[&](int first,int lastRow){
-        for(int j=first;j<lastRow;j++){
-          float y=(j+.5f)/S-.5f;
-          float a=29+y*.18f+7*wave(y*.004f);
-          float b=87-y*.058f+3*wave(y*.007f);
-          float c=194-y*.09f+7*wave(y*.005f);
-          float d=221-y*.4f+breeze;
-          float floor=clip(1-(y-158)*.013f,.09f,1);
-          int prev=0;
-          Color *row=frame+j*N;
-          for(int i=0;i<=240;i+=8){
-            float light=22-absf(i-125)*.105f;
-            light-=clip(17-absf(i-a)*.87f,0,14)+clip(10-absf(i-b)*.79f,0,9);
-            light-=clip(20-absf(i-c)*.95f,0,16)+clip(11-absf(i-217+y*.06f),0,10);
-            light+=clip(18-absf(i-d+33)*.73f,0,14)+clip(9-absf(i-d+78)*.83f,0,7);
-            int level=int(clip(light*floor,0,38)*1024);
-            if(i){
-              const int step=(level-prev)/(8*S);
-              int intensity=prev;
-              for(int k=0;k<8*S;k++,intensity+=step){
-                // Dither only the low-bit panel, in a stationary pattern.
-                int bias=S==1?((j+3*k)&3)*128:128;
-                *row++=ramp[(intensity+bias)>>8];
-              }
+    // The canopy is stationary. Draw its layers once at display resolution,
+    // then light the moving dust and wings in front of them every frame.
+    // A tapered blade with a raised midrib. Shape and illumination share
+    // one local coordinate system, right down to subpixel blades.
+    void blade(float x,float y,float dx,float dy,float width,Color front,Color back){
+      float len=root(dx*dx+dy*dy);
+      if(len<.01f)return;
+      const float nx=-dy/len,ny=dx/len;
+      const int steps=int(len*S*1.25f)+1;
+      for(int i=0;i<steps;i++){
+        const float t=(i+.5f)/steps;
+        const float w=width*smooth(4*t*(1-t));
+        const float arc=t*(1-t)*width*1.7f;
+        const float u=px(x+t*dx+arc*nx),v=px(y+t*dy+arc*ny);
+        for(int j=-rounded(S*w);j<=rounded(S*w);j++)
+          blend(rounded(u+nx*j),rounded(v+ny*j),j<0?back:front,194);
+      }
+    }
+    void grove(){
+      // A gap between the trunks opens toward a violet forest floor.
+      for(int j=0;j<N;j++){
+        const float v=(j+.5f)/S;
+        const float haze=smooth((v-116)*.009f);
+        const float ground=187+4*wave(v*.052f);
+        for(int i=0;i<N;i++){
+          float u=(i+.5f)/S;
+          float x=u+v*.21f;
+          float shaft=.5f+.5f*wave(x*.025f+.24f*wave(x*.035f));
+          float sun=unit(1-absf(u-135+v*.27f)*.0072f);
+          float glow=unit((.45f+.30f*shaft*shaft+.18f*wave(x*.009f))*sun*(1-haze));
+          Color c=mix(color(0x080e26),color(0x168f99),int(255*glow));
+          c=mix(c,color(0x614394),int(112*haze));
+          // Dark trees on both banks. Their lit edge faces the opening.
+          for(int k=0;k<10;k++){
+            const float sgn=k%2?1.f:-1.f;
+            float axis=120+sgn*(26+(k/2)*18+.075f*(170-v)+
+                            (2+k*.41f)*wave(v*.003f+k*.117f));
+            float width=(3.5f+.8f*k)*(1+smooth((v-132)*.014f));
+            float side=(u-axis)*sgn;
+            float leaf=smooth((width+4-absf(side))/(5.5f-.37f*k));
+            if(leaf>0){
+              float detail=unit(.46f+.31f*wave(u*.23f+v*.005f)+.20f*wave(v*.02f));
+              Color bark=mix(color(0x090e28),color(0x187a82),int(70*detail));
+              float light=smooth((.8f-absf(side/width+.71f))*.95f);
+              bark=mix(bark,color(0x3dc8b9),int(98*light*sun));
+              float base=1-smooth((v-(ground-41+k*4))*.045f);
+              c=mix(c,bark,int((78+16*k)*leaf*base));
             }
-            prev=level;
           }
+          float fern=wave(u*.011f)*6+wave(u*.026f)*3;
+          float rim=unit(1-absf(x-161)*.012f);
+          float level=v-180+absf(u-120)*.27f+fern;
+          c=mix(c,color(0x091634),int(210*smooth(level*.045f)));
+          c=mix(c,color(0x7058b1),int(95*rim*smooth(1-absf(level-8)*.022f)));
+          float bankV=v-201+absf(u-128)*.33f+5*wave(u*.015f);
+          c=mix(c,color(0x080a1d),int(251*smooth(bankV*.15f)));
+          const float lit=unit(1-v*.0057f)*sun*sun;
+          float ray=shaft*shaft*shaft*(.54f+.37f*unit(.5f+wave(x*.08f)));
+          float flecks=wave(u*.15f+v*.27f)*wave(u*.024f-v*.041f);
+          c=mix(c,color(0x6dbfb5),int(9*(.5f+.5f*flecks)));
+          c=mix(c,color(0x99ffd2),int(lit*(42+119*ray)));
+          frame[j*N+i]=c;
         }
-        for(int n=1;n<=53;n++){
-          uint32_t h=hash(n*7);
-          int j=(h>>8)&255,r=6+int((h>>24)&15);
-          if(n<33)j=j%75+(n%2?158:-8);
-          if(S==1 && (j+r<first || j-r>=lastRow))continue;
-          float i=int(h&255)+breeze*(n%3-1);
-          halo(i,j,r,n%3?color(0x76bc58):color(0xdde375),22+n%7*8,first,lastRow);
+      }
+      // Hanging vines at several depths, opening onto the shaft of light.
+      for(int k=0;k<23;k++){
+        float x=k%2?15+(hash(41*k)%83):148+(hash(41*k)%85);
+        float extent=15+(hash(37*k)%59);
+        float drift=(x>120?-1:1)*(5+k%16);
+        Color twig=k%3?color(0x091631):color(0x0e414e);
+        float u=x;
+        for(int i=1;i<=int(extent);i++){
+          float v=x+drift*smooth(i/extent)+3*wave(i*.015f+.17f*k);
+          vein(px(u),px(i-1),px(v),px(i),S*.54f,twig);
+          if(i%7==1){
+            float dx=2+((i+k)%5);
+            blade(v,i,((i+k)%2?1:-1)*dx,4+(k%6),dx*.37f,
+                  k%3?color(0x116366):color(0x184556),twig);
+          }
+          u=v;
         }
-        for(int i=1;i<=34;i++){
-          uint32_t h=hash(179*i);
-          // Bound the 9 px drift and 6 px halo before evaluating any waves.
-          int base=(h>>12)&255;
-          if(S==1 && (base+15<first || base-15>=lastRow))continue;
-          float a=i*.213f;
-          float u=(h&255)+9*wave(s.time*.13f+a);
-          float v=base+9*wave(s.time*.09f-a);
-          float f=.5f+.5f*wave(a+s.time*(.16f+.04f*(i%4)));
-          if(f>.5f)halo(u,v,6,color(0xb2f366),int(125*f-62),first,lastRow);
-          mote(u,v,.97f,color(0xfffb9a),int(270*f),first,lastRow);
+      }
+      for(int k=0;k<540;k++){
+        uint32_t h=hash(k+853);
+        float x=h&255, y=(h>>10)&63;
+        bool low=k>310;
+        if(low)y=182-absf(x-128)*.18f+(y-18)*.76f;
+        else y+=absf(x-133)*.25f-39;
+        float r=.45f+(h>>23)*.015f;
+        Color stain=low?(k%3?color(0x0da694):color(0xab70ef)):
+                          (k%4?color(0xa2df7a):color(0x3dab80));
+        halo(x,y,r,stain,25+int(h%85));
+        if(r>4.5f)mote(x,y,.6f,stain,95);
+      }
+      // Fan-shaped fern fronds frame the lower corners. Their leaves sit
+      // behind the entire flight, including at the extremes of a roll.
+      for(int i=0;i<44;i++){
+        uint32_t h=hash(71*i);
+        float x=h&255;
+        if(absf(x-120)<34)x+=x<120?-33:33;
+        const float sign=x<120?1.f:-1.f;
+        float y=218-absf(x-120)*.28f+int((h>>10)&15);
+        float len=8+int((h>>16)&31)*.63f+absf(x-120)*.33f;
+        float bend=sign*(4+int((h>>21)&15));
+        Color leaf=mix(color(0x07132b),i%4?color(0x15675e):color(0x45377a),h%177);
+        for(int j=1;j<=13;j++){
+          float a=j/13.f,prev=(j-1)/13.f;
+          float u=x+bend*a*a,v=y-len*a;
+          vein(px(x+bend*prev*prev),px(y-len*prev),px(u),px(v),S*.53f,leaf);
+          float m=len*(.025f+.11f*wave(a*.5f));
+          for(int b=-1;b<=1;b+=2){
+            blade(u,v,(b+.41f*sign)*m,-m*(1.7f-.52f*b*sign),1.35f-.75f*a,
+                  mix(leaf,color(0x21b2a0),int(62*a)),leaf);
+          }
+          if(j>10&&i%4==2)mote(u,v,.6f,color(0x4be0c5),159);
         }
-        halo(s.x,s.y,79,shade,65+int(38*sparkle),first,lastRow);
-        halo(s.x,s.y,55,color(0xc8a6ff),106,first,lastRow);
-      };
-#ifdef WOOK_LIGHT_STRIPS
-      WOOK_LIGHT_STRIPS(N,40,canopy);
+      }
+      // Bioluminescent cups pick up the same violet as the distant moss.
+      for(int i=1;i<=36;i++){
+        const uint32_t h=hash(719*i);
+        float x=(h&255);
+        float y=218-absf(x-120)*.33f-int(h>>28);
+        float r=1.4f+.24f*((h>>9)&15),v=y-2.8f*r;
+        Color cap=i%3?color(0xb284ff):color(0x46fff1);
+        halo(x,v,r*3,cap,78);
+        vein(px(x),px(y),px(x-.72f),px(v),S*.72f,mix(color(0x131639),cap,104));
+        for(int a=-int(r*S);a<=int(r*S);a++){
+          float b=root(unit(1-a*a/(r*r*S*S)));
+          int lo=rounded(px(v)-.77f*b*r*S),hi=rounded(px(v)+.18f*b*r*S);
+          for(int j=lo;j<=hi;j++)
+            blend(rounded(px(x))+a,j,mix(cap,color(0x2e1762),int(192.f*(j-lo)/(hi-lo+1))),201);
+          blend(rounded(px(x))+a,hi,color(0xffebfd),190);
+        }
+        mote(x-.3f*r,v-.55f*r,.45f,color(0xfaffce),240);
+      }
+    }
+    void woodland(float sparkle,Color shade){
+#if defined(ARDUINO)
+      grove();
 #else
-      canopy(0,N);
+      // Saved background only, no animation poses. Both buffers are
+      // constant-sized so a JS view into the module stays valid.
+      static Color base[N*N];
+      static bool ready=false;
+      if(!ready){
+        Paint layer{s,base};
+        layer.grove();
+        ready=true;
+      }
+      for(int i=0;i<N*N;i++)frame[i]=base[i];
 #endif
+      float breeze=3*wave(s.time*.102f);
+      for(int i=1;i<=91;i++){
+        uint32_t h=hash(179*i);
+        float a=i*.213f;
+        float u=(h&255)+8*wave(s.time*.13f+a)+breeze;
+        float v=((h>>12)&255)+9*wave(s.time*.09f-a);
+        float f=.5f+.5f*wave(a+s.time*(.16f+.04f*(i%4)));
+        float xu=s.targetX-u,yv=s.targetY-v;
+        float near=unit(1-(xu*xu+yv*yv)/3300)*s.charge;
+        u+=.48f*near*yv;
+        v-=.48f*near*xu;
+        f=unit(f+.45f*near);
+        const Color pollen=i%4?color(0xaaff8a):color(0xffb5f5);
+        if(f>.56f)halo(u,v,4+(i&3),pollen,int(160*f-89));
+        mote(u,v,.49f+.16f*(i%5),i%3?color(0xffef84):pollen,int(313*f));
+        if(i%7==0&&f>.975f)glint(u,v,2,pollen);
+      }
+      halo(s.x,s.y,67,shade,40+int(40*sparkle));
+      halo(s.x,s.y,50,color(0x8164ff),72);
     }
     static Color fairyColor(float t){
       static constexpr Color shades[]={color(0xffa6fb),color(0xc5afff),color(0x75e6ff),
@@ -430,7 +539,7 @@ private:
       float len2=X*X+Y*Y,inv=1/len2;
       float norm=1/root(len2),side=(k==0 || k==3)?-norm:norm;
       float ax=-Y*side,ay=X*side;
-      Color mint=mix(color(0x88ffe0),shade,61),pink=mix(color(0xffc6f1),shade,73);
+      Color mint=mix(color(0x24ffcb),shade,39),pink=mix(color(0xd26cff),shade,59);
       float away=smooth((wing.depth-.24f)*1.38f);
       Color pearl=mix(color(0xfffbff),color(0x829eb8),int(180*away));
       mint=mix(mint,color(0x398697),int(168*away));
@@ -448,7 +557,7 @@ private:
         float t=((lo-x)*X+(v-y)*Y)*inv,b=((lo-x)*ax+(v-y)*ay)*gain;
         float shimmer=s.time*.16f+v*(.012f/S)+wing.dx*.006f;
         Color p=mix(mint,pink,128+int(122*wave(shimmer)));
-        Color q=mix(color(0xaff7ff),color(0xffe3ab),128+int(122*wave(1.7f*shimmer)));
+        Color q=mix(color(0x5aaaff),color(0xffba6e),128+int(122*wave(1.7f*shimmer)));
         for(int u=lo;u<=hi;u++,t+=X*inv,b+=ax*gain){
           // The implicit wing surface is also the vein coordinate system.
           // Estimate its pixel distance from the local gradient at the rim.
@@ -465,9 +574,13 @@ private:
           }
           // Thin-film highlights follow the local curve through the fold.
           Color ink=mix(p,q,int(128+118*clip(f,-1,1)));
-          float sheen=unit(1-absf(f+.48f-.53f*t)*2.5f);
-          ink=mix(ink,pearl,int(80*sheen*sheen));
-          blend(u,v,mix(ink,pearl,int(rim*256)),int(coverage*(196+60*rim-69*away)));
+          const float shine=unit(1-absf(f+.48f-.53f*t)*3.f);
+          // Reflected folds change colour with the angle to the light.
+          float film=.5f+.5f*wave(1.28f*t+.33f*f+s.time*.16f+.24f*k);
+          Color inner=mix(color(0x6231c8),color(0x27d3cc),int(film*251));
+          ink=mix(ink,inner,int(119*unit(surface*1.3f)));
+          ink=mix(ink,pearl,int(121*shine*shine+38*film));
+          blend(u,v,mix(ink,pearl,int(rim*256)),int(coverage*(213+43*rim-61*away)));
         }
       }
       struct Vein {int8_t from,u,to,v,bend;};
@@ -500,9 +613,9 @@ private:
       float x=s.x,y=s.y;
       woodland(sparkle,shade);
       for(int k=3;k>=0;k--)membrane(k,shade);
-      float radius=(22.7f+1.6f*s.energy+.6f*wave(s.time*.55f))*s.size();
-      halo(x,y,radius*2.19f,shade,216);
-      halo(x,y,radius*1.68f,color(0xffedff),249);
+      float radius=(19.4f+1.6f*s.energy+.6f*wave(s.time*.55f))*s.size();
+      halo(x,y,radius*2.19f,shade,188);
+      halo(x,y,radius*1.68f,color(0xffedff),180);
       // A soft luminous core and a cloud of separate, floating pinpricks.
       Color white=color(0xffffff);
       int extent=rounded((radius+4)*S);
@@ -512,10 +625,22 @@ private:
         float dy=j-cy;
         for(int i=rounded(cx)-extent;i<=rounded(cx)+extent;i++){
           float dx=i-cx;
-          float a=smooth(.5f+(r2-dx*dx-dy*dy)*soften);
-          if(a>0)blend(i,j,white,int(256*a));
+          float a=smooth(.5f+(r2-dx*dx-dy*dy)*soften*1.9f);
+          if(a>0){
+            const float heat=unit((dx*dx+dy*dy)/r2);
+            const float edge=smooth((heat-.105f)*1.7f);
+            Color light=mix(white,mix(shade,color(0x7833c9),100),int(218*edge));
+            light=mix(light,white,int(224*smooth((heat-.806f)*6.3f)));
+            blend(i,j,light,int(256*a));
+          }
         }
       }
+      const float spin=s.time*.13f+s.roll*.14f;
+      for(int i=0;i<29;i++){
+        float a=i*.03448276f+spin,d=radius*(1.04f+.081f*wave(3*a+spin));
+        mote(x+d*wave(a),y+d*wave(a+.25f),i%5?.61f:1.23f,white,237);
+      }
+      glint(x-radius*.58f,y-radius*.43f,3,white);
       for(int i=0;i<112;i++){
         uint32_t bits=hash(i+47);
         float spin=i*.618034f+s.barrel+(.036f+.011f*(i%4))*s.time;
@@ -527,6 +652,7 @@ private:
         int brightness=int(336*(1-life*life));
         float r=.50f+.37f*((bits>>8)&255)/255.f+.14f*sparkle;
         if(i%13==0){
+          if(brightness>260)glint(a,b,2,shade);
           halo(a,b,3.4f,shade,brightness/5);
           r+=.28f;
         }

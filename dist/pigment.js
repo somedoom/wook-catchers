@@ -4,7 +4,11 @@ import {blendTint,tintNow} from './material-colour.js';
 import {makeLavaSurface,LAVA} from './lava.js';
 import {ANEMONE,KOI,koi} from './reef.js';
 import {drawPolyp} from './anemones.js';
-import {drawPlasma} from './plasma.js';
+import {layerPixels} from './illumination.js';
+import {makeKoiLight} from './koi-light.js';
+import {makeReefLight} from './reef-light.js';
+import {makePigmentLight,filmHeight,cutFoil,mossBed} from './pigment-light.js';
+import {drawPlasma,makeDischarge} from './plasma.js';
 import {drawMoss} from './moss.js';
 import {materials} from './visuals.js';
 import {FOAM,isNamed,makePieceMap} from './named-pieces.js';
@@ -21,7 +25,7 @@ const wet=m=>m===0||m===5||m===10||m===11;
 const cap=x=>min(1,max(0,x));
 // Local coordinates make each deposit a sculpted footprint. The same field drives
 // edge softness, surface normals and refraction when a mode folds the pigment.
-function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,pieces){
+function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,pieces,lit){
  const rx=radius*aspect,ry=radius/aspect,reach=max(rx,ry)+(mat===4?1:0);
  const ca=cos(angle),sa=sin(angle);
  const fluid=mat===0||mat===10||mat===11;
@@ -42,8 +46,11 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
    else if(shape==='flake')bump=cap((1-max(abs(u),abs(v)))*5);
    else if(shape==='film'){
     if(r2>=1)continue;
-    const r=sqrt(r2);
-    bump=.051*(1-r2)+.76*Math.exp(-((r-.89)**2)/.007)+.41*Math.exp(-((u+.3)**2+(v+.50)**2)/.024);
+    if(lit)bump=filmHeight(u,v,r2);
+    else{
+     const r=sqrt(r2);
+     bump=.051*(1-r2)+.76*Math.exp(-((r-.89)**2)/.007)+.41*Math.exp(-((u+.3)**2+(v+.50)**2)/.024);
+    }
    }else{
     if(r2>=1)continue;
     bump=fluid?(1-r2)**2:shape==='haze'?(1-r2)**2:sqrt(1-r2)*(1-r2*.52);
@@ -82,7 +89,8 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
 }
 export function makePigment(){
  const pieces=makePieceMap(),drawBodies=makeBodyLayer(pieces);
- let naming=false;
+ let naming=false,lit=false;
+ let reef,plasma,school,illumination;
  let lava;
  const workHeight=new Float32Array(N),workIds=new Uint8Array(N),finish=new Float32Array(N);
  const radiusMap=new Float32Array(N),angleMap=new Float32Array(N);
@@ -92,11 +100,13 @@ export function makePigment(){
  const neighbours=new Uint32Array(N),metal=new Float32Array(N),metalTints=new Uint32Array(N);
  let hasMetal=false;
  function lay(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body){
+   if(lit&&mat===10)return mossBed(height,ids,x,y,radius,depth,angle,aspect,tints,tint,naming?pieces:null,baseTints);
+   if(lit&&mat===4)return cutFoil(height,ids,x,y,radius,depth,angle,aspect,shape,tints,tint,naming?pieces:null);
    if(naming&&body&&mat===FOAM)pieces.ring(body,x,y,radius,angle,aspect);
    if(mat===3){
      hasMetal=true;height=metal;tints=metalTints;
    }
-   deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,naming?pieces:null);
+   deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,naming?pieces:null,lit);
  }
  function environment(sim){
    neighbours.fill(0);
@@ -145,18 +155,40 @@ export function makePigment(){
 
  const c=document.createElement('canvas');c.width=c.height=S;
  const ctx=c.getContext('2d'),image=ctx.createImageData(S,S),out=image.data;
- function shade(base,t,physics,fold,mode,recordCoverage=true){
+ function shade(base,t,physics,fold,mode,recordCoverage=true,hand){
+  lit=!!hand?.illumination;lay.illumination=lit;c[layerPixels]=null;
   workHeight.fill(0);out.fill(0);tints.fill(0);
   naming=recordCoverage;pieces.clear();
   if(hasMetal){metal.fill(0);metalTints.fill(0);hasMetal=false;}
-  if(!physics.paint(workHeight,workIds,finish,lay,tints)){ctx.clearRect(0,0,S,S);return c;}
+  if(!physics.paint(workHeight,workIds,finish,lay,tints)){
+   ctx.clearRect(0,0,S,S);if(lit)c[layerPixels]=image;
+   return c;
+  }
   const bg=base.data;
   if(hasMetal)environment(physics);
+  if(lit){
+    illumination??=makePigmentLight(workHeight,tints,out,workIds);
+    illumination.begin(t,hand);
+    // A nonempty height field without particle bodies is entirely ink.
+    // Its lighting still changes on every tick, including between dye steps.
+    if(!physics.bodies.length){
+      for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){
+        const i=y*S+x,h=workHeight[i];
+        if(h>=.016)illumination.surface(i,x,y,h,5);
+      }
+      ctx.putImageData(image,0,0);
+      c[layerPixels]=image;
+      return c;
+    }
+  }
   for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++){
    const i=y*S+x,h=workHeight[i];
    if(hasMetal&&metal[i]>.74&&metal[i]>.5*h){workIds[i]=3;chrome(i,x,y,metal[i],t,bg);continue;}
    if(h<.016)continue;
    const mat=workIds[i],color=rgb[mat],opts=optics[mat];
+   if(lit&&(mat===4||mat===5||mat===10||mat===FOAM)){
+    illumination.surface(i,x,y,h,mat);continue;
+   }
    if(mat===4){
     // The whole foil face reflects one colour. Only coverage fades at its edge.
     const foil=tints[i];
@@ -223,10 +255,24 @@ export function makePigment(){
   }
   if(physics.bodies.some(b=>b.mat===LAVA)){
     lava??=makeLavaSurface();
-    lava(physics.bodies,out,workIds,t,mode===6);
+    lava(physics.bodies,out,workIds,t,mode===6,hand);
+  }
+  if(lit){
+    if(physics.bodies.some(b=>b.mat===4))illumination.glints(physics.bodies);
+    reef??=makeReefLight();
+    if(physics.bodies.some(b=>b.mat===13))plasma??=makeDischarge();
+    // Folded groups only need individual identities to cover an existing
+    // named foam rim. Otherwise the projection already owns the addresses.
+    const names=naming&&(pieces.used||![0,4,5,7,9,13,15,16].includes(mode))?pieces:null;
+    reef(out,workIds,names,physics.bodies,hand,plasma);
+    if(physics.bodies.some(b=>b.mat===KOI)){
+      school??=makeKoiLight();
+      school(out,workIds,names,physics.bodies,hand);
+    }
   }
   ctx.putImageData(image,0,0);
-  drawBodies(ctx,physics.bodies,workIds,out,recordCoverage);
+  if(lit)c[layerPixels]=image;
+  else drawBodies(ctx,physics.bodies,workIds,out,recordCoverage);
   return c;
  }
  return {shade,pieces,ids:workIds,rgba:out};

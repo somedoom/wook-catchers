@@ -145,6 +145,9 @@ def check_loop_usb(browser, url):
         else:
             q('#clearLoop').click()
     q('#reset').click()
+    # A WOOK1-only receiver needs commands. Check that the desk's classic
+    # control is usable after playing and saving a full-colour loop.
+    q('#light[aria-pressed="true"]').click()
     q('#play').click()
     q('#screen').click()
     page.wait_for_timeout(300)

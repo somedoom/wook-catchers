@@ -6,8 +6,11 @@ export const blends=[
  ['Vortex wipe','Twist through the next scene.','vortex'],
  ['Echo trails','Layer fading motion echoes.','echo']
 ];
-export function captureFrame(canvas){
- return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),'image/webp',.94));
+export function captureFrame(canvas,illuminated=false){
+ // Lit cuts and filaments need their original chroma for both the stop
+ // transition and final export. Keep the classic recording path unchanged.
+ const format=illuminated?'image/png':'image/webp';
+ return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Capture frame was unavailable.')),format,.94));
 }
 export function chooseOverlaps(lengths,phase,wrap=true){
  return lengths.map((length,i)=>{

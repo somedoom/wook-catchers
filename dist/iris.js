@@ -1,3 +1,5 @@
+import {layerPixels} from './illumination.js';
+import {makeLens} from './iris-optics.js';
 import {makeIrisLight} from './iris-light.js';
 // The solver uses a circular 240 px dish. Map that dish onto the coloured
 // annulus of a moving eye, leaving both the pupil and the lids untouched.
@@ -109,7 +111,8 @@ export function makeIrisView(){
   // Distribute sparse strokes around its circumference before projection.
   const surround=document.createElement('canvas');surround.width=surround.height=SIZE;
   const ring=surround.getContext('2d',{willReadFrequently:true});
-  function project(layer,eye,mode,lit){
+  let lens;
+  function project(layer,eye,mode,lit,hand){
     const count=mode===17?3:mode===19?4:mode===15?3:1;
     if(count>1){
       ring.clearRect(0,0,SIZE,SIZE);ring.save();ring.translate(MID,MID);
@@ -120,8 +123,14 @@ export function makeIrisView(){
       }
       ring.restore();layer=surround;
     }
-    const src=layer.getContext('2d').getImageData(0,0,SIZE,SIZE).data,out=image.data;
+    const src=(hand&&layer[layerPixels]||layer.getContext('2d').getImageData(0,0,SIZE,SIZE)).data,out=image.data;
     if(lit&&!light.gather(src))return false;
+    if(hand){
+      lens??=makeLens(innerRadius,sourceRadius,light.sectors,light.mean);
+      lens(out,src,eye,mode,hand);
+      brush.putImageData(image,0,0);
+      return true;
+    }
     for(let i=0;i<radius.length;i++){
       const q=radius[i],k=i*4;
       if(q>1){out[k+3]=0;continue;}
@@ -137,7 +146,21 @@ export function makeIrisView(){
   }
   return function draw(ctx,layer,mode,eye,properties=false,gesture){
     const lit=!properties&&(mode===5||mode===15||mode===16);
-    if(!project(layer,eye,mode,lit))return;
+    const hand=lit&&gesture?.illumination?gesture:null;
+    if(!project(layer,eye,mode,lit,hand))return;
+    if(hand){
+      ctx.drawImage(canvas,0,0);
+      light.lids(ctx,eye,mode);
+      if(mode!==5){
+        ctx.save();
+        clipLids(ctx,eye.width,eye.height);
+        ctx.translate(eye.x,eye.y);clipIris(ctx,eye);
+        ctx.globalAlpha=mode===15?.54:.72;
+        light.finish(ctx,eye,mode,gesture);
+        ctx.restore();
+      }
+      return;
+    }
     if(lit){
       // Projection has copied the lens to its own canvas. Reuse both the
       // image bytes and the rotated-source canvas for the corneal light.

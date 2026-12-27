@@ -168,6 +168,15 @@ def check_film_projections(page):
       const move=transport(frame,frame);
       move(.5,new Uint8ClampedArray(rgba.length));
       if(!hits(parcelFilms(move.films),[120]))throw Error('Invisible hit during closure');
+      // A film split over many paths still owns its whole starting pixel.
+      const single={...frame,mode:4,pose:{rings:[{outer:114,phase:0}]}};
+      const dense={...single,pixels:rgba.slice(),films:undefined};
+      for(let i=0;i<16;i++)dense.pixels.set([50,90,235],(source+i)*4);
+      for(const [start,end,t] of [[single,dense,0],[dense,single,1]]){
+        const divide=transport(start,end,false,1);
+        divide(t,new Uint8ClampedArray(rgba.length));
+        if(!hits(parcelFilms(divide.films),[120]))throw Error('Lost film at split petal');
+      }
       const jpeg=Uint8Array.of(255,216,255,217);
       if(withFilms(jpeg,undefined)!==jpeg)throw Error('Changed image without bubbles');
       for(let i=0;i<57600;i++)field.filmIds[i]=1+(i%239);

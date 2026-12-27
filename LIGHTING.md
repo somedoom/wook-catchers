@@ -119,17 +119,24 @@ Moving Feline gaze with Moss gel entirely outside the viewport took drawing to z
 
 The six-second *Glitter prism* reference and the Free play fixture were sampled at 240 × 240, 30 Hz. The fixture uses a fresh figure eight so the shapes and positions differ. Count a saturated pixel when its largest RGB channel reaches 100 and the span between the largest and smallest channel reaches 36% of that maximum. Count flashes as pixels rising from below 130 to at least 200 in the next frame. The hue groups use twelve 30° bins centred on red, orange and so on. Near-white means all channels exceed 180, as a percentage of pixels brighter than 100.
 
-| 180 frames | Reference | Studio light, Natural |
-|---|---:|---:|
-| Median saturated pixels | 8,371 | 8,334 |
-| Median new flashes per frame | 290 | 278 |
-| Median of mean absolute RGB change | 11.25 | 10.54 |
-| Mint, teal, sky and blue | 68.4% | 68.2% |
-| Red and orange | 13.9% | 14.5% |
-| Yellow | 5.0% | 5.0% |
-| Green and lime | 7.3% | 7.4% |
-| Purple, magenta and pink | 5.5% | 5.0% |
-| Near-white | 0.2% | 0.1% |
+The table compares the same released figure eight on both builds. In the showcase a separate demonstration draws an opening curl, lets the flakes tumble and adds short strokes to keep them in view. Its last pass catches the left side before the tour moves on. Take over at any point.
+
+| 180 frames | Prism | Earlier figure eight | Revised figure eight | Revised showcase |
+|---|---:|---:|---:|---:|
+| Median saturated pixels | 8,371 | 8,334 | 8,628 | 9,269 |
+| Median new flashes per frame | 290 | 277 | 204 | 357 |
+| Median of mean absolute RGB change | 11.25 | 10.54 | 9.37 | 11.92 |
+| Mint, teal, sky and blue | 68.3% | 68.2% | 68.6% | 69.2% |
+| Red and orange | 13.9% | 14.5% | 14.1% | 12.5% |
+| Near-white | 0.15% | 0.10% | 0.10% | 0.08% |
+
+The showcase is about 11% denser than the reference and has more simultaneous glints. Median tracked motion is 0.54 pixels per 30 Hz step in both. The curl and camera timings differ. The figure eight settles more quietly after release. Flakes now carry two groups of offcuts that return to the same position after a complete revolution. For 18 seeded loop lengths and starts, the extrapolated endpoint matched the first frame exactly. Playback omits that duplicate. The median difference between the actual adjacent frames at the join fell from 23.14 to 16.04 RGB levels.
+
+### Prism bloom returns
+
+With a bloom at each end, paint moves through 52 bands of equal coverage in each of the eight petals. Each successive arc reverses the direction of travel. This keeps nearby points together as the flower opens. Intensity uses squared colour values during the move. An empty opening has no ring yet. Touch uses the default flower phase until a ring appears.
+
+Across 12 timing variants of the lit Glitter demonstration, the decoded last-to-first change stayed within the ordinary 95th percentile frame change on every take. The previous return exceeded that threshold on all 12. Look for fine arcs in dense Lava and changing highlights on sparse soap films. Different projections still use the general return path. Saved recordings keep their original frames.
 
 ### Classic Anemones
 

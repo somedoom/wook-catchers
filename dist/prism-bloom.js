@@ -2,6 +2,13 @@ import {makeMaterialPhysics} from './material-physics.js';
 
 const radius = 114;
 const shrinkRate = .21;
+const minimumScale = .12;
+
+// All the sealed rings shrink in step with the newest one. Differentiate
+// its scale and divide by that scale to get the current fractional speed.
+export function bloomContraction(outer){
+ return outer>0?shrinkRate*Math.max(0,1-radius*minimumScale/outer):0;
+}
 const nextStroke = 1.5;
 const continuousStroke = 3.2;
 
@@ -38,7 +45,7 @@ export function makePrismBloom(onOpen){
    age+=dt;
    idle+=dt;
    // Slow down near the centre while waiting for another stroke.
-   const scale=.12+.88*Math.exp(-shrinkRate*age);
+   const scale=minimumScale+(1-minimumScale)*Math.exp(-shrinkRate*age);
    const ratio=scale/current.scale;
    for(const ring of rings)ring.scale*=ratio;
    while(rings[0].scale*radius<1)rings.shift();

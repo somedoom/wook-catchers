@@ -66,10 +66,15 @@ function foil(b,light,offset,tint,strip,lit){
     // The illuminated strip throws a narrower flash than the broad face.
     // Keep the deep blue underside visible during the rest of the turn.
     const warm=lit?warmFace*sixth(warmFace):warmFace**4;
-    const fire=blendTint(0xff0326,0xff8a00,.5+.5*sin(2*delta+b.phase));
-    const reverse=blendTint(0x1421ff,0x20ff09,.5+.5*sin(3*delta+b.phase+offset));
-    const face=blendTint(base,rainbow,.08+.56*sheen+.36*glint);
-    colour=blendTint(blendTint(face,reverse,.92*back),fire,warm);
+    colour=blendTint(base,rainbow,.08+.56*sheen+.36*glint);
+    if(back>0){
+      const reverse=blendTint(0x1421ff,0x20ff09,.5+.5*sin(3*delta+b.phase+offset));
+      colour=blendTint(colour,reverse,.92*back);
+    }
+    if(warm>0){
+      const fire=blendTint(0xff0326,0xff8a00,.5+.5*sin(2*delta+b.phase));
+      colour=blendTint(colour,fire,warm);
+    }
   }
   const gain=tint ? .55+.52*sheen+.44*glint:.68+.48*sheen+.55*glint+.53*back;
   const white=(lit?sixth(glint):glint**6)*(tint?48:34);
@@ -534,23 +539,27 @@ export function makeMaterialBodies() {
         const tint=b.colour,face=.38+.62*abs(cos(b.angle+b.phase));
         const lit=deposit.illumination;
         const strip=b.phase<TAU*.32;
-        if(lit)r*=strip?.91:.78;
-        const width=strip?max(.56,r*.22):max(.75,r*face);
-        const length=strip?r*1.52:r;
+        if(lit)r*=strip?.795:.85;
+        const width=strip?max(.56,r*(lit?.26:.22)):max(.75,r*face);
+        const length=strip?r*(lit?1.34:1.52):r;
         const sweep=clock*1.65+b.x*.026+b.y*.014;
         const light=.95*sin(sweep)+.32*sin(3*sweep);
         b.colour=foil(b,light,0,tint,strip,lit);
         dab(b,b.x,b.y,sqrt(length*width),depth,b.angle,sqrt(length/width),strip?'strip':'hex');
         // Fine cuts ride the same current without consuming extra physics bodies.
-        const turn=lit?.635*b.angle+.145*sin(clock*1.65+b.phase):.32*b.angle;
+        // A return joins angles modulo one revolution. The near and far
+        // cuts must meet again after any whole number of turns.
+        const flutter=lit?.12*sin(clock*1.65+b.phase):0;
+        const turn=lit?.385*sin(b.angle+b.phase)+flutter:.32*b.angle;
+        const scatter=lit?.78*cos(b.angle+b.phase)-flutter:turn;
         for(let j=1;j<=(lit?7:4);j++){
-          const a=b.phase+j*2.4+turn,d=b.r*(1.4+j*.68);
+          const a=b.phase+j*2.4+(j<4?turn:scatter),d=b.r*(1.4+j*.68);
           const sliver=j===1||j===4||j===6;
           b.colour=foil(b,light,j*2.1,tint,sliver,lit);
           const size=lit?(j>4?max(.57,b.r*(sliver?.31:.245)):max(.77,r*(sliver?.50:.37)))
                         :max(.72,r*(sliver?.44:.31));
           dab(b,b.x+d*cos(a),b.y+d*sin(a),size,depth*.82,b.angle+j*1.7,
-              sliver?2.2:1,sliver?'strip':'hex');
+              sliver?(lit?1.875:2.2):1,sliver?'strip':'hex');
         }
         continue;
       }

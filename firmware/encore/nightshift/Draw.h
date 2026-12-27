@@ -2,7 +2,7 @@
 #include "World.h"
 
 namespace Encore { namespace NightArt {
-inline uint16_t dim(uint16_t color,unsigned n){
+inline __attribute__((always_inline)) uint16_t dim(uint16_t color,unsigned n){
   const unsigned p=(color|unsigned(color)<<16)&0x07e0f81fu;
   const unsigned q=(p*n>>5)&0x07e0f81fu;
   return uint16_t(q|q>>16);
@@ -14,7 +14,7 @@ template<typename P> inline P color(uint16_t v){
   if(sizeof(P)==2)return P(v);
   return P(rgba((v>>8)&248u,(v>>3)&252u,(v<<3)&248u));
 }
-template<typename P> inline P light(P base,uint32_t lamp,int strength){
+template<typename P> inline __attribute__((always_inline)) P light(P base,uint32_t lamp,int strength){
   // RGB565 quantisation discards all three contributions below five.
   if(strength<(sizeof(P)==2?5:1))return base;
   unsigned r,g,b;
@@ -71,14 +71,26 @@ template<int S,typename P> struct Surface {
   int top(float y) const{return y*S<first?first:y*S>=end?end:int(y*S);}
   void flare(float x,float y,float w,float h,uint32_t ink,float strength,float q=0) const{
     if(w<.0001f||h<.0001f||strength<(sizeof(P)==2?5:1))return;
-    int xl=left(x-w),xr=left(x+w+1),yt=top(y-h),yb=top(y+h+1);
+    // The lamp is dark below strength 5 in RGB565 or 1 in RGBA.
+    // For each power range, cut rounds 0.5*cbrt(threshold/power) down.
+    // sqrt(1-v) <= 1-v/2 then bounds the lit disc in each row.
+    const float cut=strength<=125?(sizeof(P)==2?.165f:.095f):
+                    strength<=512?(sizeof(P)==2?.10f:.06f):0;
+    const float hx=w*(1-cut),hy=h*(1-cut);
+    // Cover pixel centres, retaining 0.01 pixel for projection roundoff.
+    int xl=left(x-hx+.49f/S),xr=left(x+hx+.51f/S),yt=top(y-hy+.49f/S),yb=top(y+hy+.51f/S);
     if(xl>=xr||yt>=yb)return;
     float ax=1/(w*S),ay=1/(h*S);
     for(int v=yt;v<yb;v++){
       float dy=(v+.5f-y*S)*ay;
       float cap=1-dy*dy;
       if(cap*cap*cap*strength<(sizeof(P)==2?5:1))continue;
-      int l=xl,r=xr;trim(v,l,r);
+      int l=xl,r=xr;
+      if(w*S>7){
+        const float inset=w*((.5f+cap*.5f)-cut);
+        l=left(x-inset+.49f/S);r=left(x+inset+.51f/S);
+      }
+      trim(v,l,r);
       for(int u=l;u<r;u++){
         float dx=(u+.5f-x*S)*ax;
         float m=cap-dx*dx;
@@ -89,21 +101,29 @@ template<int S,typename P> struct Surface {
       }
     }
   }
-  void line(float x,float y,float x2,float y2,float width,uint32_t ink,float strength,float q0=0,float q1=0,bool opaque=false) const{
-    if(width<=0||strength<=0||(!opaque&&strength<(sizeof(P)==2?5:1)))return;
+  void line(float x,float y,float x2,float y2,float width,uint32_t ink,float strength,float q0=0,float q1=0,bool opaque=false,
+            float core=0,float power=0) const{
+    if(width<=0||strength<=0||(!opaque&&strength<(sizeof(P)==2?5:1)&&power<(sizeof(P)==2?5:1)))return;
     float ax=x2-x,ay=y2-y;
     float r2=ax*ax+ay*ay;
     if(r2<.0001f)return;
     float radius=width+.42f/S;
-    int xl=left(NightArt::lesser(x,x2)-radius),xr=left(NightArt::greater(x,x2)+radius+1);
-    int yt=top(NightArt::lesser(y,y2)-radius),yb=top(NightArt::greater(y,y2)+radius+1);
+    int xl=left(NightArt::lesser(x,x2)-radius+.48f/S),xr=left(NightArt::greater(x,x2)+radius+.52f/S);
+    int yt=top(NightArt::lesser(y,y2)-radius+.48f/S),yb=top(NightArt::greater(y,y2)+radius+.52f/S);
     if(xl>=xr||yt>=yb)return;
-    float span=fabsf(ay)>.0001f?radius*sqrtf(r2)/fabsf(ay)+1:250;
-    float ratio=fabsf(ay)>.0001f?ax/ay:0;
+    // For long or nearly horizontal projections, retain the original
+    // scan bounds. These amplify roundoff in the row intersection.
+    const bool rising=fabsf(ay)>.0001f;
+    const float ratio=rising?ax/ay:0;
+    const bool tight=rising&&fabsf(ratio)<16&&r2<1024.f*1024;
+    const float span=rising?radius*sqrtf(r2)/fabsf(ay)+(tight?.08f:1.f):250;
     float inv=1/r2,scale=1/(radius*radius);
+    const float narrow=core+.42f/S;
+    const float inner=core>0?1/(narrow*narrow):0;
     for(int v=yt;v<yb;v++){
       float dy=(v+.5f)/S-y;
       float center=x+dy*ratio;
+      if(tight)center+=.5f/S;
       int l=left(center-span),r=left(center+span);
       if(l<xl)l=xl;
       if(r>xr)r=xr;
@@ -113,11 +133,15 @@ template<int S,typename P> struct Surface {
         float p=(ax*dx+ay*dy)*inv;
         p=p<0?0:p>1?1:p;
         float a=dx-ax*p,b=dy-ay*p;
-        float m=1-(a*a+b*b)*scale;
+        float dist=a*a+b*b,m=1-dist*scale;
         if(m>0&&(q0==0||!blocked(u,q0+(q1-q0)*p,v))){
           P& c=out[v*W+u];
           if(opaque)c=color<P>(rgb565(ink>>16,ink>>8&255,ink&255));
-          else c=light(c,ink,int(m*strength));
+          else {
+            // Keep both integer roundings and saturations, in order.
+            c=light(c,ink,int(m*strength));
+            if(core>0)c=light(c,ink,int((1-dist*inner)*power));
+          }
         }
       }
     }

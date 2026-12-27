@@ -1,6 +1,7 @@
 // Transport concentration between two different footprints. Also used when
 // a cut changes the projection itself (e.g. mirror tiles to an iris). Each
 // parcel has one position. Neither endpoint is drawn behind the other.
+import {bloomContraction} from './prism-bloom.js';
 import {filmPixels} from './loop-bubbles.js';
 const S=240,N=S*S,TAU=Math.PI*2;
 const {max,sin,cos,hypot}=Math;
@@ -30,7 +31,36 @@ function order(points){
   }
   partition(0,points.length,'x');
 }
-function collect(frame,dye){
+// A new layer of eight petals opens half a sector from the previous
+// layer. Match the same fraction of paint at each radius, so the tips
+// can open together instead of travelling through the gaps between them.
+function orderPetals(points,phase){
+  const petals=Array.from({length:8},()=>[]);
+  const turn=phase%(TAU/8);
+  for(const p of points){
+    const x=p.x-119.5,y=p.y-119.5,r=hypot(x,y);
+    const a=(Math.atan2(y,x)-turn)*8/TAU,slot=Math.round(a);
+    petals[slot&7].push({r,angle:a-slot,point:p});
+    // Approximate linear light so overlapping fine flecks retain their fire.
+    p.r*=p.r;p.g*=p.g;p.b*=p.b;
+  }
+  let i=0;
+  for(const wedge of petals){
+    // Pair equal-coverage bands, even when the flower has shrunk.
+    // Trace each arc in reverse order from its neighbour so a split at
+    // the edge of a band only carries light to the next arc beside it.
+    wedge.sort((a,b)=>a.r-b.r);
+    const bands=52;
+    for(let k=0;k<bands;k++){
+      const lo=Math.floor(wedge.length*k/bands),hi=Math.floor(wedge.length*(k+1)/bands);
+      if(lo===hi)continue;
+      const band=wedge.slice(lo,hi);
+      band.sort(k&1?(a,b)=>a.angle-b.angle:(a,b)=>b.angle-a.angle);
+      for(const sample of band)points[i++]=sample.point;
+    }
+  }
+}
+function collect(frame,dye,ring){
   const points=[],films=!dye&&filmPixels(frame.films);
   for(let i=0;i<N;i++){
     const x=i%S,y=i/S|0,k=i*4;
@@ -46,11 +76,13 @@ function collect(frame,dye){
       points.push({x,y,mass:1,film:films?.[i],r:data[k],g:data[k+1],b:data[k+2]});
     }
   }
-  order(points);
+  if(ring)orderPetals(points,ring.phase);
+  else order(points);
   return points;
 }
 
-function motion(frame,x,y){
+function motion(frame,x,y,inward){
+  if(inward!==undefined)return {x:(119.5-x)*inward,y:(119.5-y)*inward};
   const u=x-120,v=y-120,d=hypot(u,v)||1,a=Math.atan2(v,u);
   const map=frame.profile,k=map?.length===3?0:((y/6|0)*40+(x/6|0))*3;
   const single=map?.length===3;
@@ -71,27 +103,39 @@ function motion(frame,x,y){
   return {x:(dx-v*spin+pull*u/d+drift*12*sin(y*.06))*speed,
           y:(dy+u*spin+pull*v/d-23*lift+drift*10*cos(x*.05))*speed};
 }
-export function transport(from,to,dye=false){
+export function transport(from,to,dye=false,seconds=1){
   if(dye&&!from.mass&&!to.mass)return ()=>false;
-  const a=collect(from,dye),b=collect(to,dye),n=max(a.length,b.length);
+  const bloom=!dye&&from.mode===4&&to.mode===4;
+  const last=bloom&&from.pose?.rings?.at(-1),first=bloom&&to.pose?.rings?.at(-1);
+  const petals=last&&first;
+  const a=collect(from,dye,petals&&last),b=collect(to,dye,petals&&first),n=max(a.length,b.length);
+  // Tangents are displacements over a normalized return interval.
+  const leaveSpeed=petals?seconds*bloomContraction(last.outer):undefined;
+  const arriveSpeed=petals?seconds*bloomContraction(first.outer):undefined;
+  function share(index,length,mass){
+    if(!petals)return mass*length/n;
+    // A pixel divided among multiple paths must contribute exactly once.
+    return mass/(Math.ceil((index+1)*n/length)-Math.ceil(index*n/length));
+  }
   const paths=new Float32Array(n*12);
   for(let i=0;i<n;i++){
-    const start=a[Math.floor(i*a.length/n)],end=b[Math.floor(i*b.length/n)];
+    const j=Math.floor(i*a.length/n),h=Math.floor(i*b.length/n);
+    const start=a[j],end=b[h];
     const p=start||end,q=end||start;
-    const v=motion(from,p.x,p.y),w=motion(to,q.x,q.y);
+    const v=motion(from,p.x,p.y,leaveSpeed),w=motion(to,q.x,q.y,arriveSpeed);
     const k=i*12;
     paths[k]=start?p.x:to.x;paths[k+1]=start?p.y:to.y;
     paths[k+2]=end?q.x:from.x;paths[k+3]=end?q.y:from.y;
     paths[k+4]=v.x;paths[k+5]=v.y;paths[k+6]=w.x;paths[k+7]=w.y;
-    paths[k+8]=start?p.mass*a.length/n:0;paths[k+9]=end?q.mass*b.length/n:0;
-    paths[k+10]=i*a.length/n|0;paths[k+11]=i*b.length/n|0;
+    paths[k+8]=start?share(j,a.length,p.mass):0;paths[k+9]=end?share(h,b.length,q.mass):0;
+    paths[k+10]=j;paths[k+11]=h;
   }
   const field=new Float32Array(N*4);
-  let coat=0;
+  let coat=0,threshold=.18;
   function add(x,y,w,r,g,b){
     if(x<0||y<0||x>=S||y>=S)return;
     const k=4*(y*S+x);
-    if(coat&&w>.18)move.films[k/4]=coat;
+    if(coat&&w>threshold)move.films[k/4]=coat;
     field[k]+=w;field[k+1]+=w*r;field[k+2]+=w*g;field[k+3]+=w*b;
   }
   const move=(t,height,ids,tints)=>{
@@ -104,7 +148,10 @@ export function transport(from,to,dye=false){
       const ix=Math.floor(x),iy=Math.floor(y),u=x-ix,v=y-iy;
       const mass=paths[k+8]*(1-s)+paths[k+9]*s;
       const p=a[paths[k+10]],q=b[paths[k+11]],l=p||q,h=q||p;
-      if(move.films)coat=(s<.5?l:h).film;
+      if(move.films){
+        coat=(s<.5?l:h).film;
+        if(petals)threshold=.18*paths[k+(s<.5?8:9)];
+      }
       const r=l.r+(h.r-l.r)*s,g=l.g+(h.g-l.g)*s,blue=l.b+(h.b-l.b)*s;
       add(ix,iy,mass*(1-u)*(1-v),r,g,blue);add(ix+1,iy,mass*u*(1-v),r,g,blue);
       add(ix,iy+1,mass*(1-u)*v,r,g,blue);add(ix+1,iy+1,mass*u*v,r,g,blue);
@@ -116,6 +163,12 @@ export function transport(from,to,dye=false){
         height[i]=m;ids[i]=5;
         if(field[k+1]+field[k+2]+field[k+3]>0)tints[i]=0x1000000|
           Math.round(field[k+1]/m)<<16|Math.round(field[k+2]/m)<<8|Math.round(field[k+3]/m);
+      }else if(petals){
+        // Keep at most 1.5 layers of light and roll the highlights off
+        // together to preserve the hue at very dense crossings.
+        const peak=max(field[k+1],field[k+2],field[k+3]);
+        const scale=1/max(1,m/1.5,peak/(255*255));
+        for(let c=1;c<=3;c++)height[k+c-1]=Math.sqrt(field[k+c]*scale);
       }else{
         const scale=1/max(m,.85);
         height[k]=field[k+1]*scale;height[k+1]=field[k+2]*scale;height[k+2]=field[k+3]*scale;

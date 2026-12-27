@@ -18,7 +18,7 @@ const engine=mod.instance.exports;
 engine.__wasm_call_ctors();
 let x=120,y=120,idx=0,trace=[];
 for(let frame=1;frame<=900;frame++){
-  const t=frame/60, point=exampleTouch(scene,t);
+  const t=frame/60, point=exampleTouch(scene,t,engine);
   if(point)[x,y]=point;
   const input=[Math.floor(t*1000),1/60,x,y,+!!point,.4*Math.sin(t),.24*Math.cos(2*t),
                Math.max(0,1-(frame%43)/9)].map(Math.fround);
@@ -35,11 +35,12 @@ fs.writeFileSync(target,trace.join('\\n')+'\\n');
 """
 
 
-def build(tmp, soft_sqrt=False):
-    target = tmp / ('reference-soft' if soft_sqrt else 'reference')
+def build(tmp, soft_sqrt=False, lcd=False):
+    target = tmp / ('reference-lcd' if lcd else 'reference-soft' if soft_sqrt else 'reference')
     subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++11', '-O2', '-ffp-contract=off',
                     '-fno-math-errno', '-fsanitize=undefined,float-cast-overflow,bounds',
                     '-fno-sanitize-recover=all', *(['-DENCORE_SOFT_SQRT'] if soft_sqrt else []),
+                    *(['-DENCORE_LCD_COLUMNS'] if lcd else []),
                     'tests/encore.cpp', '-o', target], check=True, cwd=ROOT)
     return target
 
@@ -87,6 +88,11 @@ def main():
             if name == 'quicksilver':
                 soft = subprocess.check_output([build(tmp, True), name], input=records)
                 compare(name+' (soft sqrt)', records, ref, soft, True)
+                # Compare the 128-column worker path against a full-width
+                # scanline using the very same small-core distance function.
+                tiled = subprocess.check_output([build(tmp, True, True), name], input=records)
+                assert tiled == soft, 'Quicksilver changed at the LCD column split'
+                print('PASS Quicksilver split scanlines and full-row reference')
 
 
 if __name__ == '__main__':

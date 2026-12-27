@@ -141,7 +141,108 @@ def check_show(browser,url,total=29,folder=None,automatic=False):
     print('PASS',len(keys),'lit and touchable lenses, takeover, restart, wrap, focus, four layouts',flush=True)
 
 
+def check_fast_input(browser,url):
+    # Send real browser input with no display tick between press and lift.
+    # Log the calls into the actual module, then forward them unchanged.
+    page=browser.new_page(viewport={'width':390,'height':844},has_touch=True)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.add_init_script("""{
+      let callbacks=new Map(),n=0,t=1000;
+      const log=[];
+      window.requestAnimationFrame=f=>{callbacks.set(++n,f);return n};
+      window.cancelAnimationFrame=id=>callbacks.delete(id);
+      window.paintOnce=()=>{
+        const pending=callbacks;callbacks=new Map();
+        t+=20;for(const f of pending.values())f(t);
+        return log.splice(0);
+      };
+      const instantiate=WebAssembly.instantiate;
+      WebAssembly.instantiate=async(...args)=>{
+        const result=await instantiate(...args);
+        const api=result.instance.exports;
+        return {module:result.module,instance:{exports:{...api,advance(...input){
+          log.push(input.slice(0,5));
+          api.advance(...input);
+        }}}};
+      };
+    }""")
+    def tick(*points):
+        calls=page.evaluate('paintOnce()')
+        assert len(calls)==len(points),(key,calls,points)
+        assert abs(sum(r[1] for r in calls)-.02)<1e-5,(key,calls)
+        for (_,_,x,y,down),(px,py,held) in zip(calls,points):
+            assert abs(x-px)<1.5 and abs(y-py)<1.5 and down==held,(key,calls,points)
+    for key in ['nightshift','papersun','quicksilver']:
+        page.goto(url+'encore.html?size=240&scene='+key)
+        page.wait_for_function("document.body.dataset.ready",polling=20)
+        face=page.locator('#face')
+        box=face.bounding_box()
+        def at(x,y):
+            return box['x']+x*box['width']/240,box['y']+y*box['height']/240
+        page.evaluate('paintOnce()')
+        before=face.evaluate('c=>c.toDataURL()')
+        page.mouse.move(*at(58,94))
+        page.mouse.down()
+        page.mouse.move(*at(190,145))
+        page.mouse.up()
+        tick((58,94,1),(190,145,1))
+        # A second tap precedes the first release tick. Do not merge them.
+        page.touchscreen.tap(*at(110,76))
+        tick((190,145,0),(110,76,1))
+        tick((110,76,0))
+        page.mouse.move(*at(95,70))
+        page.mouse.down()
+        tick((95,70,1))
+        page.mouse.move(*at(212,125))
+        page.mouse.up()
+        tick((212,125,1))
+        tick((212,125,0))
+        assert face.evaluate('c=>c.toDataURL()')!=before
+        # Losing focus cancels unsampled presses, even if the up event is lost.
+        page.mouse.down()
+        page.evaluate("dispatchEvent(new Event('blur'))")
+        page.mouse.up()
+        tick((212,125,0))
+        assert not errors,errors
+    # Read a full flight through the real browser controls. Visible guidance
+    # follows contact, stays off stage, and never changes the canvas pixels.
+    for stage in [0,1]:
+        page.goto(url+f'encore.html?size=240&scene=nightshift&demo=1&stage={stage}')
+        page.wait_for_function("document.body.dataset.ready",polling=20)
+        lesson=page.evaluate("""stage=>{
+          const face=document.querySelector('#face'), box=face.getBoundingClientRect();
+          const finger=document.querySelector('#finger'), layer=document.querySelector('#lesson');
+          const points=[], frames=[];
+          let touches=0,last=false,worst=0;
+          for(let i=0;i<763;i++){
+            const sample=paintOnce().at(-1), down=!!sample[4];
+            if(layer.hidden!==(!down||!!stage))throw Error('Unexpected example marker at '+i);
+            if(down&&!last)touches++;
+            if(down&&!stage){
+              const b=finger.getBoundingClientRect();
+              worst=Math.max(worst,Math.abs(b.x-box.x-box.width*sample[2]/240),
+                                  Math.abs(b.y-box.y-box.height*sample[3]/240));
+            }
+            last=down;
+            if(i%100===0)frames.push(face.toDataURL());
+            if(i===750)points.push(document.querySelector('#demo').ariaPressed);
+          }
+          return {touches,worst,points,frames};
+        }""",stage)
+        assert lesson['touches']>=10 and lesson['worst']<.15 and lesson['points']==['false']
+        if stage:
+            assert lesson['frames']==solo, 'Guidance changed the stage image'
+        else:
+            solo=lesson['frames']
+        assert not errors,errors
+    print('PASS five-gate demo, touch alignment, automatic release and clean stage',flush=True)
+    page.close()
+    print('PASS three players, between-frame swipe, touch re-grip, final motion, blur and elapsed time',flush=True)
+
+
 def check_plays(browser,url):
+    check_fast_input(browser,url)
     errors=[]
     for w,h in [(390,844),(1366,850)]:
         page=browser.new_page(viewport={'width':w,'height':h},has_touch=True)
@@ -166,6 +267,7 @@ def check_plays(browser,url):
             page.mouse.move(x+.33*box['width'],y-.17*box['height'],steps=6)
             page.mouse.up()
             q('#demo[aria-pressed=false]').wait_for()
+            assert q('#lesson').is_hidden()
             q('#pause').click()
             def pixels():
                 return canvas.evaluate("c=>c.toDataURL()")

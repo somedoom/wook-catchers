@@ -9,6 +9,7 @@
 #include <set>
 #include <vector>
 #include "../../NightShift.h"
+#include "../Guide.h"
 
 using Scene = Encore::NightShift;
 using Input = Encore::Input;
@@ -180,6 +181,102 @@ static void sojourn(int junctions){
   c.step(touch(120));assert(c.blockX==std::numeric_limits<int32_t>::max());
   std::printf("PASS %d intersections across all 12 heading choices and signed address wrap\n",junctions);
 }
+// A lesson uses only finger-sized input samples. Rendering, the
+// clock, and the collision rules see no flag that a lesson is in progress.
+static void wings(){
+  int flights=0,transfers=0;
+  for(int hz:{10,12,15,20,24,30,48,60,90,120,144,240,0}){
+    for(int at:{0,30,60,90,120,150}){
+      Scene c{};
+      for(int j=0;j<at;j++)c.step(touch(40,j%13<7,129,.051f));
+      c.step(touch(40,false,129,0));
+      unsigned steps=0;
+      float elapsed=0;
+      int gates=0,miss=0;
+      bool seen[3]={};
+      while(elapsed<15){
+        const float dt=hz?1.f/hz:.008333333f+.09f*(Scene::mix32(++steps)%33)/32;
+        const auto p=Encore::NightArt::guide(c);
+        const int x=p&255,y=p>>8;
+        assert(!p||(x-120)*(x-120)+(y-120)*(y-120)<118*118);
+        const float old=c.distance,prev=c.vanes;
+        c.step(touch(x,p!=0,y,dt));
+        assert(c.vanes>=0&&c.vanes<=1&&std::fabs(c.vanes-prev)<=2.801f*dt);
+        if(old<55&&c.distance>=55){
+          if(c.chain)gates++;
+          else{assert(gates==0);miss++;}
+        }
+        if(old>c.distance)seen[1+c.lastTurn]=true;
+        elapsed+=dt;
+      }
+      assert(c.vanes==1&&miss<=1&&gates>=3);
+      if(at)transfers++;
+      else{
+        assert(!miss&&gates==5&&seen[0]&&seen[1]&&seen[2]);
+        flights++;
+      }
+    }
+  }
+  for(int sign:{-1,1}){
+    Scene c{};
+    for(int hits=1;hits<=4;hits++){
+      c.distance=54.97f;
+      c.steer=Scene::gate(c.blockX,c.blockY,c.heading)*.2f;
+      // The last pass deliberately misses on the far side.
+      if(hits==4)c.steer=-c.steer;
+      c.step(touch(120+91*c.steer,true,123,.01f));
+      assert(c.chain==(hits==4?0:hits));
+      for(int j=0;j<27;j++){
+        c.step(touch(120+91*sign,true,76,1.f/60));
+        if(j==7&&hits>1)split<1,uint16_t>(c);
+      }
+      near(c.vanes,hits==2?.62f:hits==3?1.f:0.f,.00001f);
+      if(hits==2||hits==3){
+        c.nextTurn=sign;c.distance=95;c.locked=true;
+        c.step(touch(120+91*sign,true,76,.002f));
+        assert(sign*c.turn>.98f);
+        split<1,uint16_t>(c);split<2,uint32_t>(c);split<3,uint32_t>(c);
+      }
+    }
+  }
+  std::printf("PASS %d five-gate flights, %d mid-flight handovers, half and full wings, missed gates and both banks\n",flights,transfers);
+}
+// The corner of a square pointer target and the curved edge of the pendant
+// are distinct gestures. Hold both through hard banks with the feathers up.
+static void wingTips(){
+  using Target=Encore::NightArt::Surface<1,uint16_t>;
+  std::vector<uint16_t> pixels(240*240);
+  int samples=0;
+  for(bool square:{false,true}){
+    Scene c{};
+    for(int i=0;i<2100;i++){
+      const bool reach=c.distance>24&&c.distance<56;
+      float edge=square?111:91;
+      float x=reach?120+18.2f*Scene::gate(c.blockX,c.blockY,c.heading)
+                   :120+(c.junctions%2?edge:-edge);
+      float y=square?232:120+std::sqrt(118.f*118-(x-120)*(x-120));
+      c.step(touch(x,true,y,1/30.f));
+      if(c.vanes<=.05f||i%5)continue;
+      samples++;
+      // The glow saturates on white. Any remaining dark pixel belongs
+      // to a textured feather and must fit inside the circular glass.
+      std::fill(pixels.begin(),pixels.end(),0xffffu);
+      float lean=c.roll*.31f+c.turn*.34f,k=1.f/std::sqrt(1+lean*lean);
+      c.deploy(Target{pixels.data(),0,240,&c},k,k*lean);
+      int ink=0;
+      for(int row=0;row<240;row++){
+        const int rim=Target::rim(row);
+        for(int col=0;col<240;col++)if(pixels[row*240+col]!=0xffffu){
+          assert(col>=rim&&col<240-rim);
+          ink++;
+        }
+      }
+      assert(ink);
+    }
+  }
+  assert(samples>580);
+  std::printf("PASS %d low-bank feather silhouettes inside the round LCD\n",samples);
+}
 static void output(){
   Scene c{};
   for(int k=0;k<42;k++){
@@ -300,6 +397,90 @@ static void districts(){
   std::puts("PASS 66,049 distinct city seeds per neighbourhood at origin and signed address boundary");
 }
 
+static const Scene::Arch* stationAt(const Scene& c,int x,int y){
+  for(int k=0;k<c.archCount;k++){
+    const auto& arch=c.arches[k];
+    if(arch.x==x&&arch.y==y)return &arch;
+  }
+  return nullptr;
+}
+
+static void stations(){
+  // Approach both sites on one street from opposite ends. Include signed
+  // rollover on both axes. Each view is 16 m from the same piece of metal.
+  unsigned styles[3]={},crossings=0;
+  for(int32_t base:{int32_t(0),std::numeric_limits<int32_t>::max()})
+  for(int x=-8;x<=8;x++)for(int y=-8;y<=8;y++)for(int axis=0;axis<2;axis++){
+    for(int along:{24,72}){
+      Scene a{},b{};
+      a.blockX=Scene::walk(base,x);a.blockY=Scene::walk(base,y);
+      b.blockX=Scene::walk(a.blockX,axis);b.blockY=Scene::walk(a.blockY,1-axis);
+      a.heading=axis?1:2;b.heading=axis?3:0;
+      a.distance=along-16;b.distance=96-along-16;
+      a.camera();a.populate();b.camera();b.populate();
+      const auto* f=stationAt(a,along*axis,along*(1-axis));
+      const auto* r=stationAt(b,(along-96)*axis,(along-96)*(1-axis));
+      assert(bool(f)==bool(r));
+      if(!f)continue;
+      assert(f->axis==axis&&r->axis==axis&&f->style==r->style&&f->style<3);
+      assert(f->phase==r->phase&&f->alpha==r->alpha);
+      assert(!std::memcmp(f->palette[0],r->palette[0],sizeof(f->palette[0])));
+      near(f->depth,r->depth);near(f->left,r->left);near(f->right,r->right);
+      styles[f->style]++;crossings++;
+    }
+  }
+  for(unsigned n:styles)assert(n>0);
+
+  // The opening sky is clear. Centring on the first gate ignites the clock
+  // overhead. A missed gate leaves the same clock on its ordinary circuit.
+  Scene hit{},miss{};
+  hit.step(Input{0,0,120,120,false,0,0,0});
+  assert(!stationAt(hit,0,-72));
+  hit.distance=miss.distance=54.9f;
+  hit.steer=Scene::gate(0,0,0)*.2f;
+  hit.step(Input{16,1/60.f,120+91*hit.steer,120,true,0,0,0});
+  miss.step(Input{16,1/60.f,120,120,true,0,0,0});
+  const auto* lit=stationAt(hit,0,-72);
+  const auto* dark=stationAt(miss,0,-72);
+  assert(hit.chain==1&&miss.chain==0&&lit&&dark);
+  assert(lit->style==Scene::Meridian&&lit->style==dark->style&&lit->arc<dark->arc);
+  std::printf("PASS %u bidirectional stations across signed addresses and gate response\n",crossings);
+}
+
+static void bankedClipping(){
+  // The ironworks north of (1,0) stays visible behind the turn. One end of
+  // the span crosses the 1 m near plane before its opposite end leaves view.
+  using Surface=Encore::NightArt::Surface<1,uint16_t>;
+  for(int sign:{-1,1}){
+    int previous=0;
+    for(float distance:{3.78f,3.84f}){
+      Scene c{};
+      c.blockX=1;c.heading=(4+sign)%4;c.lastTurn=sign;c.distance=distance;
+      c.steer=c.roll=-sign;c.boost=c.lift=1;
+      c.step(Input{0,0,120,120,false,0,0,0});
+      float closest=std::min(c.view(-12,-24).z,c.view(12,-24).z);
+      assert(previous?closest<1:closest>1);
+      const auto* a=stationAt(c,0,-24);
+      assert(a&&a->style==Scene::Ironworks);
+      // A point 9 m off-centre must sample the same painted column on
+      // each side of the crossing. Clamping depth alone stretches the sign.
+      auto port=c.plane(sign*9,-24,16);
+      float offset=port.x-a->left;
+      float q=a->q+offset*a->dq;
+      near(q,port.q);
+      near((a->u+offset*a->du)/q,64.f+48*sign);
+      std::vector<uint16_t> frame(240*240);
+      c.stationLights(Surface{frame.data(),0,240,&c},*a);
+      int area=0;
+      for(int i=0;i<240*120;i++)if(frame[i])++area;
+      assert(area>0&&(!previous||std::abs(area-previous)<previous/5));
+      previous=area;
+      split<1,uint16_t>(c);
+    }
+  }
+  std::puts("PASS both hard banks retain the textured side street across near-plane clipping");
+}
+
 // Exercise every six-turn path, then leave the pilot alone for a virtual day.
 // The independent reference uses unsigned coordinates and a compass table.
 static void soak(){
@@ -399,6 +580,7 @@ static void cache(){
 
 int main(int argc,char** argv){
   gestures();rates();takeover();districts();cache();seam();lap(1);lap(-1);sojourn(2048);output();
+  stations();bankedClipping();wings();wingTips();
   if(argc>1&&!std::strcmp(argv[1],"--soak"))soak();
   std::printf("PASS %u control samples, %d cities, minimum obstacle margin %.2f m, peak visible %d, state %zu bytes\n",
               frames,inspected,leastClearance,occupancy,sizeof(Scene));

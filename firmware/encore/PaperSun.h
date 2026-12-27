@@ -124,7 +124,15 @@ struct PaperSun {
       }
     }
   }
-  static uint32_t hash(uint32_t v){
+  // On the pendant keep the sketch at -Os, with -O2 only for short raster loops.
+#if defined(__XTENSA__) && defined(__GNUC__) && !defined(__clang__)
+#define PAPERSUN_INLINE __attribute__((always_inline))
+#define PAPERSUN_SCAN __attribute__((optimize("O2")))
+#else
+#define PAPERSUN_INLINE
+#define PAPERSUN_SCAN
+#endif
+  PAPERSUN_INLINE static uint32_t hash(uint32_t v){
     v^=v>>15;v*=0x2c1b3c6du;v^=v>>12;v*=0x297a2d39u;return v^(v>>15);
   }
   static unsigned mix(unsigned a,unsigned b,float t){
@@ -139,12 +147,30 @@ struct PaperSun {
     int first,end;
     const PaperSun &s;
     enum {N=S*240};
-    static T colour(unsigned c){
-      return S==1?T(rgb565(c>>16,(c>>8)&255,c&255)):T(rgba(c>>16,(c>>8)&255,c&255));
+    PAPERSUN_INLINE static T colour(unsigned c){
+      return S==1?T(((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31)):T(rgba(c>>16,(c>>8)&255,c&255));
     }
-    void span(int y,float x,float z,unsigned c){
+    PAPERSUN_INLINE static void fill(T *p,int size,T ink){
+#if defined(__XTENSA__)
+      // Align once and store four pairs per iteration. memcpy preserves
+      // the pixel type's aliasing rules and stays inside the clipped span.
+      if(S==1&&sizeof(T)==2&&size>=8){
+        if(uintptr_t(p)&2){*p++=ink;--size;}
+        const uint32_t pair=uint32_t(ink)*0x10001u;
+        while(size>=8){
+          void *q=__builtin_assume_aligned(p,4);
+          const uint32_t block[4]={pair,pair,pair,pair};
+          __builtin_memcpy(q,block,sizeof(block));
+          p+=8;size-=8;
+        }
+      }
+#endif
+      for(int i=0;i<size;i++)p[i]=ink;
+    }
+    PAPERSUN_SCAN void span(int y,float x,float z,unsigned c){
       int a=int(x*S+.5f),b=int(z*S+.5f);
       if(a<0)a=0;if(b>N)b=N;
+      if(a>=b)return;
       if(c==0x1000000){
         for(int i=a;i<b;i++){
           unsigned v=out[y*N+i];
@@ -154,18 +180,19 @@ struct PaperSun {
         return;
       }
       T ink=colour(c);
-      for(int i=a;i<b;i++)out[y*N+i]=ink;
+      fill(out+y*N+a,b-a,ink);
     }
     void rect(float x,float y,float w,float h,unsigned c){
       int a=int(y*S+.5f),b=int((y+h)*S+.5f);
       if(a<first)a=first;if(b>end)b=end;
       for(int j=a;j<b;j++)span(j,x,x+w,c);
     }
-    void oval(float x,float y,float w,float h,unsigned c){
+    PAPERSUN_SCAN void oval(float x,float y,float w,float h,unsigned c){
       int a=int((y-h)*S+.5f),b=int((y+h)*S+.5f);
       if(a<first)a=first;if(b>end)b=end;
       for(int j=a;j<b;j++){
-        float k=((j+.5f)/S-y)/h,r=w*sqrtf(fmaxf(0,1-k*k));
+        float k=((j+.5f)/S-y)/h,h2=1-k*k;
+        float r=w*sqrtf(h2>0?h2:0);
         span(j,x-r,x+r,c);
       }
     }
@@ -187,11 +214,14 @@ struct PaperSun {
         float v=(q.x-p.x)/(q.y-p.y);
         for(int j=t;j<z;j++){
           float y=(j+.5f)/S,l=a.x+(y-a.y)*m,r=p.x+(y-p.y)*v;
-          span(j,fminf(l,r),fmaxf(l,r),ink);
+          span(j,l<r?l:r,l<r?r:l,ink);
         }
       }
     }
     void line(float x,float y,float a,float b,float w,unsigned c){
+      // Skip both triangles before the square root when the entire line misses.
+      if((y+w)*S<first&&(b+w)*S<first)return;
+      if((y-w)*S>end&&(b-w)*S>end)return;
       float r=w/sqrtf((a-x)*(a-x)+(b-y)*(b-y)+.001f),dx=(b-y)*r,dy=(x-a)*r;
       triangle({x-dx,y-dy},{x+dx,y+dy},{a+dx,b+dy},c);
       triangle({x-dx,y-dy},{a-dx,b-dy},{a+dx,b+dy},c);
@@ -216,6 +246,11 @@ struct PaperSun {
       rect(x-r,y-.25f,r*2,.5f,ink);
       rect(x-.25f,y-r*1.4f,.5f,r*2.8f,ink);
     }
+    // Test conservative bounds before positioning details for this strip.
+    // The brightest 4-point glint reaches 2.3px, the largest cloud under 9px.
+    PAPERSUN_INLINE bool reaches(float y,float radius) const{
+      return (y+radius)*S>=first && (y-radius)*S<=end;
+    }
     void sky(){
       float u=s.sunX(),v=s.sunY(),t=s.time;
       unsigned top=skyInk(0xedb769,0x04102b),haze=skyInk(0xffeaba,0x463358);
@@ -235,9 +270,10 @@ struct PaperSun {
         }
       }
       if(first<148*S){
-        for(int i=0;i<88;i++){
+        if(first<98*S)for(int i=0;i<88;i++){
           unsigned h=hash(i+71);
           float x=float(h%235)+1,y=float((h>>8)%95);
+          if(!reaches(y,3))continue;
           float n=.5f+.5f*sine((i%5+1)*.6f*t+i);
           float r=(.2f+(h&1)*.26f+n*.25f)*(.77f+.67f*twilight());
           unsigned ink=(i%5)?skyInk(0xffdba2,0xb0d4f4):skyInk(0xffefb0,0xffe7a0);
@@ -249,7 +285,9 @@ struct PaperSun {
           unsigned h=hash(943+i);
           float a=float(i)*2.39996f+s.time*.04f;
           float r=52.5f+((h&255)*.037f)+1.17f*s.beat;
-          float x=u+r*cosine(a),y=v+r*sine(a);
+          float y=v+r*sine(a);
+          if(!reaches(y,3))continue;
+          float x=u+r*cosine(a);
           if(i%9==0)glint(x,y,1.1f+.43f*sine(t+i),gold);
           else disk(x,y,.16f+.052f*((h>>8)&7),i&1?gold:0xd7a343);
         }
@@ -263,7 +301,8 @@ struct PaperSun {
         int a=int((v-48.2f)*S+.5f),b=int((v+48.2f)*S+.5f);
         if(a<first)a=first;if(b>end)b=end;
         for(int j=a;j<b;j++){
-          float d=(j+.5f)/S-v,w=sqrtf(fmaxf(0,48.2f*48.2f-d*d));
+          float d=(j+.5f)/S-v,q=48.2f*48.2f-d*d;
+          float w=sqrtf(q>0?q:0);
           unsigned ink=mix(red,orange,(49+d)/91);
           if(d>6){
             float n=(d-6)/4.75f;
@@ -271,15 +310,16 @@ struct PaperSun {
           }
           span(j,u-w,u+w,ink);
         }
-        for(int i=0;i<84;i++){
+        if(reaches(v,31))for(int i=0;i<84;i++){
           unsigned h=hash(1747+i);
           float x=(int(h&511)-255)*.17f,y=(int((h>>9)&511)-255)*.116f;
-          if(x*x+y*y>45*45)continue;
+          if(!reaches(v+y,1)||x*x+y*y>45*45)continue;
           oval(u+x,v+y,.21f+((h>>18)&7)*.046f,.26f,i%3?skyInk(0xf54721,0xffe6a4):stripe);
         }
         unsigned shade=skyInk(0xeab877,0x38284b);
         unsigned silk=skyInk(0xffedbd,0x916481);
         auto roll=[&](float x,float y,float z){
+          if(!reaches(y,10))return;
           cloud(x+.39f,y+.72f,z,shade);
           cloud(x,y,z,silk);
           rect(x+z*15,y-4.5f*z,z*18,.41f,skyInk(0xfff9da,0xffcc83));
@@ -292,18 +332,22 @@ struct PaperSun {
       if(end>162*S){
         for(int i=0;i<93;i++){
           unsigned h=hash(i+324);
-          float y=164+(h%451)*.13f,x=u+int((h>>10)%53)-34+4*sine(.91f*y+t*1.76f);
+          float y=164+(h%451)*.13f;
+          if(!reaches(y,2))continue;
+          float x=u+int((h>>10)%53)-34+4*sine(.91f*y+t*1.76f);
           float pulse=.52f+.48f*sine(1.7f*t+i);
           float width=2+float((h>>18)%15)*pulse;
           rect(x-width*.5f,y,width,.37f+.64f*pulse,(i%5)?skyInk(0xffb654,0xfa9d76):0xffefae);
         }
         for(int i=0;i<31;i++){
           unsigned h=hash(i+273);
-          float y=164+(h%237)*.26f,x=40+int((h>>8)%167)+3*sine(1.5f*t+i);
+          float y=164+(h%237)*.26f;
+          if(!reaches(y,1))continue;
+          float x=40+int((h>>8)%167)+3*sine(1.5f*t+i);
           rect(x,y,3+(h>>18)%11,.54f,skyInk(0x317980,0x2d426c));
         }
       }
-      if(first<82*S)for(int i=0;i<3;i++){
+      if(first<82*S&&end>56*S)for(int i=0;i<3;i++){
         float x=204+11*i+5*sine(.39f*t),y=65+7*(i%2)+3*sine(.97f*t+i);
         float h=2*sine(t*5+i),w=i==0?4.1f:3.2f;
         unsigned c=skyInk(0x552638,0x0a122c);
@@ -311,20 +355,28 @@ struct PaperSun {
         triangle({x+w,y+h-.7f},{x,y},{x+.8f,y-1.5f},c);
       }
     }
-    void sheet(const Paper::Sheet &layer,float x,float y,const T *inks){
+    PAPERSUN_SCAN void sheet(const Paper::Sheet &layer,float x,float y,const T *inks){
       int x0=int(lroundf((layer.x+x)*S)),y0=int(lroundf((layer.y+y)*S));
       int top=first>y0?first:y0, bottom=y0+(S==1?layer.height:layer.height*S/3);
       if(bottom>end)bottom=end;
       for(int j=top;j<bottom;j++){
         int row=S==1?j-y0:((j-y0)*6+3)/(2*S),last=layer.rows[row+1];
-        for(int n=layer.rows[row];n<last;n++){
-          unsigned v=layer.runs[n];
+        T *dest=out+j*N;
+        const auto *run=layer.runs+layer.rows[row],*stop=layer.runs+last;
+        while(run<stop){
+          unsigned v=*run++;
           int a=int(v>>20),b=int((v>>8)&4095);
           if(S!=1){a=(a*S+1)/3;b=(b*S+1)/3;}
           a+=x0;b+=x0;
           if(a<0)a=0;if(b>N)b=N;
           T c=inks[v&255];
-          for(int i=a;i<b;i++)out[j*N+i]=c;
+          if(a<b){
+            // 6,800 of the 10,392 LCD cuts are one or two pixels wide.
+            if(S==1&&b-a<=2){
+              dest[a]=c;
+              if(b-a==2)dest[a+1]=c;
+            }else fill(dest+a,b-a,c);
+          }
         }
       }
     }
@@ -354,6 +406,8 @@ struct PaperSun {
       float bank=s.bank*.084f+.034f*sine(s.time*1.36f);
       float x=113+29*s.drift+5.6f*sine(s.time*.9f);
       float y=127+21*s.lift+6*sine(s.time*1.38f)-7*s.beat+2*w;
+      // Allow for both wing tips, bank up to .118, foil glints and shadow.
+      if((y-84)*S>end||(y+70)*S<first)return;
       auto p=[&](float a,float b)->P{return {x+a-bank*b,y+b+bank*a};};
       auto ink=[&](unsigned a,unsigned b){return skyInk(a,b);};
       auto shadow=[&](P a,P b,P c){
@@ -471,6 +525,9 @@ struct PaperSun {
     void water(){
       for(auto &ring:s.rings)if(ring.life>0){
         if((ring.y+6)*S<first||(ring.y-6)*S>end)continue;
+        // sqrtf(1-a*a) at the nine quarter steps, rounded to binary32.
+        static constexpr float arc[]={0,.661437810f,.866025388f,.968245864f,1,
+                                      .968245864f,.866025388f,.661437810f,0};
         float w=(1-ring.life)*19;
         for(int j=0;j<3;j++){
           float r=w-j*2.7f;
@@ -480,7 +537,7 @@ struct PaperSun {
             int k=q?-1:1;
             for(int i=0;i<8;i++){
               float a=(i-4)*.25f,b=a+.25f;
-              float u=sqrtf(1-a*a),v=sqrtf(1-b*b);
+              float u=arc[i],v=arc[i+1];
               line(ring.x+r*a,ring.y+h*k*u,ring.x+r*b,ring.y+h*k*v,
                    .18f+.31f*ring.life,skyInk(0xffe093,0xffc481));
             }
@@ -522,18 +579,26 @@ struct PaperSun {
       }
     }
     static int limit(int x){return x<0?0:x>255?255:x;}
-    void grain(){
+    // Add the channel masks separately so carries mark nonzero channels.
+    // The complement applies the same test at the bright end of the scale.
+    PAPERSUN_INLINE static unsigned grainStep(unsigned v){
+      return ((((v&0xf81f)+0xf81f)>>5)&0x0801) | ((((v&0x07e0)+0x07e0)>>6)&0x0020);
+    }
+    PAPERSUN_SCAN void grain(){
       for(int j=first;j<end;j++){
         T *row=out+j*N;
         if(S==1){
           const auto *idx=Paper::grainIndex+2*(j%192);
-          for(int i=idx[0];i<idx[1];i++){
-            T &p=row[Paper::grainX[i]];
-            p=T(p-((p&0xf800)?2048:0)-((p&0x7e0)?32:0)-((p&31)?1:0));
+          const auto *i=Paper::grainX+idx[0],*mid=Paper::grainX+idx[1],*stop=Paper::grainX+idx[2];
+          const int darkCount=mid-i;
+          for(int k=0;k<darkCount;k++){
+            T &p=row[*i++];
+            p=T(p-grainStep(p));
           }
-          for(int i=idx[1];i<idx[2];i++){
-            T &p=row[Paper::grainX[i]];
-            p=T(p+((p&0xf800)<0xf800?2048:0)+((p&0x7e0)<0x7e0?32:0)+((p&31)<31?1:0));
+          const int lightCount=stop-mid;
+          for(int k=0;k<lightCount;k++){
+            T &p=row[*i++];
+            p=T(p+grainStep(~p));
           }
         }else{
           const auto &g=Paper::fibers[j%192];
@@ -548,6 +613,8 @@ struct PaperSun {
         }
       }
     }
+#undef PAPERSUN_SCAN
+#undef PAPERSUN_INLINE
     void draw(){
       sky();land();crane();sakura();grain();
     }

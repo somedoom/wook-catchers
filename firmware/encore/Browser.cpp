@@ -3,7 +3,9 @@
 #include "Encore.h"
 #if ENCORE_SCENE == 1
 #include "NightShift.h"
+#include "nightshift/Guide.h"
 static Encore::NightShift scene;
+extern "C" unsigned guide(){return Encore::NightArt::guide(scene);}
 #elif ENCORE_SCENE == 2
 #include "PaperSun.h"
 static Encore::PaperSun scene;

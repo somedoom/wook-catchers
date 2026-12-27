@@ -6,6 +6,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## CES collection · December 27, 2026
 
+- **Night Shift.** Start [a guided flight](dist/encore.html?scene=nightshift&demo=1). Look for a clock, a furnace and a firebird on different blocks. Take a turn during the demonstration. Hold low on the outside of a steep bend with both wings out. Check the entire wingtip stays visible on a physical lens.
+- **Fast touches.** Flick the metal, sweep the crane or choose a street, then re-grip before the next frame. A quick gesture keeps both endpoints. Check interrupted touches and keyboard takeover in the browser and the touch controller separately.
+- **Prism.** Hold a Glitter curl, then lift and let it settle. Record once after choosing Prism bloom and once with an empty opening before choosing it. Drag through both returns. Watch dense paint for fine arcs and sparse highlights for interruptions. In a mixed take check the last packet against the 32 KiB payload limit.
+
 - **Koi and Anemones.** Check the one-finger hints in the showcase. Compare the fins, scales, individual crown tips and tight plume curves against transparent Canvas strokes. Check dense overlap with software graphics and a slow capture. Preserve older recording formats.
 - **Glass eye replay.** Mix Moon jellies and Glitter, blink, then drag through their wakes. Check the previous pulse before each new touch at both regular and uneven frame intervals. Recheck the exported simulator offline. Physical feel remains unverified.
 

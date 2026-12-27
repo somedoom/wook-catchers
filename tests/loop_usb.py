@@ -57,6 +57,26 @@ def check_return(page):
         const lit = (x,w)=>ctx.getImageData(x,90,w,60).data.some((v,i)=>i%4===0 && v>100);
         if(!lit(98,44) || lit(45,30) || lit(165,30)) throw Error('Ghosted endpoints');
 
+        // Arming before selecting Prism bloom records a blank opening.
+        // Its pose has no rings yet, even on the painted approach to it.
+        const {createPlaybackTouch} = await import('./playback-touch.js');
+        const layer=document.createElement('canvas');
+        layer.width=layer.height=240;
+        const out=layer.getContext('2d',{willReadFrequently:true});
+        const touch=createPlaybackTouch(out);
+        function hold(pose) {
+            touch.reset('bloom');
+            touch.start({x:163,y:118},100);
+            touch.draw(ctx,900,83,8,false,null,null,null,pose);
+            return out.getImageData(0,0,240,240).data;
+        }
+        const fallback=hold(null), empty=hold({rings:[]});
+        if(!empty.every((v,i)=>v===fallback[i]) || !empty.some((v,i)=>i%4===0 && v>80))
+            throw Error('Empty bloom pose lost the painted return');
+        ctx.fillStyle='black';ctx.fillRect(0,0,240,240);
+        if(hold({rings:[]}).some((v,i)=>i%4!==3 && v))
+            throw Error('Empty bloom gesture lit the opening');
+
         // Same-mode closure must redraw the bubble from its stored body.
         // The white square in the captured samples must become a hollow film.
         const {makeMaterialPhysics} = await import('./material-physics.js');

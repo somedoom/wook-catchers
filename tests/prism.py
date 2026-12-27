@@ -30,6 +30,45 @@ OPTICS = r"""async () => {
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const read=()=>ctx.getImageData(0,0,240,240).data;
   function assert(ok,message){if(!ok)throw Error(message);}
+  // Closing two sealed Prism bloom takes should follow the same inward
+  // velocity as a recording. The thin, split endpoint must keep its colour.
+  {
+    const {transport}=await import('./loop-transport.js');
+    const {makePrismBloom}=await import('./prism-bloom.js');
+    function petals(count){
+      const pixels=new Uint8ClampedArray(240*240*4);
+      for(let j=0;j<count;j++)pixels.set([101,178,247],4*((119+j)*240+205));
+      return {pixels,x:120,y:120,mode:4,pose:{rings:[{phase:0,inner:0,outer:114}]}};
+    }
+    const one=petals(1),many=petals(23),dest=new Uint8ClampedArray(one.pixels.length);
+    for(const [from,to] of [[one,many],[many,one]]){
+      const paint=transport(from,to,false,1.25);
+      for(const t of [0,1]){
+        dest.fill(0);paint(t,dest);
+        const expected=t?to:from;
+        assert(dest.every((v,i)=>v===expected.pixels[i]),'Bloom changed light at a split endpoint');
+      }
+    }
+    const bloom=makePrismBloom();
+    bloom.advance(0,true);bloom.stop();
+    bloom.advance(1/60,true);
+    const inward=85.5*(1-bloom.current.scale);
+    for(const seconds of [1,2]){
+      const paint=transport(one,one,false,seconds);
+      for(const sign of [-1,1]){
+        const dt=1/(60*seconds);
+        dest.fill(0);paint(sign<0?dt:1-dt,dest);
+        let light=0,dx=0,dy=0;
+        for(let k=0;k<dest.length;k+=4){
+          const energy=dest[k+2]**2;
+          light+=energy;
+          dx+=energy*(k/4%240-205);dy+=energy*(Math.floor(k/960)-119);
+        }
+        assert(Math.abs(dx/light-sign*inward)<.025&&Math.abs(dy/light)<.01,'Bloom velocity or twist at join');
+        assert(Math.abs(light-247**2)<650,'Bloom lost a highlight');
+      }
+    }
+  }
   function paint(mode=20){
     const layer=pigment.shade(base,1,sim,10,mode,true,hand);
     const raw=optics(layer,sim,base,.35,pigment,hand);
@@ -73,6 +112,15 @@ OPTICS = r"""async () => {
     return {lit,white,cool,warm};
   }
   paint();const original=read(),natural=colours(original);
+  // A lit loop returns along the shortest angular arc. The pose just
+  // beyond its last sample may differ from the start by full turns.
+  const angles=sim.bodies.map(b=>b.angle);
+  for(const turns of [-2,1,3]){
+    sim.bodies.forEach((b,i)=>{b.angle=angles[i]+turns*2*Math.PI;});
+    paint();
+    assert(read().every((x,i)=>x===original[i]),'Foil cut moved after '+turns+' full turns');
+  }
+  sim.bodies.forEach((b,i)=>{b.angle=angles[i];});
   assert(natural.lit>1200&&natural.cool>natural.lit*.42,'Missing teal and blue');
   assert(natural.warm>natural.lit*.07&&natural.white<natural.lit*.02,'Lost fire or clipped foil');
   hand.pulse=1;hand.held=true;hand.x=172;hand.y=132;

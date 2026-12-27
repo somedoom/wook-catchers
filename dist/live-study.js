@@ -12,6 +12,16 @@ function hand(material,mode,t){
   if(t>=12.6&&t<12.74)return p(96,124);
   return;
  }
+ // Loose foil settles. Lift the next spray through the open side of the dish
+ // and give the curl time to unfurl between passes.
+ if(material===4&&mode===20){
+  const wave=Math.floor((t-1.23)/2.53);
+  if(wave<0||wave>5)return;
+  const f=(t-1.23-2.53*wave)/.82;
+  if(f>1)return;
+  const a=3.53+1.55*f+(wave===5?-.42:(wave%2)*.78);
+  return p(120+85*cos(a),128+63*sin(a),.37+.28*sin(Math.PI*f));
+ }
  // A ribbon of new films rises through the gaps left by the last pop.
  if(material===2){
   if(t<1.2)return;

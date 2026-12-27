@@ -20,11 +20,11 @@ Open [Showcase](http://localhost:8000/show.html) for seven scenes, ten materials
 
 | Scene | First move | Then try |
 | --- | --- | --- |
-| [Night Shift](http://localhost:8000/encore.html?scene=nightshift) | Hold to charge the engines. Steer to one side until its rail lights up. Lift to launch. | Pick a different turn at each junction. Centre before the bend to cancel. Climb or dive to catch a brass ring. |
+| [Night Shift](http://localhost:8000/encore.html?scene=nightshift) | Hold to charge the engines. Steer to one side until its rail lights up. Lift to launch. | Slide back to centre before the bend to cancel. Line up with two gates in a row to open the wings. Catch a third to spread them. |
 | [Paper Sun](http://localhost:8000/encore.html?scene=papersun) | Draw a long curve. Lead the crane through the blossoms. | Tap the sun to change the hour. On a compatible phone, tilt to separate the paper layers. |
 | [Quicksilver](http://localhost:8000/encore.html?scene=quicksilver) | Pull a drop free and flick it. Hold still to grow a crown. | Draw a wide circle for a spinning ring. Reverse direction or tap clear water for ripples. |
 
-Select **Show me** in any of the three scenes for a 15-second live example. The renderer adjusts its resolution between 240, 480 and 720 pixels. **240 px** locks the preview to the round RGB565 rendering path. The examples work without a microphone or tilt sensor. The microphone only starts on request. The scene modules and the [source and replay checks](firmware/encore/README.md) are independent of the board downloads in **Download firmware**.
+Select **Show me** in any of the three scenes for a 15-second live example. A white ring shows where to touch. Take over with a drag or the arrow keys. In Night Shift the pilot can join the flight on your current street. The renderer adjusts its resolution between 240, 480 and 720 pixels. **240 px** locks the preview to the round RGB565 rendering path. The examples work without a microphone or tilt sensor. The microphone only starts on request. The scene modules and the [source and replay checks](firmware/encore/README.md) are independent of the board downloads in **Download firmware**.
 
 The paint desk opens with **Light** on. Press **L** before recording for the classic renderer. See [the brush and effect guide](LIGHTING.md) for each gesture, its colours and measured performance. Select **Pendant .bin** or **Animation** to keep the finished lighting. **Commands (.bin)** saves gestures and plays them with classic shading.
 

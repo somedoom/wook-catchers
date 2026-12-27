@@ -101,11 +101,14 @@ function colours(b){
   return [0,1,2].map(i=>hex(colourAt(palette,offset+Math.floor(i*n/3))));
 }
 
-function dot(ctx,x,y,r,colour){
+function dot(ctx,x,y,r,colour,scale){
+  // Recover the shortfall of tiny Canvas circles against the native
+  // 16-sample ellipse. The correction never exceeds 1/24 of a pixel.
+  if(scale<.5)r+=min(.25*r,1/(24*scale))*min(1,(.5-scale)*5);
   ctx.fillStyle=colour;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
 }
 
-function disc(ctx,b,root,body,tip){
+function disc(ctx,b,root,body,tip,scale){
   const f=b.form,r=f.disc;
   const shade=ctx.createRadialGradient(0,0,0,0,0,r*1.12);
   shade.addColorStop(0,root);shade.addColorStop(.43,body);shade.addColorStop(1,root);
@@ -125,23 +128,27 @@ function disc(ctx,b,root,body,tip){
     ctx.beginPath();ctx.moveTo(cos(a)*2,sin(a)*2);
     ctx.quadraticCurveTo(.56*r*cos(a+.12),.56*r*sin(a+.12),reach*cos(a),reach*sin(a));
     ctx.lineWidth=f.spokes&&i%3===0?1.9:.72;
-    ctx.strokeStyle=i%2?root+'c8':tip+'cc';ctx.stroke();
-    if(f.spokes)dot(ctx,cos(a)*r*.79,sin(a)*r*.79,.68,tip);
+    ctx.strokeStyle=i%2?root+'c8':tip+'cc';detailStroke(ctx,scale);
+    if(f.spokes)dot(ctx,cos(a)*r*.79,sin(a)*r*.79,.68,tip,scale);
   }
   ctx.restore();
 }
 
 export function drawPolyp(ctx,b){
-  const [root,body,tip]=colours(b),f=b.form;
+  const f=b.form;
   const open=.17+.83*(1-exp(-b.age*3.9));
   const pulse=open*(1+.048*sin(b.beat)-.26*b.recoil);
+
+  // Geometric mean of the two crown scales, matching PathRaster.
+  const scale=pulse*b.size*Math.sqrt(b.tilt),paint=colours(b);
+  const [root,body,tip]=scale<.4?paint.map(hex=>edgeColour(hex,scale)):paint;
   ctx.scale(pulse,pulse*b.tilt);
   ctx.lineCap='round';
   const halo=ctx.createRadialGradient(0,0,3,0,0,30);
   halo.addColorStop(0,b.flash>.45?tip+'c0':body+'99');
   halo.addColorStop(.56,body+'48');halo.addColorStop(1,body+'00');
   ctx.fillStyle=halo;ctx.fillRect(-30,-30,60,60);
-  disc(ctx,b,root,body,tip);
+  disc(ctx,b,root,body,tip,scale);
   for(const arm of b.arms){
     const {x,y,width:w,a,swing,phase,row}=arm;
     const length=arm.reach*(1-.68*arm.drawIn)*(.94+.08*cos(phase+b.beat));
@@ -152,21 +159,21 @@ export function drawPolyp(ctx,b){
     const tx=mx+length*.46*cos(end),ty=my+length*.46*sin(end);
     if(arm.drawIn>.06){
       ctx.globalAlpha=min(.65,.72*arm.drawIn);
-      dot(ctx,tx,ty,w*1.85,tip);
+      dot(ctx,tx,ty,w*1.85,tip,scale);
       ctx.globalAlpha=1;
     }
     if(f.carpet){
-      dot(ctx,tx,ty,w*1.12,root);
-      dot(ctx,tx,ty,w*.87,sin(5*a+b.phase)>0?body:tip);
-      dot(ctx,tx-.43,ty-.6,w*.4,'#ffffff77');
+      dot(ctx,tx,ty,w*1.12,root,scale);
+      dot(ctx,tx,ty,w*.87,sin(5*a+b.phase)>0?body:tip,scale);
+      dot(ctx,tx-.43,ty-.6,w*.4,'#ffffff77',scale);
       continue;
     }
     const c1x=x+length*.26*cos(a-curl),c1y=y+length*.26*sin(a-curl);
     const c2x=mx+length*.21*cos(mid),c2y=my+length*.21*sin(mid);
     ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(c1x,c1y,c2x,c2y,tx,ty);
-    ctx.lineWidth=w*1.23;ctx.strokeStyle=root+'cb';ctx.stroke();
-    ctx.lineWidth=w*.92;ctx.strokeStyle=row<.42?tip:body;ctx.stroke();
-    ctx.lineWidth=w*.29;ctx.strokeStyle='#ffffff66';ctx.stroke();
+    ctx.lineWidth=w*1.23;ctx.strokeStyle=root+'cb';detailStroke(ctx,scale);
+    ctx.lineWidth=w*.92;ctx.strokeStyle=row<.42?tip:body;detailStroke(ctx,scale);
+    ctx.lineWidth=w*.29;ctx.strokeStyle='#ffffff66';detailStroke(ctx,scale);
     if(f.bands||f.beads||f.plume){
       const count=f.plume?4:5;
       for(let j=1;j<=count;j++){
@@ -174,8 +181,8 @@ export function drawPolyp(ctx,b){
         const px=x*v**3+3*c1x*v*v*u+3*c2x*v*u*u+tx*u**3;
         const py=y*v**3+3*c1y*v*v*u+3*c2y*v*u*u+ty*u**3;
         if(f.beads){
-          dot(ctx,px,py,w*(.99-.43*u),body);
-          dot(ctx,px-.4,py-.48,w*.44,tip);
+          dot(ctx,px,py,w*(.99-.43*u),body,scale);
+          dot(ctx,px-.4,py-.48,w*.44,tip,scale);
         }else{
           const tangent=a*(1-u)+end*u;
           const across=f.bands?w*.41:w*(1.35-u*.57);
@@ -185,7 +192,7 @@ export function drawPolyp(ctx,b){
           ctx.beginPath();
           ctx.moveTo(px-dx+forward*cos(tangent),py+dy+forward*sin(tangent));
           ctx.quadraticCurveTo(px,py,px+dx+forward*cos(tangent),py-dy+forward*sin(tangent));
-          ctx.stroke();
+          detailStroke(ctx,scale);
         }
       }
     }
@@ -195,15 +202,47 @@ export function drawPolyp(ctx,b){
       const radius=2.6+.79*sin(phase+b.beat);
       const cx=tx-radius*cos(angle),cy=ty-radius*sin(angle);
       ctx.beginPath();ctx.arc(cx,cy,radius,angle,angle+side*PI*(1.34+.45*cos(phase+b.beat)),side<0);
-      ctx.lineWidth=w*.61;ctx.strokeStyle=tip;ctx.stroke();
+      ctx.lineWidth=w*.61;ctx.strokeStyle=tip;detailStroke(ctx,scale);
     }else{
       const radius=w*(f.bulb?1.03:f.plume ? .68 : f.green ? .53 : .39);
-      dot(ctx,tx,ty,radius*(1+.36*arm.drawIn),tip);
-      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffffbe');
+      dot(ctx,tx,ty,radius*(1+.36*arm.drawIn),tip,scale);
+      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffffbe',scale);
     }
   }
   ctx.rotate(b.rotation);
   ctx.scale(1,.61+.13*sin(b.beat));
-  dot(ctx,0,0,3.6,root);dot(ctx,0,0,2.92,tip);
-  dot(ctx,0,0,2.45,body);dot(ctx,0,0,1.84,'#140e26');
+  dot(ctx,0,0,3.6,root,scale);dot(ctx,0,0,2.92,tip,scale);
+  dot(ctx,0,0,2.45,body,scale);dot(ctx,0,0,1.84,'#140e26',scale);
+}
+
+// A newly planted crown can be only six pixels across. At that size
+// Canvas loses part of each fine tentacle to coverage rounding. Spread
+// its ink over one pixel as the native replay does. The extra 1/16 px
+// and 1/48 opacity were calibrated on all eight forms. Ease back to the
+// original stroke as the crown opens, keeping width × opacity continuous.
+function detailStroke(ctx,scale){
+  if(scale>=.5)return ctx.stroke();
+  const w=ctx.lineWidth*scale;
+  if(w>=Math.SQRT1_2)return ctx.stroke();
+  const amount=min(1,(.5-scale)*5),footprint=1+1/16;
+  const width=w+(footprint-w)*amount,alpha=ctx.globalAlpha;
+  const ink=w+(footprint*(w+1/48)-w)*amount;
+  ctx.globalAlpha=alpha*ink/width;
+  ctx.lineWidth=width/scale;
+  ctx.stroke();
+  ctx.globalAlpha=alpha;
+}
+
+// Many overlapping subpixel strokes darken as Canvas repeatedly rounds
+// premultiplied channels. Restore up to nine levels in the midtones. Zero
+// and full channels, the palette itself and the grown crown stay intact.
+function edgeColour(hex,scale){
+  const k=min(1,(.4-scale)*4);
+  const colour=parseInt(hex.slice(1),16);
+  let out=0;
+  for(const shift of [16,8,0]){
+    const c=colour>>shift&255;
+    out=out<<8|Math.round(c+k*c*(255-c)/1800);
+  }
+  return '#'+out.toString(16).padStart(6,'0');
 }

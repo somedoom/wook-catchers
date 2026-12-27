@@ -110,8 +110,10 @@ export class MedusaTentacles {
             const offset = sin(strand.mul(2.39)).mul(2.8);
             const band = smoothstep(0,5.5,span.add(offset).sub(front).abs()).oneMinus();
             const glint = mix(Medusa.uniforms.threadEdge,Medusa.uniforms.threadPearl,.56);
+            const silk = span.mul(.66).sub(Medusa.uniforms.phase.mul(1.7)).add(offset)
+                .cos().mul(.5).add(.5).pow(6);
             return glint.mul(band).mul(Medusa.uniforms.spinLight).mul(1.36)
-                .add(Medusa.uniforms.charge.mul(.5));
+                .add(glint.mul(silk.mul(.24).add(.09))).add(Medusa.uniforms.charge.mul(.46));
         })();
         const pigment = uniform(MedusaTentacles.material.color);
         const outer = float(attribute('strand').lessThan(uint(filamentCount)));
@@ -119,7 +121,7 @@ export class MedusaTentacles {
         MedusaTentacles.material.opacityNode = Fn(() => {
             const fog = Background.getFog;
             const strand = float(attribute('strand'));
-            const density = sin(strand.mul(2.17)).mul(.10).add(.44);
+            const density = sin(strand.mul(2.17)).mul(.12).add(.52);
             const taper = smoothstep(.002,.011,attribute('width')).mul(.54).add(.46);
             return density.mul(taper).mul(fog).mul(outer.mul(-.24).add(1.08));
         })();

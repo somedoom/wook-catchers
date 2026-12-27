@@ -1,3 +1,4 @@
+import {makeIllumination} from './illumination.js';
 import {captureFilms,grainFilms,parcelFilms} from './loop-bubbles.js';
 import {FPS,captureFrame} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
@@ -30,9 +31,10 @@ function snapshot(body){
  return copy;
 }
 export function bookmark(sim,mode,fold,time,beat,gesture,colour,profile,transition){
- const {x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye}=gesture;
+ const {x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye,illumination,pulse}=gesture;
+ const vortex=mode===3&&illumination?gesture.water?.vortexState():null;
  return {...sim.renderCheckpoint(),paint:sim.paint,mode,fold,time,beat,grid,profile,transition,
-   x,y,colour:{...colour},hand:{x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye:{...eye}},
+   x,y,colour:{...colour},hand:{x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,illumination,pulse,vortex,eye:{...eye}},
    bodies:sim.bodies.map(snapshot),bubbles:sim.bubbles.map(snapshot),bursts:sim.bursts.map(snapshot)};
 }
 function numeric(a,b,t){
@@ -120,11 +122,13 @@ function makeReturnPainter(a,b,seconds,light){
  const bodies=pair(a.bodies,b.bodies),films=pair(a.bubbles,b.bubbles);
  const dye=transport(a,b,true),pigment=makePigment(),optics=makeLiquidOptics();
  const warp=createMaterialEffects(),iris=isEye(a.mode)&&makeIrisView();
+ const lightPass=makeIllumination();
  const flow=makeModeFlow(),response=makeResponseRecorder();
  return (ctx,t)=>{
   const s=ease(t),{mode,fold}=a;
   const hand=numeric(a.hand,b.hand,s);
   hand.eye=numeric(a.hand.eye,b.hand.eye,s);
+  if(hand.vortex&&b.hand.vortex)hand.vortex=hand.vortex.map((v,i)=>mix(v,b.hand.vortex[i],s));
   const time=a.time+seconds*t+(b.time-a.time-seconds)*s;
   // Solve periodic coordinates on the nearest cycle. A minute of recorded
   // rotation must not be squeezed backwards into a one-second return.
@@ -150,7 +154,7 @@ function makeReturnPainter(a,b,seconds,light){
    const age=burst.age+dt;
    if(age>=0&&age<burst.duration)sim.bursts.push({...burst,age});
   }
-  const raw=optics(pigment.shade(light,time,sim,fold,mode),sim,light,beat,pigment);
+  const raw=optics(pigment.shade(light,time,sim,fold,mode,true,hand),sim,light,beat,pigment,hand);
   const eye=iris&&irisGeometry(mode,hand.eye,time,hand.held);
   if(eye){
    const rate=mode===16?.9:mode===15?.83:1.7;
@@ -162,6 +166,7 @@ function makeReturnPainter(a,b,seconds,light){
    else target.drawImage(warp(layer,mode,time,fold,hand,properties),0,0);
   }
   draw(ctx,raw,false);
+  if(hand.illumination)lightPass(ctx,mode,time,hand,sim.bodies[0]?.mat,fold);
   const colour=numeric(a.colour,b.colour,s);
   colour.hue=cyclic(a.colour.hue,b.colour.hue,s,360);
   grade(ctx,colour);
@@ -194,7 +199,7 @@ export async function closeTake(list,last,first,light,remember){
  const a=await pixels(ctx,list.at(-1).a),b=await pixels(ctx,list[0].a);
  const gap=difference(a,b);
  if(gap<1)return list;
- const compatible=last.mode===first.mode&&!first.transition&&!last.transition&&
+ const compatible=last.mode===first.mode&&last.hand?.illumination===first.hand?.illumination&&!first.transition&&!last.transition&&
    ![4,9].includes(last.mode)&&last.fold===first.fold&&last.grid===first.grid;
  // A naturally closed take keeps its timing. Compare the jump with
  // motion on both sides before deciding whether a return is needed.
@@ -209,10 +214,11 @@ export async function closeTake(list,last,first,light,remember){
  const seconds=(count+1)/FPS;
  let paint;
  if(grainJoin){
-  const project=makeGrainReturn(last.pose,first.pose,seconds);
+  const project=makeGrainReturn(last.pose,first.pose,seconds),lightPass=makeIllumination();
   paint=(target,t)=>{
    const pose=project(t);
    drawGrains(target,pose);
+   if(last.hand?.illumination)lightPass(target,9,mix(last.time,first.time,t),last.hand,null,last.fold);
    const colour=numeric(last.colour,first.colour,ease(t));
    colour.hue=cyclic(last.colour.hue,first.colour.hue,ease(t),360);
    grade(target,colour);
@@ -235,7 +241,7 @@ export async function closeTake(list,last,first,light,remember){
  for(let i=1;i<=count;i++){
   ctx.fillStyle='black';ctx.fillRect(0,0,240,240);
   const info=paint(ctx,i/(count+1));
-  const blob=await captureFrame(canvas);
+  const blob=await captureFrame(canvas,!!last.hand?.illumination);
   remember(blob,info);
   frames.push({a:blob,b:null,t:0,clip,returning:true});
  }

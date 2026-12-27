@@ -16,6 +16,18 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 ## Try the current build
 
+Open [Showcase](http://localhost:8000/show.html) for seven scenes, ten materials and twelve effects. Every tile runs a live scene. **Play tour** changes the selection every 16 seconds. Touch the display to take over, press **F** for full screen, **R** to restart, **T** to toggle the tour and **[** or **]** to change scenes. The [booth link](http://localhost:8000/show.html?booth=1#nightshift) returns to the tour 45 seconds after the last release. An explicit pause keeps the selection in place. The ordinary tour stays put after a touch.
+
+| Scene | First move | Then try |
+| --- | --- | --- |
+| [Night Shift](http://localhost:8000/encore.html?scene=nightshift) | Hold to charge the engines. Steer to one side until its rail lights up. Lift to launch. | Pick a different turn at each junction. Centre before the bend to cancel. Climb or dive to catch a brass ring. |
+| [Paper Sun](http://localhost:8000/encore.html?scene=papersun) | Draw a long curve. Lead the crane through the blossoms. | Tap the sun to change the hour. On a compatible phone, tilt to separate the paper layers. |
+| [Quicksilver](http://localhost:8000/encore.html?scene=quicksilver) | Pull a drop free and flick it. Hold still to grow a crown. | Draw a wide circle for a spinning ring. Reverse direction or tap clear water for ripples. |
+
+Select **Show me** in any of the three scenes for a 15-second live example. The renderer adjusts its resolution between 240, 480 and 720 pixels. **240 px** locks the preview to the round RGB565 rendering path. The examples work without a microphone or tilt sensor. The microphone only starts on request. The scene modules and the [source and replay checks](firmware/encore/README.md) are independent of the board downloads in **Download firmware**.
+
+The paint desk opens with **Light** on. Press **L** before recording for the classic renderer. See [the brush and effect guide](LIGHTING.md) for each gesture, its colours and measured performance. Select **Pendant .bin** or **Animation** to keep the finished lighting. **Commands (.bin)** saves gestures and plays them with classic shading.
+
 The front view starts with one CSS pixel per canvas pixel on the 240 × 240 paint surface. Very narrow windows scale it down to keep the entire case in view. The existing Expand and angled view controls change the preview only. Physical display density, colour and motion can differ.
 
 The Medusa model uses a wider bezel opening for the simulator and a rainbow cord in the title bar colours. Chumbii, Orbit Explorer, Ouroboros and Navi size the round display to the available space. The case and cord stay outside the recorded canvas.
@@ -36,7 +48,7 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 
 **Auto size for pendant** starts on. It adapts the width and spacing of future strokes to the 240 × 240 canvas, the material and the effect. Try Koi in Free play at 120%, then switch to a two-by-two Mirror tiles grid and place a second fish at 150%. Move **Material size** for a fixed percentage across materials and effects. Check the box again to resume. Existing paint keeps its original size. Captures store the chosen sizes in the existing loop format.
 
-For eligible takes using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use Pendant .bin for interactive playback or the looping PNG for the animation. The simulator still opens existing tile-based Pixel Melt files.
+For eligible takes recorded with **Light** off using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use Pendant .bin for interactive playback or the looping PNG for the animation. The simulator still opens existing tile-based Pixel Melt files.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
 
@@ -101,7 +113,7 @@ A new saved loop includes the command file, the captured frames and motion data,
 
 ## Verification and pendant integration
 
-The release suite checks all 120 visible mode and material combinations for a black start and a stroke visible after RGB565 quantization. It also checks automatic sizing, manual override, touch responses, scene gestures and the four public work areas. For Navi it compares 279 WebAssembly frames with native C++ at each output size during holds, drags, releases and clock rollover. It verifies that the preview reuses one `ImageData` view over the WebAssembly frame buffer.
+The release suite exercises all 29 Showcase tiles, example takeovers, manual pause and unattended return. It checks all 120 visible mode and material combinations for a black start and a stroke visible after RGB565 quantization. It also checks automatic sizing, manual override, touch responses, scene gestures and the four public work areas. For Navi it compares 279 WebAssembly frames with native C++ at each output size during holds, drags, releases and clock rollover. It verifies that the preview reuses one `ImageData` view over the WebAssembly frame buffer.
 
 To rebuild Navi, install `ziglang==0.13.0` in a Python environment and run `python3 -B firmware/lights/build_browser.py`. This regenerates `dist/lights.wasm`. The downloadable firmware chooser lists its supported games separately.
 

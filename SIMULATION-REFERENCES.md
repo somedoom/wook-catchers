@@ -124,3 +124,11 @@ At 1–5 s in the [purple-striped jelly](https://commons.wikimedia.org/wiki/File
 - [Black sea nettle](https://commons.wikimedia.org/wiki/File:Chrysaora_achlyos_swimming_downwards_in_tank.gk.webm), 3–8 s. Two long folded arms trail as the rim tightens. The top edge fix keeps the cord inside the scenery while preserving the full circular swimming area.
 
 The simulator shell and rainbow cord are artwork. Chumbii’s locked animation and renderer files are unchanged. The orbit check sampled 100 poses with no bell surface intersections. Four phases were viewed at 30° intervals at three elevations and from the poles. No physical device was used.
+
+## December 27 · Tank light and swimming
+
+The user unlocked Chumbii for this pass. The earlier files remain at the original lock in Git. In [Guillaume Paumier's Pacific sea nettle](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm), sampled at three frames per second, the left lip gathers at 3.33–4.66 s. The right root stays in shadow while the middle of the arm lifts. The crown opens at 5–6.33 s as the edge keeps curling. At 7.33–9.66 s the folds are visible through the lit centre.
+
+In the rendered comparison the amber ridges stay legible over moving shafts of blue light. The outer hem can continue to curl after the crown opens. In a turn, the creases near the mouth move first and the thin ends follow through. Both renderers keep the same gestures. A circle at the end of a long drag now works in both directions. The tank suspends the unused 2D filaments during 3D playback and moves their saved points with the bell before restarting them if a submission fails.
+
+The geometry check covered 200 animated poses without finding a bell intersection. A second review used the default colours in four phases and 38 camera positions per phase, including the poles. The headless 3D test exercises two touches on the bell, a roll, a rejected submission, a roll in the opposite direction in Canvas and re-entry. Run `python -B tests/tank_controls.py --gpu` on a host with WebGPU. The shared suite exercises Canvas separately.

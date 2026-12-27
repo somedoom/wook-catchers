@@ -649,6 +649,8 @@ def check_lava(page, executable):
             print(f"PASS Lava tap, hold, drag and release in the browser firmware simulator in {label}")
 
 
+# The portable command renderer implements classic light. Exercise that
+# setting explicitly. The default frame path is checked by tests/prism.py.
 def record_capture_pixels(page):
     page.evaluate("""() => {
       const original=HTMLCanvasElement.prototype.toBlob;
@@ -669,7 +671,7 @@ def check_checkpoint_download(browser, url, executable, mode=20, name="Free play
     reports = []
     for width in (390, 1220):
         page = browser.new_page(viewport={"width":width,"height":850})
-        page.goto(url)
+        page.goto(url+'?light=0')
         screen = page.locator("#screen")
         if mode!=20:
             bank = "Motion" if mode in (3,6) else "Studio"
@@ -983,7 +985,7 @@ def capture_authored_fades(browser,url,width,reduced):
     context=browser.new_context(viewport={"width":width,"height":850},
                                 reduced_motion="reduce" if reduced else "no-preference")
     page=context.new_page()
-    page.goto(url)
+    page.goto(url+'?light=0')
     page.get_by_role("button",name="Glitter",exact=True).click()
     screen=page.locator("#screen")
     box=screen.bounding_box()
@@ -1318,7 +1320,7 @@ def check_painted_eye(browser,url,executable,mode,name,software):
                                     reduced_motion="reduce" if width==390 else "no-preference")
         page=context.new_page()
         page.add_init_script("Math.random=()=>.58")
-        page.goto(url)
+        page.goto(url+'?light=0')
         page.locator("#modeBanks").get_by_role("button",name="Eyes",exact=True).click()
         eye=page.get_by_role("button",name=name,exact=True)
         warm=mode==15 or width==390
@@ -1487,7 +1489,7 @@ def check_material_download(browser,url,executable,name,software):
     for width,warm in ((390,True),(1220,False)):
         context=browser.new_context(viewport={"width":width,"height":850},reduced_motion="reduce" if warm else "no-preference")
         page=context.new_page()
-        page.goto(url)
+        page.goto(url+'?light=0')
         screen=page.locator("#screen")
         if second_page:
             page.locator("#matNext").click()
@@ -1607,7 +1609,7 @@ def check_prism_bloom(browser,url,executable,software):
         context=browser.new_context(viewport={"width":width,"height":850},
                                     reduced_motion="reduce" if warm else "no-preference")
         page=context.new_page()
-        page.goto(url)
+        page.goto(url+'?light=0')
         page.get_by_role("button",name="Glitter",exact=True).click()
         page.locator("#modeBanks").get_by_role("button",name="Studio",exact=True).click()
         bloom=page.get_by_role("button",name="Prism bloom",exact=True)
@@ -1780,7 +1782,7 @@ def check_pixel_melt_export(browser, url):
     for width, before_capture in ((390, True), (1220, False)):
         with browser.new_context(viewport={"width": width, "height": 850}) as context:
             page = context.new_page()
-            page.goto(url)
+            page.goto(url+'?light=0')
             page.locator("#modeBanks").get_by_role("button", name="Motion", exact=True).click()
             melt = page.get_by_role("button", name="Pixel melt", exact=True)
             if before_capture:
@@ -1964,7 +1966,7 @@ def check_browser_simulator(browser, url, executable, seam_file, unsupported):
 
 def check_simulator_handoff(browser,url,executable):
     page=browser.new_page(viewport={"width":1220,"height":850})
-    page.goto(url)
+    page.goto(url+'?light=0')
     page.locator("#play").click()
     page.locator("#screen").click()
     page.wait_for_timeout(350)
@@ -2043,7 +2045,7 @@ def check_glass_jelly_motion(browser,url,executable):
     # Read live material state at the same screen capture used by the export.
     # The production solver, recorder and file download all run normally.
     studio=(ROOT/"dist/studio.js").read_text()
-    capture=" drawMaterial();\n grade(ctx,canvasGrade);"
+    capture=" grade(ctx,canvasGrade);"
     assert studio.count(capture)==1
     studio=studio.replace(capture,capture+"""
  if(window.glassJellyFrames&&mode===15){
@@ -2066,7 +2068,7 @@ def check_glass_jelly_motion(browser,url,executable):
           };
         }""")
         page.route("**/studio.js*",lambda route:route.fulfill(content_type="text/javascript",body=studio))
-        page.goto(url)
+        page.goto(url+'?light=0')
         page.locator("#matNext").click()
         page.get_by_role("button",name="Moon jellies",exact=True).click()
         screen=page.locator("#screen")
@@ -2470,7 +2472,7 @@ def main():
                           else "Canvas drawing: GPU, close limits")
                     page = browser.new_page(viewport={"width": 1220, "height": 850})
                     url = f"http://127.0.0.1:{server.server_port}/"
-                    page.goto(url)
+                    page.goto(url+'?light=0')
                     fixtures = list(map(base64.b64decode, page.evaluate(FIXTURES)))
                     assert [data[4] for data in fixtures] == list(range(1, 11))
                     for data in fixtures:

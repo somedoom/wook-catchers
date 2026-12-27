@@ -2,6 +2,12 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Commands (.bin)**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Lighting and transport
+
+Studio starts with **Light** on. A lit take uses rendered frames for pendant transfer, with colour-preserving JPEG sampling when it fits the existing WT02 budget. Its automatic touchback, available WBP1 spans and timing stay with the frames. **Animation** preserves the rendered look as well. **Commands (.bin)** remains available as a gesture file. A command player renders it with classic optics. To use the procedural simulator or a command-only receiver, turn **Light** off before capturing a supported mode. Pixel Melt tilt and moving grain positions also need rendered frames.
+
+See [Studio light](LIGHTING.md) for capture limits and checks. The stored mode and material numbers are unchanged.
+
 ## Sampled iris clipping, version 28
 
 A capture using Particle Iris, Glass Eye or Feline Gaze uses version 28 when Studio detects sampled clipping for the transformed iris image. The file keeps the version 27 checkpoint and clip command layout. The version selects four rotated subpixel samples for the lid and iris paths at replay. The sample locations within a display pixel are (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875). The lens image remains procedural. Software-clipped captures continue to use the same version they used before this change, and their edges are rendered with the existing analytic approximation.

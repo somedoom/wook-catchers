@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#130e24">
+ <title>Showcase · Wook Studio</title>
+ <link rel="icon" href="assets/paint-desk/palette.png">
+ <link rel="stylesheet" href="show.css">
+</head>
+<body>
+<header>
+ <a href="./" class="brand"><img src="assets/paint-desk/palette.png" width="27" alt=""> Wook Studio</a>
+ <span class="label">Showcase</span>
+ <nav>
+  <a href="./" class="back">Paint desk</a>
+  <button type="button" id="focus" title="Focus view (F)" aria-pressed="false">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10V3h7M14 3h7v7M3 14v7h7M14 21h7v-7"/></svg>
+   <span>Full screen</span>
+  </button>
+ </nav>
+</header>
+<main>
+ <section class="exhibit" aria-label="Live preview">
+  <div id="rim">
+   <div id="lens" aria-busy="true"></div>
+  </div>
+  <div class="caption">
+   <div class="heading">
+    <h1 id="title" aria-live="polite"></h1>
+    <a href="./" id="open" target="_blank" rel="noopener">Open</a>
+   </div>
+   <p id="gesture"></p>
+  </div>
+ </section>
+ <section class="selector" aria-label="Choose a piece">
+  <div class="bar"><span>Collection</span><output id="position"></output></div>
+  <div id="shelves" role="group" aria-label="Browse"></div>
+  <div id="tiles" role="group" aria-label="Lenses"></div>
+  <div class="transport">
+   <button type="button" id="prev" title="Previous ([)" aria-label="Previous">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+   </button>
+   <button type="button" id="tour" aria-pressed="false" title="Change pieces automatically (T)">
+    <span>Play tour</span>
+   </button>
+   <button type="button" id="next" title="Next (])" aria-label="Next">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+   </button>
+   <button type="button" id="restart" title="Start this piece again (R)" aria-label="Restart">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v7h7M3 10a9 9 0 1 1 1 7"/></svg>
+   </button>
+  </div>
+ </section>
+</main>
+<script src="show.js" type="module"></script>
+</body>
+</html>

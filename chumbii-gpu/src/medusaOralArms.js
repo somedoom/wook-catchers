@@ -116,7 +116,7 @@ export class MedusaOralArms {
         MedusaOralArms.material.opacityNode = Fn(() => {
             const fog = Background.getFog;
             const lip = smoothstep(.26,.49,uv().x);
-            return float(.46).sub(lip.mul(.13)).mul(fog);
+            return float(.52).sub(lip.mul(.11)).mul(fog);
         })();
 
         // Dye the recessed face itself. Blue transmitted through a clear
@@ -155,8 +155,13 @@ export class MedusaOralArms {
             const front = Medusa.uniforms.spinProgress.mul(4.6).sub(1.38);
             const trail = smoothstep(0,.55,uv().y.sub(front).abs()).oneMinus();
             const afterglow = edgeColor.mul(lip).mul(trail).mul(Medusa.uniforms.spinLight);
-            return red.mul(emissive.mul(.5)).add(shadow).add(afterglow.mul(1.65))
-                .add(edgeColor.mul(lip).mul(glancing.mul(.54).add(.20).add(sheen)))
+            // A tight crease stays saturated. Refilling tissue catches
+            // light on the free edge after the seam has already opened.
+            const rib = sin(uv().y.mul(76).add(uv().x.mul(9)).sub(Medusa.uniforms.phase))
+                .mul(.5).add(.5).pow(6);
+            const transmitted = red.mul(rib.mul(.22).add(.16)).mul(recess.oneMinus());
+            return red.mul(emissive.mul(.63)).add(transmitted).add(shadow).add(afterglow.mul(1.65))
+                .add(edgeColor.mul(lip).mul(glancing.mul(.66).add(.32).add(sheen)))
                 .add(Medusa.uniforms.burstColor.mul(lip).mul(Medusa.uniforms.burstPower)
                     .mul(smoothstep(.45,.88,Medusa.uniforms.burstTravel)));
         })();
@@ -200,14 +205,11 @@ export class MedusaOralArms {
         Medusa.uniforms.matrix.value.copy(transformationObject.matrix);
         this.flowTime.value+=dt;
         this.drag.value = 1-Math.exp(-dt*3.6);
-        await renderer.computeAsync(this.measureRim);
-        if (!this.restCached) {
-            await renderer.computeAsync(this.cacheRestLengths);
-            this.restCached=true;
-        }
-        await renderer.computeAsync(this.adjustSeams);
-        await renderer.computeAsync(this.sampleNormals);
-        await renderer.computeAsync(this.settleTissue);
+        if (!this.flowPass) {
+            renderer.compute([this.measureRim, this.cacheRestLengths, this.adjustSeams,
+                              this.sampleNormals, this.settleTissue]);
+            this.flowPass=[this.measureRim,this.adjustSeams,this.sampleNormals,this.settleTissue];
+        } else renderer.compute(this.flowPass);
     }
 
     createGeometry() {

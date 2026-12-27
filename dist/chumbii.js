@@ -2,7 +2,7 @@ import {mountColours} from './chumbii-editor.js';
 import {rainbowBurst} from './chumbii-palette.js';
 import {hatch, trail} from './moon-jelly.js';
 import {spinStroke,rollDecay,marginLength,createBellWake,createFrond,filamentCount,centralFilamentCount,filamentLength,filamentWake,oralArmLengths} from './chumbii-wake.js';
-import {bellVertex, bellProfile, frontRimDepth, drawTissue} from './chumbii-tissue.js';
+import {bellVertex, bellProfile, frontRimDepth, drawTissue, drawLagoon} from './chumbii-tissue.js';
 import {makeCurrent} from './current.js';
 
 const dialog = document.querySelector('#petTank');
@@ -77,6 +77,21 @@ for(let i=0;i<filamentCount+centralFilamentCount;i++) {
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let depth = .55, target = null, contact = null, glow = 0, ring = null;
 let frame, lastTime, remainder = 0;
+let parked;
+// During volume rendering WebGPU already integrates every filament. If an
+// adapter goes away, carry the saved Canvas chains into the current pose.
+function restoreChains() {
+  if (!parked) return;
+  const angle=pet.angle-parked.angle, scale=pet.r/parked.r;
+  const c=Math.cos(angle)*scale, s=Math.sin(angle)*scale;
+  for(const arm of pet.arms) for(const p of arm.nodes) {
+    const x=p.x-parked.x,y=p.y-parked.y;
+    p.x=p.px=pet.x+c*x-s*y;
+    p.y=p.py=pet.y+s*x+c*y;
+  }
+  water.clear();
+  parked=null;
+}
 const dt = 1 / 60;
 let lean = 0, poseOffset = 0, twirl = null, curiousSince = -Infinity;
 const limit = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -120,10 +135,11 @@ function propel() {
   const dx=Math.sin(pet.angle),dy=-Math.cos(pet.angle);
   pet.vx+=dx*push*dt;
   pet.vy+=dy*push*dt;
-  if(effort>.04) water.feed(pet.x-dx*pet.r*.65,pet.y-dy*pet.r*.65,-dx*49*effort,-dy*49*effort,pet.r*.8,.8);
+  if(volume.hidden && effort>.04) water.feed(pet.x-dx*pet.r*.65,pet.y-dy*pet.r*.65,-dx*49*effort,-dy*49*effort,pet.r*.8,.8);
 }
 
 function step() {
+  if(!volume.hidden) parked ??= {x:pet.x,y:pet.y,r:pet.r,angle:pet.angle};
   const previousAngle = pet.angle;
   pet.angle -= poseOffset;
   pet.age += dt;
@@ -137,7 +153,6 @@ function step() {
   depth += (near - depth) * dt * 1.6;
   const zoom = .73 + .45 * depth;
   pet.r = restRadius * zoom;
-  for (const arm of pet.arms) arm.step = arm.restStep * zoom;
   propel();
   if (!twirl && target && (contact || pet.age < target.until)) {
     const dx = target.x - pet.x, dy = target.y - pet.y;
@@ -153,6 +168,18 @@ function step() {
   // The display crops the ocean. Keep swimming across its rim, then steer
   // home gradually, leaving trailing tissue free to pass out of sight.
   const radius=Math.hypot(pet.x-120,pet.y-120);
+  // On a free glide, turn before the shoulder reaches the bezel. A hand
+  // can still invite him all the way out to the glass.
+  if (!spin && !contact && !(target?.until>pet.age) && radius>60) {
+    const drift=limit((radius-60)/26,0,1);
+    const force=drift*drift*34*dt/radius;
+    pet.vx+=(120-pet.x)*force;
+    pet.vy+=(120-pet.y)*force;
+    if (radius>68 && (pet.vx*(pet.x-120)+pet.vy*(pet.y-120))>0) {
+      destination=withinRadius(240-pet.x,240-pet.y,40);
+      nextVisit=pet.age+4;
+    }
+  }
   const overshoot=Math.max(0,radius-120);
   if (overshoot>0) {
     const inward=2.8*overshoot*dt/radius;
@@ -196,6 +223,10 @@ function step() {
   pet.angle += poseOffset;
   const turn = limit(turnFrom(pet.angle-previousAngle)/(1.65*dt),-1,1);
   pet.bellBank = (pet.bellBank ?? 0)*Math.exp(-dt*4.8) + turn*(1-Math.exp(-dt*4.8));
+  glow *= Math.exp(-dt * 1.7);
+  if (!volume.hidden) return;
+  restoreChains();
+  for (const arm of pet.arms) arm.step = arm.restStep * zoom;
   water.step([], dt);
   // Match the fallback chain roots to the projected margin of the 3D bell.
   const rim = bellProfile(pet.swim,1+marginLength);
@@ -261,7 +292,6 @@ function step() {
 
     }
   }
-  glow *= Math.exp(-dt * 1.7);
 }
 
 const volume = document.querySelector('#petVolume');
@@ -269,7 +299,7 @@ let drawVolume, loadingVolume, drawing = false, lastVolume = 0;
 async function prepareVolume() {
   if (!navigator.gpu || !await navigator.gpu.requestAdapter()) return;
   const {createTank} = await import('./vendor/chumbii-gpu.js');
-  drawVolume = await createTank(volume, () => ({...pet, previewPixels, depth, glow, lean:poseOffset, finger:contact}));
+  drawVolume = await createTank(volume, () => ({...pet, previewPixels, depth, glow, lean:poseOffset, finger:contact, wave:ring}));
 }
 async function renderVolume(now) {
   drawing = true;
@@ -293,10 +323,11 @@ function paint(now) {
   while (remainder >= dt) {step(); remainder -= dt;}
   if(drawVolume && !drawing) void renderVolume(now);
   if(!volume.hidden){frame=requestAnimationFrame(paint);return;}
-  ctx.clearRect(0,0,240,240);
+  if (parked) {frame=requestAnimationFrame(paint);return;}
+  drawLagoon(ctx,pet,contact,glow);
   tissue.clearRect(0,0,240,240);
   drawTissue(tissue, pet);
-  ctx.globalAlpha = .66 + .30 * depth + .04 * glow;
+  ctx.globalAlpha = .76 + .20 * depth + .04 * glow;
   ctx.drawImage(layer,0,0,240,240);
   ctx.globalAlpha = 1;
   if (ring) {
@@ -305,7 +336,7 @@ function paint(now) {
       ctx.strokeStyle = 'rgba(154,236,255,' + .5 * (1 - elapsed / 1.2) + ')';
       ctx.lineWidth = .7;
       ctx.beginPath();
-      ctx.arc(ring.x, ring.y, 2 + elapsed * 21, 0, Math.PI * 2);
+      ctx.arc(ring.x, ring.y, 2 + elapsed * 57.6, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -330,6 +361,36 @@ function hitsBell(p) {
   const along=((-dx*s+dy*c)/pet.r+.32)/.85;
   return across*across+along*along<=1;
 }
+// Test nested recent arcs, so a loop still works at the end of a long drag.
+// A turn needs area, fairly even radii and one sustained direction. A slash
+// past the animal or a back-and-forth rub should stay a stroke.
+function drawnLoop(points,p) {
+  const last=points.at(-1);
+  if (Math.hypot(p.x-last.x,p.y-last.y)<2) return 0;
+  if (points.length>=96) points.splice(0,64,...points.slice(0,64).filter((_,i)=>!(i%2)));
+  points.push(p);
+  let lowX=p.x,highX=p.x,lowY=p.y,highY=p.y,area=0;
+  for(let i=points.length-2;i>=0;i--){
+    const a=points[i], b=points[i+1];
+    area+=(a.x-p.x)*(b.y-p.y)-(a.y-p.y)*(b.x-p.x);
+    lowX=Math.min(lowX,a.x);highX=Math.max(highX,a.x);
+    lowY=Math.min(lowY,a.y);highY=Math.max(highY,a.y);
+    const w=highX-lowX,h=highY-lowY, r=(w+h)/4;
+    if (points.length-i<6 || r<10 || Math.min(w,h)<1.2*r ||
+        Math.abs(area)<1.24*w*h || Math.hypot(p.x-a.x,p.y-a.y)>1.47*r) continue;
+    const x=(lowX+highX)/2,y=(lowY+highY)/2;
+    let previous=Math.atan2(a.y-y,a.x-x),turn=0,total=0,error=0;
+    for(let j=i+1;j<points.length;j++){
+      const dx=points[j].x-x,dy=points[j].y-y;
+      const angle=Math.atan2(dy,dx), change=turnFrom(angle-previous);
+      turn+=change; total+=Math.abs(change); previous=angle;
+      error+=Math.abs(Math.hypot(dx,dy)-r);
+    }
+    if (Math.abs(turn)>Math.PI*1.6 && Math.abs(turn)>.84*total &&
+        error<.28*r*(points.length-i)) return turn;
+  }
+  return 0;
+}
 glass.onpointerdown = event => {
   if (contact || event.button !== 0) return;
   glass.setPointerCapture(event.pointerId);
@@ -337,7 +398,9 @@ glass.onpointerdown = event => {
   const center=withinRadius(pet.x,pet.y,95);
   contact = {...p, id: event.pointerId, time: event.timeStamp, vx: 0, vy: 0};
   Object.assign(contact,{start:event.timeStamp, distance:0, slow:0, movedAt:-Infinity,
-    cx:center.x, cy:center.y, sweep:0, spun:false, bellTap:hitsBell(p)});
+    cx:center.x, cy:center.y, sweep:0, points:[p], spun:false, bellTap:hitsBell(p)});
+  ring = {...p,time:pet.age};
+  glow = Math.max(.52,glow);
   curiousSince = -Infinity;
   target = {...p,until:pet.age+1};
 };
@@ -358,12 +421,14 @@ glass.onpointermove = event => {
   const arc=Math.atan2(oldX*dy-oldY*dx,oldX*dx+oldY*dy);
   if(radius>12 && previous>12 && radius<100 && Math.abs(arc)<.85) contact.sweep+=arc;
   else contact.sweep=0;
-  if(!contact.spun && !twirl && Math.abs(contact.sweep)>Math.PI*1.6){
-    twirl={sign:Math.sign(contact.sweep),start:pet.age,depth};
+  const turn=contact.spun||twirl ? 0 :
+    Math.abs(contact.sweep)>Math.PI*1.6 ? contact.sweep : drawnLoop(contact.points,p);
+  if(turn){
+    twirl={sign:Math.sign(turn),start:pet.age,depth};
     contact.spun=true;
     glow=.6;
   }
-  water.feed(p.x, p.y, vx, vy, 28, 4);
+  if(volume.hidden) water.feed(p.x, p.y, vx, vy, 28, 4);
   Object.assign(contact, p, {vx, vy, time: event.timeStamp});
   target = {...p, until: pet.age + 2};
 };

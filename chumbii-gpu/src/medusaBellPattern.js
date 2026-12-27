@@ -34,7 +34,7 @@ export class MedusaBellPattern {
                 * (1.0 - smoothstep(.91,1.29,radius));
             const ray = pow(.5 + .5 * cos(ribs + .64*sin(4.0*radius + 5.0*angle) + grain), 19.0)
                 * smoothstep(.18,.58,radius) * (1.0 - smoothstep(.93,1.29,radius));
-            const density = .55*groove + .35*canal + .77*ray;
+            const density = .62*groove + .48*canal + .79*ray;
             MedusaBellPattern.density.assign(density);
             const pigment = mix(crown,rim,.16 + .72 * margin);
             const color = mix(pigment,fold,density)
@@ -42,14 +42,23 @@ export class MedusaBellPattern {
             const pulse = pow(.5 + .5 * sin(phase - radius*1.6), 5);
             // A diffuse gastric glow sinks into shadow at grazing angles.
             // Light moves outward in little concentrations along the canals.
-            const core = vEmissive * (1.0 - .55*margin);
+            // Contraction concentrates a warm core, while scalloped seams
+            // stay dark enough to read through both moving walls.
+            const core = vEmissive * (1.0 - .76*margin);
+            const contraction = .5 - .5 * cos(phase-.8);
+            const film = smoothstep(.22,.58,radius)*(1.0-smoothstep(.78,1.21,radius));
+            const lace = pow(.5 + .5*sin(48.0*angle + 2.4*sin(13.0*radius + 5.0*angle) + cloud*4.0), 9.0);
+            const silk = film*lace*(1.0 - smoothstep(.35,1.55,fwidth(angle)*48.0));
+            const hem = smoothstep(1.045,1.26,radius)*(.21 + .79*pow(.5+.5*cos(ribs), 3.0));
             const fleck = pow(.5 + .5*cos(radius*82.0 + 28.0*grain - phase*3.0), 6);
             const opal = mix(crown,pearl,.41);
             const glimmer = canal * (.26 + .62*pulse + .51*fleck);
             MedusaBellPattern.emissiveness.assign(
-                rim * core * (.93 + .51*pulse) + color * pulse * .16 + opal * glimmer * .5
-                + fold * ray * (.15 + 1.25*pulse) + color * .11
-                + rim * margin * (.055 + .23 * fleck * groove));
+                rim * core * (1.55 + .77*pulse + .48*contraction) + color * pulse * .21 + opal * glimmer * .86
+                + fold * ray * (.25 + 1.55*pulse) + color * .14
+                + rim * margin * (.068 + .32 * fleck * groove)
+                + opal * silk * (.09 + .25*pulse)
+                + mix(rim,pearl,.22) * hem * (.30 + .72*pulse));
 
             // One sweep of neighboring canals lights up as Chumbii rolls.
             // The bright front winds out to the margin. A softer arc on

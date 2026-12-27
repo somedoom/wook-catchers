@@ -1,0 +1,19 @@
+/* Only loaded for the isolated, playable lenses in the showcase. */
+html, body.paint-desk {background: #000; margin: 0; overflow: hidden}
+body.paint-desk :is(.desk-header,#studio > :not(.workspace),.workspace > :not(#simulator),#simulator > :not(.stage),.corner,.medusa-case > img),
+body.paint-desk > :not(main,dialog),body.paint-desk dialog[open] > :not(#petFrame) {display: none !important}
+body.paint-desk #studio,body.paint-desk .workspace,body.paint-desk #simulator,body.paint-desk #stage,
+body.paint-desk dialog[open],body.paint-desk dialog[open] > div,
+body.paint-desk #stage .medusa-window,body.paint-desk #stage .medusa-case,
+body.paint-desk dialog .medusa-window,body.paint-desk dialog .medusa-case {
+ display:block; position:fixed; inset:0; margin:0; padding:0;
+ min-width:0; min-height:0; max-width:none; max-height:none; width:100%;height:100%;
+ background:#000; border:none; border-radius:0; box-shadow:none; transform:none; filter:none
+}
+body.paint-desk #studio .sim .medusa-case #screen,body.paint-desk dialog .medusa-case > .display {
+ width:min(100vw,100dvh);height:min(100vw,100dvh);
+ left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:auto;
+ box-shadow:none;border:none
+}
+body.paint-desk .display:focus-visible {outline-offset:-4px}
+body.paint-desk dialog::backdrop {background:black}

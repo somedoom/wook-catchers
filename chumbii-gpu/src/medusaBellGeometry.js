@@ -110,10 +110,12 @@ export class MedusaBellGeometry {
         const density = MedusaBellPattern.density;
         material.normalNode = vNormal.normalize();
         material.colorNode = isOuterSide ? tissue : tissue.mix(underside, .68);
-        material.emissiveNode = isOuterSide ? light : light.mul(.27).add(underside.mul(.31));
+        const lipLight = Medusa.uniforms.pearl.mul(edge.mul(edge)).mul(.19);
+        material.emissiveNode = isOuterSide ? light.add(lipLight) :
+            light.mul(.36).add(underside.mul(.26));
         // Preserve clear windows between the radial folds. The optical
         // path length grows at a tangent, especially at the rolled lip.
-        material.opacityNode = density.mul(.37).add(isOuterSide ? .34 : .36)
+        material.opacityNode = density.mul(.42).add(isOuterSide ? .38 : .34)
             .add(edge.mul(.41)).add(vEmissive.mul(.19)).clamp(0,.88).mul(Background.getFog);
 
         material.mrtNode = mrt( {

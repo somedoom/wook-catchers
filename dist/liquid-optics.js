@@ -1,3 +1,6 @@
+import {makeMoonLight} from './moon-light.js';
+import {drawThinFilm} from './film-light.js';
+import {layerPixels} from './illumination.js';
 import {filmId} from './loop-bubbles.js';
 import {drawJelly,JELLY} from './moon-jelly.js';
 import {tintNow,blendTint} from './material-colour.js';
@@ -9,7 +12,7 @@ const clampThickness=v=>max(45,min(650,v));
 const pixel = (x, y) => 4 * (min(239, max(0, y | 0)) * S + min(239, max(0, x | 0)));
 
 export function makeLiquidOptics() {
-  let films;
+  let films,moon;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -132,25 +135,36 @@ export function makeLiquidOptics() {
       }
     }
   }
-  return (layer, sim, environment,beat=0,properties=null) => {
-    // Shade into the live material layer before honey and soap refract it.
-    if(properties)properties.pieces.trace(layer.getContext('2d'),sim.bodies.filter(body=>body.mat===JELLY),body=>4.6*body.r,
-      (ctx,body)=>drawJelly(ctx,body,beat),true);
-    for(const body of sim.bodies)if(body.mat===JELLY)drawJelly(layer.getContext('2d'),body,beat);
-    // Track visible bell and tentacle pixels before the optical layers overlap.
-    if(properties && sim.bodies.some(body=>body.mat===JELLY)){
-      const pixels=layer.getContext('2d').getImageData(0,0,S,S).data;
-      for(let i=3;i<pixels.length;i+=4){
-        if(pixels[i]<=properties.rgba[i])continue;
-        properties.ids[i>>2]=JELLY;
-        properties.rgba[i]=pixels[i];
+  return (layer, sim, environment,beat=0,properties=null,hand) => {
+    const lit=!!hand?.illumination,jellies=sim.bodies.some(b=>b.mat===JELLY);
+    if(jellies&&!lit){
+      // Shade into the live material layer before honey and soap refract it.
+      if(properties)properties.pieces.trace(layer.getContext('2d'),sim.bodies.filter(body=>body.mat===JELLY),body=>4.6*body.r,
+        (ctx,body)=>drawJelly(ctx,body,beat),true);
+      for(const body of sim.bodies)if(body.mat===JELLY)drawJelly(layer.getContext('2d'),body,beat);
+      // Track visible bell and tentacle pixels before the optical layers overlap.
+      if(properties){
+        const pixels=layer.getContext('2d').getImageData(0,0,S,S).data;
+        for(let i=3;i<pixels.length;i+=4){
+          if(pixels[i]<=properties.rgba[i])continue;
+          properties.ids[i>>2]=JELLY;
+          properties.rgba[i]=pixels[i];
+        }
       }
     }
     if(properties)properties.filmUnder=properties.filmIds=null;
-    if (!sim.honey.length && !sim.bubbles.length && !sim.bursts.length) return layer;
-    ctx.clearRect(0, 0, S, S);
-    ctx.drawImage(layer, 0, 0);
-    const image = ctx.getImageData(0, 0, S, S), out = image.data;
+    if (!(lit&&jellies) && !sim.honey.length && !sim.bubbles.length && !sim.bursts.length) return layer;
+    let image=lit&&layer[layerPixels];
+    if(!image){
+      ctx.clearRect(0, 0, S, S);
+      ctx.drawImage(layer, 0, 0);
+      image=ctx.getImageData(0, 0, S, S);
+    }
+    const out=image.data;
+    if(lit&&jellies){
+      moon??=makeMoonLight();
+      moon(out,properties,sim.bodies,hand,beat);
+    }
     if (sim.honey.length) { under.set(out); drawHoney(sim, out, environment.data, properties); }
     if (sim.bubbles.length) {
       under.set(out);
@@ -158,9 +172,19 @@ export function makeLiquidOptics() {
         films??=new Uint16Array(S*S);films.fill(0);
         properties.filmIds=films;properties.filmUnder=under;
       }
-      for (const bubble of sim.bubbles) drawFilm(bubble, out, environment.data, properties);
+      for (const bubble of sim.bubbles){
+        if(lit)drawThinFilm(bubble,hand,out,under,properties,films,properties?filmId(bubble):0);
+        else drawFilm(bubble, out, environment.data, properties);
+      }
+    }
+    // With no spent films the source layer is still the final target.
+    // Avoid a second CPU-backed canvas and a GPU upload on every preview.
+    if(lit&&layer[layerPixels]===image&&!sim.bursts.length){
+      layer.getContext('2d').putImageData(image,0,0);
+      return layer;
     }
     ctx.putImageData(image, 0, 0);
+    canvas[layerPixels]=lit&&!sim.bursts.length?image:null;
     for (const p of sim.bursts) {
       const t=unit(p.age/p.duration),fade=1-t,travel=1-fade**3;
       const tint=tintNow(p.tint),count=9+min(10,floor(p.r*.55));

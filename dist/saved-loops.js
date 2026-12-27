@@ -51,7 +51,10 @@ function loopRow(file){
   try{
    const playback=await getFrames(file.id);
    if(!playback){await refresh();return;}
-   await prepareLoop(playback.timeline,playback.blend,playback.colour,file.procedural??file.bytes,file.name);
+   // Keep the same transport decision as Send loop on the paint desk.
+   // Earlier saves have no flag and retain their command fallback.
+   const commands=playback.needsFrames?null:file.procedural??file.bytes;
+   await prepareLoop(playback.timeline,playback.blend,playback.colour,commands,file.name);
   }catch{failure('Couldn’t open this loop. Try again in the browser where you saved it.');}
  });
  if(file.motion)action('Pendant .bin',async event=>{

@@ -165,6 +165,7 @@ export class VerletPhysics {
             });
         });
 
+        this.solve = [this.computeSpringForces, this.computeVertexForces];
         this.isBaked = true;
     }
     setBodyTurn(center, rotation) {
@@ -194,8 +195,8 @@ export class VerletPhysics {
             for (let i=0; i<this.objects.length; i++){
                 await this.objects[i].update(timePerStep, this.time);
             }
-            await this.renderer.computeAsync(this.computeSpringForces);
-            await this.renderer.computeAsync(this.computeVertexForces);
+            // Forces are consumed by the next dispatch on this same step.
+            this.renderer.compute(this.solve);
         }
     }
 }

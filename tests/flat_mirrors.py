@@ -170,6 +170,8 @@ def check_mirror_freeze(source):
     """Use a real Studio capture and the corresponding worker replay."""
     page=source.context.browser.new_page()
     page.goto(source.url)
+    # The classic command renderer replays this same authored mirror pose.
+    page.locator('#light[aria-pressed="true"]').click()
     page.get_by_role("button", name="Kaleidoscope", exact=True).click()
     page.get_by_role("button", name="Glitter", exact=True).click()
     page.locator("#play").click()

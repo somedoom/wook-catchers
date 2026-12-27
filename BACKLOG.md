@@ -8,6 +8,10 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 New takes assign IDs to visible soap films and their reflected copies. A tap hides the selected film for this pass. Movement beyond six display pixels defers to the active gesture. Restart or automatic wrap restores it. Studio retains the map with each recorded frame. Pendant JPEGs carry a bounded WBP1 span map in APP15, inside the existing WT02 size and checksum. Players that skip the marker show the original image. Existing recordings without the map need a fresh take for playback pops. Test mixed-material backgrounds and small projected copies on hardware. Background restoration is an approximation on dense or translucent layers.
 
+## Named fish, jellies, anemones and foam · local candidate
+
+New takes also name each koi, jelly, anemone and foam bubble in the WBP1 spans, so a pendant can move or close one whole piece and fill the hole behind it. These IDs have the top bit set, then five bits of material and ten of serial number. Foam on a flat canvas and anemone crowns add boxes at least 9 px tall. In Studio replay a tap also bursts one foam bubble. Older recordings need a fresh take. The pendant side is in firmware branch `loop-pieces`. Next device test: tap a koi, an anemone and a foam bubble, then stir ink for 30 s and read the frame time.
+
 ## Fluid playback · local candidate
 
 - Hold to lift a plume in Lava lamp, then drag and reverse. During replay, **Phone tilt** moves the whole mix toward the low side in Lava lamp, Vortex and Free play. A level phone lets the mix settle.

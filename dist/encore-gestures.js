@@ -1,8 +1,8 @@
 // The city lesson follows the nearest gate, even after joining a flight
 // in progress. All three examples send normal 240-pixel touch coordinates.
-export function exampleTouch(scene,t,engine){
+export function exampleTouch(scene,t,engine,side=0){
  if(scene==='nightshift'){
-  const point=engine.guide();
+  const point=engine.guide(side);
   return point?[point&255,point>>>8]:null;
  }else if(scene==='papersun'){
   if(t>.53&&t<2.5){

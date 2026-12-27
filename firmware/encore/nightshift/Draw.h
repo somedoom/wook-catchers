@@ -146,7 +146,8 @@ template<int S,typename P> struct Surface {
       }
     }
   }
-  void sprite(const uint16_t *art,int width,int height,float x,float y,float w,float h,float q,bool mirror=false) const{
+  void sprite(const uint8_t *art,const uint16_t *palette,int width,int height,
+              float x,float y,float w,float h,float q,bool mirror=false) const{
     if(w<.4f||h<.25f)return;
     int xl=left(x-w*.5f),xr=left(x+w*.5f+1),yt=top(y-h*.5f),yb=top(y+h*.5f+1);
     if(xl>=xr||yt>=yb)return;
@@ -158,7 +159,8 @@ template<int S,typename P> struct Surface {
       for(int u=l;u<r;u++){
         int i=int(width*.5f+(u+.5f-x*S)*sx);
         if(i<0||i>=width)continue;
-        uint16_t src=art[j*width+(mirror?width-1-i:i)];
+        const int cell=j*width+(mirror?width-1-i:i);
+        uint16_t src=palette[(art[cell>>1]>>((cell&1)*4))&15];
         if(src&&!blocked(u,q,v))out[v*W+u]=color<P>(src);
       }
     }

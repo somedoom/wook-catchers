@@ -125,7 +125,7 @@ struct Transit : Stations {
     const float trim=q*.7f+2;
     if(!d.outside(lesser(p.y,last.y)-trim,greater(p.y,last.y)+trim)){
       d.line(p.x,p.y,last.x,last.y,.105f*q,light,136,q,last.q);
-      d.sprite(tram,96,30,p.x,p.y,w,q*.91f,q,side<0);
+      d.sprite(tram,tramInk,96,30,p.x,p.y,w,q*.91f,q,side<0);
       d.flare(p.x+side*w*.45f,p.y,q*1.11f,q*.7f,0x70f9ff,131,q);
       d.flare(p.x-side*w*.40f,p.y,q*1.04f,q*.69f,light,123,q);
     }
@@ -217,7 +217,7 @@ struct Transit : Stations {
       float x=flotilla[j].x,y=flotilla[j].y;
       if(x< -28||x>268||d.outside(y-10,y+10))continue;
       float w=31+j*6;
-      d.sprite(airship,160,56,x,y,w,w*.35f,.11f,j==1);
+      d.sprite(airship,airshipInk,160,56,x,y,w,w*.35f,.11f,j==1);
       d.flare(x+w*(j==1?-.48f:.48f),y-1,3,2,0xffb474,145,.11f);
     }
     int arch=0;

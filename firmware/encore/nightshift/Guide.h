@@ -27,4 +27,28 @@ inline unsigned guide(const City& c){
   }
   return 0;
 }
+// Optional circuit from a fresh start. Keep the fourth drag through the
+// home bend. Arc back towards the next gate and lift under the dragon.
+// These are normal inputs. No gesture skips a street or a collision test.
+template<class Flight> inline unsigned circuit(const Flight& c,int side){
+  if(!side)return guide(c);
+  const float d=c.distance;
+  const auto& dragon=c.dragon;
+  if(dragon.face){
+    if(dragon.age<1.66f){
+      const float f=City::smooth(City::clamp(dragon.age/1.46f,0,1));
+      const int x=int(120.5f+side*84*(1-f)+c.gateX*18.2f*f);
+      const int y=int(127-54*f);
+      return unsigned(x|(y<<8));
+    }
+    if(dragon.age<2.09f)return 0;
+    return guide(c);
+  }
+  if(d>=62&&(d<77||side*dragon.turns==3)){
+    int x=120+side*84;
+    int y=side*dragon.turns==3?127:side*dragon.turns==2?161:108;
+    return unsigned(x|(y<<8));
+  }
+  return guide(c);
+}
 }}

@@ -18,7 +18,7 @@ if(stage)document.body.classList.add('stage','full');
 document.querySelector('h1').textContent=piece.title;
 $('index').textContent='Scene 0'+(encore.indexOf(piece)+1)+' / 03';
 $('hint').textContent=piece.hint;
-$('tip').textContent=piece.tip;
+$('advice').textContent=piece.tip;
 canvas.ariaLabel=piece.title+'. Drag, or use arrow keys and Space.';
 if(offline){
  $('home').removeAttribute('href');
@@ -38,7 +38,11 @@ let origin=null,pressed=false,lastX=120,lastY=120;
 let frame,tick=0,previous=0,scale=0,grid,device,pending=0,slow=0,quick=0;
 const lesson=$('lesson'),finger=$('finger');
 let fixed=params.get('size')==='240',demoAt=null,exampleHeld=false;
-function demonstrate(on){
+let circuit=0,nextSide=1;
+function demonstrate(on,side=0){
+ circuit=on?side:0;
+ if(circuit)nextSide=-circuit;
+ $('circuit').textContent=circuit?(nextSide<0?'Fly a left circuit':'Fly a right circuit'):'Fly with the dragon';
  if(pressed)engine.advance(Math.floor(tick),0,lastX,lastY,0,tx,ty,pulse);
  pressed=exampleHeld=false;origin=null;tap=false;
  demoAt=on?tick:null;
@@ -53,9 +57,9 @@ const keys=new Set();
 function input(dt){
  if(demoAt!==null){
   const t=(tick-demoAt)*.001;
-  if(t>=15)demonstrate(false);
+  if(t>=(circuit?18:15))demonstrate(false);
   else{
-   const contact=exampleTouch(piece.key,t,engine);
+   const contact=exampleTouch(piece.key,t,engine,circuit);
    if(!stage){
     lesson.hidden=!contact;
     if(contact)finger.style.transform=`translate(${contact[0]*100/240}%,${contact[1]*100/240}%)`;
@@ -221,10 +225,17 @@ function expand(on){
  focus.querySelector('path').setAttribute('d',on?'M5 5l14 14 M19 5 5 19':'M3 10V3h7 M14 3h7v7 M3 14v7h7 M14 21h7v-7');
 }
 function controls(){
- mic=microphone($('mic'),$('tip'),v=>{pulse=v;},()=>run(true),piece.tip,'Sound is moving the scene. Tap Mic on to stop.');
+ mic=microphone($('mic'),$('advice'),v=>{pulse=v;},()=>run(true),piece.tip,'Sound is moving the scene. Tap Mic on to stop.');
  $('mic').disabled=pause.disabled=$('demo').disabled=false;
  $('demo').onclick=()=>demonstrate(demoAt===null);
- if(params.get('demo')==='1'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)demonstrate(true);
+ const direction=flight?params.get('circuit'):null;
+ const side=direction==='left'?-1:direction==='right'?1:0;
+ if(flight&&!stage){
+  $('circuit').hidden=false;
+  $('circuit').onclick=()=>demonstrate(true,nextSide);
+ }
+ if((side||params.get('demo')==='1')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  demonstrate(true,side);
  pause.onclick=()=>run(!running);
  lcd.setAttribute('aria-pressed',String(fixed));
  lcd.onclick=()=>{
@@ -249,7 +260,7 @@ function controls(){
     run(true);
     tilt.setAttribute('aria-pressed','true');tilt.textContent='Tilt on';
     addEventListener('deviceorientation',motion);
-   }catch{$('tip').textContent='Tilt unavailable. You can still drag to play.';}
+   }catch{$('advice').textContent='Tilt unavailable. You can still drag to play.';}
   };
   addEventListener('pagehide',stopTilt);
  }

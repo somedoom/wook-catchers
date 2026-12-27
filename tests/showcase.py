@@ -296,6 +296,27 @@ def check_fast_input(browser,url):
             solo=lesson['frames']
         assert not errors,errors
     print('PASS five-gate demo, touch alignment, automatic release and clean stage',flush=True)
+    # An optional lesson chooses four real turns without teleporting.
+    for route,sign in [('right',1),('left',-1)]:
+        page.goto(url+'encore.html?size=240&scene=nightshift&circuit='+route)
+        page.wait_for_function("document.body.dataset.ready",polling=20)
+        turns=page.evaluate("""()=>{
+          const hard=[],demo=document.querySelector('#demo'),key=document.querySelector('#circuit');
+          let was=0;
+          for(let i=0;i<910;i++){
+            const sample=paintOnce().at(-1);
+            const side=sample[4]&&Math.abs(sample[2]-120)===84?Math.sign(sample[2]-120):0;
+            if(side&&!was)hard.push(side);
+            was=side;
+            if(i===815&&demo.ariaPressed!=='true')throw Error('Flight ended early');
+          }
+          if(demo.ariaPressed!=='false'||key.textContent!=='Fly with the dragon')
+            throw Error('Flight did not release');
+          return hard;
+        }""")
+        assert turns[:4]==[sign]*4,(route,turns)
+        assert not errors,errors
+    print('PASS dragon circuits by ordinary touch, left, right and automatic release',flush=True)
     page.close()
     print('PASS three players, between-frame swipe, touch re-grip, final motion, blur and elapsed time',flush=True)
 
@@ -316,6 +337,17 @@ def check_plays(browser,url):
             assert q('nav [aria-current]').get_attribute('href').endswith('scene='+key)
             canvas=q('#face')
             assert canvas.get_attribute('width')=='240'
+            assert q('#circuit').is_visible()==(key=='nightshift')
+            if key=='nightshift':
+                q('#circuit').tap()
+                assert q('#circuit').inner_text()=='Fly a left circuit'
+                assert q('#demo').get_attribute('aria-pressed')=='true'
+                q('#circuit').click()
+                assert q('#circuit').inner_text()=='Fly a right circuit'
+                page.keyboard.press('ArrowRight')
+                assert q('#demo').get_attribute('aria-pressed')=='false'
+                assert q('#circuit').inner_text()=='Fly with the dragon'
+                assert q('#lesson').is_hidden()
             q('#demo').click()
             q('#demo[aria-pressed=true]').wait_for()
             page.wait_for_timeout(630)

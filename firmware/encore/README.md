@@ -14,6 +14,14 @@ The city grows from street coordinates. Pass a junction, choose either side or f
 - Each arch belongs to a street. The Meridian clock, Ironworks furnace and Firebird crest face both directions. The nearest arch responds to a catch. Some streets are open so the zeppelins, steam and directional skies are easy to see.
 - **Show me** follows the next gate from the current position. The [lesson](nightshift/Guide.h) reads the street and sends the same presses and lifts as a player. A fresh example crosses five gates in 15 seconds. Its white touch guide disappears when you take over and stays off the full showcase stage. The idle pilot works separately. It lines up gates after a quiet spell and can choose a route when left alone.
 
+### Four turns home
+
+Turn the same way at four consecutive junctions. The ship comes back to the same block facing the same way. Watch for a clockwork dragon entering from the other side of the screen. Hold to charge its pearl, then lift while the pearl is glowing. Steer while it flies. The pearl arcs into the moving cockpit and fires the engines again. There is one pearl per visit. Going straight or switching sides breaks a circuit. A completed circuit can be repeated.
+
+Select **Fly with the dragon** for an 18-second example. The next press changes the direction. Direct links start [right](../../dist/encore.html?scene=nightshift&circuit=right) or [left](../../dist/encore.html?scene=nightshift&circuit=left) on a new street. Automatic examples respect reduced motion. Only the single-scene player shows a touch ring. The skyline, lit rails and the weather carry the directions in flight.
+
+[The dragon](nightshift/Dragon.h) joins enamel plates along a travelling wave. The head, elbows and tail turn about their pins. The plates follow the bank, climb and charge. The 240-pixel path blends four texels per sample over the existing street to steady fine highlights. [The cutouts](nightshift/wyrm.py) and [the city textures](nightshift/atlas.py) are generated from source. Each tram and airship texel uses four bits. The racer and wheel each use eight. The generator reconstructs the original 16-bit texels from the palettes and compares every colour, including the transparent entry.
+
 The renderer uses 96 m blocks, 15 m corner arcs and bounded coordinates around the ship. The same projection and road markings are shared across the 24-row LCD strips. The direct painter remains available when the marking cache fills. Projected faces and rail highlights share the same depths on both row workers. A near wall crossing the camera plane is clipped before projection.
 
 ## Paper Sun

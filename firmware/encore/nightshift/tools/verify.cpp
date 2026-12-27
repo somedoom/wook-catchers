@@ -551,6 +551,83 @@ static void soak(){
   std::printf("PASS soak totals %u steps and %u sampled LCD renders\n",ticks,shots);
 }
 
+static void circuits(){
+  // Three turns followed by an exit, or a reversal, cannot close a block.
+  for(int side:{-1,1})for(int last:{0,-1}){
+    Scene c{};
+    for(int j=0;j<4;j++){
+      int choice=side*(j==3?last:1);
+      while(c.junctions==unsigned(j))c.step(touch(120+84*choice));
+      assert(!c.dragon.face);
+    }
+    assert(c.dragon.turns==side*last);
+  }
+  for(int side:{-1,1})for(int from=0;from<4;from++){
+    Scene c{};
+    const int x=std::numeric_limits<int32_t>::max(),y=std::numeric_limits<int32_t>::min();
+    c.blockX=x;c.blockY=y;c.heading=from;c.junctions=0xfffffffeu;
+    int visits=0;
+    for(int i=0;i<590;i++){
+      // Countersteer through the final bend after the fourth choice is locked.
+      bool oppose=c.dragon.turns*side==3&&c.locked;
+      int next=oppose?-side:side;
+      int prev=c.dragon.face;
+      c.step(touch(120+next*76,true,52,.10f));
+      if(!prev&&c.dragon.face){
+        assert(c.heading==from&&c.blockX==x&&c.blockY==y);
+        assert(c.dragon.face==side&&c.dragon.age==0);
+        assert(std::hypot(c.dragon.sx-120,c.dragon.sy-120)>128);
+        visits++;
+      }
+      // Hold through the flight. Charging alone cannot throw a pearl.
+      assert(!c.dragon.spent&&!c.dragon.spark);
+    }
+    assert(visits==2);
+  }
+  int passes=0;
+  for(int side:{-1,1})for(int hz:{10,12,15,20,24,30,48,60,90,120,144,240,0}){
+    Scene c{};
+    int shots=0,catches=0;
+    float elapsed=0;
+    unsigned i=0;
+    while(elapsed<18){
+      const float dt=hz?1.f/hz:.009f+.09f*(Scene::mix32(++i)%61)/60;
+      const unsigned p=Encore::NightArt::circuit(c,side);
+      int x=p&255,y=p>>8;
+      assert(!p||(x-120)*(x-120)+(y-120)*(y-120)<118*118);
+      const float prior=c.dragon.spark;
+      const bool wasHere=c.dragon.face!=0;
+      c.step(touch(x,p!=0,y,dt));
+      elapsed+=dt;
+      if(!wasHere&&c.dragon.face){
+        assert(c.junctions==4&&c.dragon.face==side);
+        assert(!c.blockX&&!c.blockY&&!c.heading);
+      }
+      if(!prior&&c.dragon.spark){
+        assert(!p&&c.dragon.spent&&c.dragon.spark==1);
+        assert(std::hypot(c.dragon.sx-120,c.dragon.sy-120)<119);
+        ++shots;
+      }
+      if(prior&&!c.dragon.spark){
+        assert(c.boost==1&&c.tap==1&&c.flourish==1);
+        ++catches;
+      }
+      if(hz==20&&c.dragon.face){
+        const int t=int(c.dragon.age*20+.5f);
+        if(t==22||t==34||t==43||t==71||t==96){
+          split<1,uint16_t>(c);
+          if(!Scene::planStrips){
+            split<2,uint32_t>(c);
+            split<3,uint32_t>(c);
+          }
+        }
+      }
+    }
+    assert(shots==1&&catches==1);++passes;
+  }
+  std::printf("PASS %d dragon flights with one pearl each, open routes, address wrap, repeat visits and split frames\n",passes);
+}
+
 static void cache(){
   if(!Scene::planStrips)return;
   using Display=Encore::NightArt::Surface<1,uint16_t>;
@@ -580,7 +657,7 @@ static void cache(){
 
 int main(int argc,char** argv){
   gestures();rates();takeover();districts();cache();seam();lap(1);lap(-1);sojourn(2048);output();
-  stations();bankedClipping();wings();wingTips();
+  stations();bankedClipping();wings();wingTips();circuits();
   if(argc>1&&!std::strcmp(argv[1],"--soak"))soak();
   std::printf("PASS %u control samples, %d cities, minimum obstacle margin %.2f m, peak visible %d, state %zu bytes\n",
               frames,inspected,leastClearance,occupancy,sizeof(Scene));

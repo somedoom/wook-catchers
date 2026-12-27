@@ -5,7 +5,9 @@
 #include "NightShift.h"
 #include "nightshift/Guide.h"
 static Encore::NightShift scene;
-extern "C" unsigned guide(){return Encore::NightArt::guide(scene);}
+extern "C" unsigned guide(int side){
+  return Encore::NightArt::circuit(scene,(side>0)-(side<0));
+}
 #elif ENCORE_SCENE == 2
 #include "PaperSun.h"
 static Encore::PaperSun scene;

@@ -3,14 +3,19 @@
 #include "nightshift/Atlas.h"
 #include "nightshift/World.h"
 #include "nightshift/Transit.h"
+#include "nightshift/Dragon.h"
 
 namespace Encore {
 struct NightShift : NightArt::Transit {
   // The nearest wall crosses several LCD strips. Reuse the same fixed
   // point texture interval instead of dividing again in each worker.
   float frontStep[planStrips?240:1];
+  NightArt::Dragon dragon;
   void step(const Input& i){
+    uint32_t prev=junctions;
+    float held=charge;
     drive(i);camera();city();populate();
+    dragon.follow(*this,junctions!=prev,clamp(i.dt,0,.1f),held);
     if(planStrips){
       for(int x=0;x<240;x++){
         skyline[x]=sky(x+.5f);
@@ -556,7 +561,7 @@ struct NightShift : NightArt::Transit {
         float ax=(x+.5f)/S-px;
         int u=int(80+(c*ax+s*ay)*2.8f),v=int(38+(c*ay-s*ax)*2.8f);
         if(u>=0&&u<160&&v>=0&&v<76){
-          uint16_t ink=NightArt::racer[v*160+u];
+          uint16_t ink=racerInk[NightArt::racer[v*160+u]];
           if(ink)d.out[y*240*S+x]=color<P>(ink);
         }
       }
@@ -585,7 +590,7 @@ struct NightShift : NightArt::Transit {
   }
   template<int S,typename P> void paint(P *out,int first,int end) const{
     NightArt::Surface<S,P> d={out,first,end,this};
-    avenue(d);road(d);traffic(d);gateRing(d);shower(d);racer(d);
+    avenue(d);road(d);traffic(d);dragon.visit(d);gateRing(d);shower(d);racer(d);
     // The raw output is shareable as a round display, even before the
     // player surrounds it with the physical or browser bezel.
     if(S==1&&sizeof(P)==2){

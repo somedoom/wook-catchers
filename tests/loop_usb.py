@@ -113,10 +113,15 @@ def check_loop_usb(browser, url):
     }})""")
     page.goto(url)
     check_return(page)
+    # Make every capture start in a visible tab. Another chooser stays open
+    # during the saved-file checks and background tabs pause their rAF.
+    page.bring_to_front()
+    page.wait_for_function("!document.hidden")
     q=page.locator
     for width in (1280,390):
         page.set_viewport_size({'width':width,'height':840})
         assert q('#sendLoop').is_disabled()
+        q('#reset').click()
         q('#play').click()
         q('#screen').click()
         page.wait_for_timeout(300)
@@ -143,7 +148,7 @@ def check_loop_usb(browser, url):
         if width==390:
             check_saved_loop(page,url,packets)
         else:
-            q('#clearLoop').click()
+            check_blank_return(page)
     q('#reset').click()
     # A WOOK1-only receiver needs commands. Check that the desk's classic
     # control is usable after playing and saving a full-colour loop.
@@ -189,6 +194,26 @@ def check_loop_usb(browser, url):
     print('PASS JPEG loop packets, CRC, failed and confirmed USB on desktop and phone',flush=True)
     from loop_motion import check_motion
     check_motion(browser, url)
+
+
+def check_blank_return(page):
+    # Use the fresh foreground recording, before creating the download tab.
+    # Reset clears the desk but retains the take. Exercise every exit with an
+    # actual displayed replay frame so an empty recording cannot pass.
+    q=page.locator
+    lit = """()=>document.getElementById('screen').getContext('2d')
+        .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3&&v>0)"""
+    page.wait_for_function(lit)
+    q('#reset').click()
+    for end in ('stop','replay','clearLoop'):
+        assert not page.evaluate(lit)
+        q('#replay').click()
+        page.wait_for_function(lit)
+        q('#'+end).click()
+        assert 'LIVE SIMULATOR' in q('#live').inner_text()
+        assert not page.evaluate(lit), end
+    assert q('#export').is_disabled()
+    print('PASS replay, stop and clear on an empty live desk',flush=True)
 
 
 def check_saved_loop(page, url, packets):
@@ -238,18 +263,7 @@ def check_saved_loop(page, url, packets):
     with tab.expect_event('close', timeout=5000):
         tab.locator('#backToStudio').click()
     assert q('#export').is_enabled() and q('#exportLoop').is_hidden()
-    # Reset clears the live desk but retains a take for replay. Its last
-    # frame must disappear immediately, including on an idle black canvas.
-    q('#reset').click()
-    lit = """()=>document.getElementById('screen').getContext('2d')
-        .getImageData(0,0,240,240).data.some((v,i)=>i%4!==3&&v>0)"""
-    for end in ('stop','replay','clearLoop'):
-        assert not page.evaluate(lit)
-        q('#replay').click()
-        page.wait_for_function(lit)
-        q('#'+end).click()
-        assert 'LIVE SIMULATOR' in q('#live').inner_text()
-        assert not page.evaluate(lit), end
+    q('#clearLoop').click()
     assert q('#export').is_disabled()
     chooser.reload()
     f('#loopList input').wait_for()

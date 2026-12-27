@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <vector>
 #include "../../NightShift.h"
 
@@ -224,6 +225,151 @@ static void rates(){
   std::printf("PASS %d revised turns and hold launches at 10-120 Hz (%d extra control samples)\n",turns,samples);
 }
 
+static void takeover(){
+  int contacts=0,arcs=0;
+  for(int sign:{-1,1}){
+    Scene autoPilot{};
+    autoPilot.idle=60;
+    while(autoPilot.nextTurn!=sign){
+      assert(++autoPilot.blockX<100);
+      autoPilot.drive({0,0,120,120,false,0,0,0});
+    }
+    // Every possible integer contact takes control. Transition bands may
+    // retain a choice within a drag, never an earlier autopilot choice.
+    for(int x=0;x<240;x++){
+      Scene c=autoPilot;
+      c.drive({20,.02f,float(x),120,true,0,0,0});
+      assert(c.nextTurn==(x<=60?-1:x>=180?1:0)&&!c.idle);
+      ++contacts;
+    }
+    for(int hz:{10,12,15,24,30,60,90,120,144,240}){
+      const float dt=1.f/hz;
+      int frame=0;
+      auto move=[&](Scene& c,int x,bool down,float tilt){
+        c.drive({uint32_t(++frame*1000/hz),dt,float(x),120,down,tilt,0,0});
+        c.camera();position(c);
+      };
+      // At rest the glass can already be leaning toward the other street.
+      // A tap, even at the centre, must take priority. Levelling re-arms it.
+      for(int wanted:{-sign,0}){
+        Scene c{};
+        move(c,120+94*wanted,true,.8f*sign);
+        for(int i=0;i<hz;i++)move(c,120,false,(i&1?.57f:.75f)*sign);
+        assert(c.nextTurn==wanted);
+        move(c,120,false,.28f*sign);
+        move(c,120,false,.8f*sign);
+        assert(c.nextTurn==sign);
+      }
+      Scene reverse{};
+      move(reverse,120,true,.75f*sign);
+      move(reverse,120,false,-.75f*sign);
+      assert(reverse.nextTurn==-sign);
+      // An explicit second gesture and an uninterrupted hold are both
+      // valid. Test releasing on either side of the actual block crossing.
+      for(int n:{31,43,59})for(bool lift:{false,true}){
+        Scene c{};
+        c.distance=86;c.nextTurn=sign;c.locked=true;
+        move(c,120-94*sign,true,.75f*sign);
+        move(c,120-n*sign,true,.75f*sign);
+        assert(c.choosing&&c.queued==-sign);
+        for(int i=0;!c.junctions&&i<2*hz;i++)move(c,120-n*sign,!lift,.75f*sign);
+        assert(c.junctions==1&&c.lastTurn==sign&&c.nextTurn==-sign);
+        for(int i=0;c.junctions==1&&i<6*hz;i++)move(c,120,false,.75f*sign);
+        assert(c.junctions==2&&c.lastTurn==-sign&&c.heading==0);
+        move(c,120,false,.75f*sign);
+        assert(c.nextTurn==sign);
+        ++arcs;
+      }
+      Scene held{};
+      held.distance=80.95f;
+      move(held,120+94*sign,true,0);
+      for(int i=0;!held.junctions&&i<2*hz;i++)move(held,120+43*sign,true,0);
+      assert(held.junctions==1&&held.lastTurn==sign&&held.nextTurn==sign);
+    }
+  }
+  std::printf("PASS %d autopilot takeovers, %d queued turns with finger drift and resting tilt at 10-240 Hz\n",contacts,arcs);
+}
+static void districts(){
+  for(int32_t base:{int32_t(0),std::numeric_limits<int32_t>::min()}){
+    std::set<uint32_t> seeds;
+    for(int x=-128;x<=128;x++)for(int y=-128;y<=128;y++){
+      const uint32_t key=Scene::seed(Scene::walk(base,x),Scene::walk(base,y));
+      assert(seeds.insert(key).second);
+    }
+  }
+  std::puts("PASS 66,049 distinct city seeds per neighbourhood at origin and signed address boundary");
+}
+
+// Exercise every six-turn path, then leave the pilot alone for a virtual day.
+// The independent reference uses unsigned coordinates and a compass table.
+static void soak(){
+  unsigned ticks=0,shots=0,visits[4][3]={},edges[4]={},wraps=0;
+  uint16_t lcd[240*240];
+  auto advance=[&](Scene& c,const Input& input){
+    if(++ticks%613){
+      c.drive(input);c.camera();position(c);
+    }else{
+      c.step(input);inspect(c);
+      for(int y=0;y<240;y+=24)c.paint<1>(lcd,y,y+24);
+      ++shots;
+    }
+    assert(c.t>=0&&c.t<628.31853072f&&c.railTime>=0&&c.railTime<80&&c.wind>=0&&c.wind<100);
+    assert(std::isfinite(c.yaw)&&std::isfinite(c.px)&&std::isfinite(c.py));
+  };
+  const int dx[]={0,1,0,-1},dy[]={-1,0,1,0};
+  const int cadence[]={8,7,33,66,100,9,50,42,132,17,4,16};
+  const uint32_t lo=0x80000000u,hi=lo-1;
+  for(int mode=0;mode<3;mode++)for(int start=0;start<4;start++)for(int path=0;path<729;path++){
+    uint32_t x=start==1?hi:start==3?lo:(path%2?hi:lo);
+    uint32_t y=start==2?hi:start==0?lo:(path%2?lo:hi);
+    int h=start,code=path;
+    Scene c{};
+    c.blockX=int32_t(x);c.blockY=int32_t(y);c.heading=h;
+    c.distance=77;c.junctions=UINT32_MAX-2;c.boost=1;
+    c.t=628.30f;c.railTime=79.97f;c.wind=99.95f;
+    uint32_t ms=UINT32_MAX-80;
+    for(int turn=0;turn<6;turn++){
+      int wanted=code%3-1;code/=3;
+      const uint32_t old=c.junctions;
+      for(int j=0;old==c.junctions;j++){
+        assert(j<500);
+        unsigned age=mode==0?100:mode==1?cadence[(turn*3+j)%12]:16;
+        ms+=age;
+        bool down=j==0||(mode==1&&j<24)||(mode==2&&j<64);
+        advance(c,{ms,age*.001f,float(120+98*wanted),turn&1?64.f:172.f,down,0,0,0});
+      }
+      if(h==0?y==lo:h==1?x==hi:h==2?y==hi:x==lo)++edges[h];
+      if(c.junctions==0)++wraps;
+      ++visits[h][wanted+1];
+      x+=uint32_t(dx[h]);y+=uint32_t(dy[h]);h=(h+wanted+4)%4;
+      assert(c.lastTurn==wanted&&c.heading==h&&uint32_t(c.blockX)==x&&uint32_t(c.blockY)==y);
+    }
+  }
+  for(int h=0;h<4;h++){
+    assert(edges[h]>0);
+    for(unsigned n:visits[h])assert(n==4374);
+  }
+  assert(wraps==8748);
+  std::printf("PASS 52,488 manual transitions, %u junction-counter wraps, %u signed-coordinate crossings\n",
+              wraps,edges[0]+edges[1]+edges[2]+edges[3]);
+  Scene c{};
+  c.blockX=c.blockY=std::numeric_limits<int32_t>::min();c.junctions=UINT32_MAX-250;
+  std::set<std::pair<int32_t,int32_t>> addresses;
+  unsigned choices[3]={};
+  uint32_t ms=UINT32_MAX-27;
+  for(int j=0;j<24*3600*10;j++){
+    const uint32_t old=c.junctions;
+    ms+=100;advance(c,{ms,.1f,120,120,false,0,0,0});
+    if(old!=c.junctions){
+      ++choices[c.lastTurn+1];addresses.emplace(c.blockX,c.blockY);
+    }
+  }
+  assert(addresses.size()>1000&&choices[0]&&choices[1]&&choices[2]);
+  std::printf("PASS 24 h simulated autopilot, left %u straight %u right %u across %zu addresses\n",
+              choices[0],choices[1],choices[2],addresses.size());
+  std::printf("PASS soak totals %u steps and %u sampled LCD renders\n",ticks,shots);
+}
+
 static void cache(){
   if(!Scene::planStrips)return;
   using Display=Encore::NightArt::Surface<1,uint16_t>;
@@ -251,8 +397,9 @@ static void cache(){
   std::printf("PASS 480 LCD frames in ten strips vs direct street fallback, peak %d dashes\n",peak);
 }
 
-int main(){
-  gestures();rates();cache();seam();lap(1);lap(-1);sojourn(2048);output();
+int main(int argc,char** argv){
+  gestures();rates();takeover();districts();cache();seam();lap(1);lap(-1);sojourn(2048);output();
+  if(argc>1&&!std::strcmp(argv[1],"--soak"))soak();
   std::printf("PASS %u control samples, %d cities, minimum obstacle margin %.2f m, peak visible %d, state %zu bytes\n",
               frames,inspected,leastClearance,occupancy,sizeof(Scene));
 }

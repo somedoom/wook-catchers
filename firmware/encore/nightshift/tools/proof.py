@@ -61,6 +61,7 @@ def record(exe, scale, output, encoder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--capture', type=Path)
+    parser.add_argument('--soak', action='store_true', help='Run all six-turn routes and a virtual day of autopilot')
     parser.add_argument('--ffmpeg', default='ffmpeg')
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory() as scratch:
@@ -68,7 +69,7 @@ def main():
         results = []
         for scale in (1, 3):
             exe = build(directory, 'verify', scale)
-            results.append(subprocess.check_output([exe], text=True))
+            results.append(subprocess.check_output([exe]+(['--soak'] if opts.soak else []), text=True))
             print(results[-1])
         if opts.capture is None:
             return

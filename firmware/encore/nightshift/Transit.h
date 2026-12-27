@@ -69,7 +69,8 @@ struct Transit : City {
         // One constant-speed route for each street, with a reproducible
         // schedule. Offset depends on street address, not heading.
         for(int side=-1;side<=1;side+=2){
-          uint32_t rail=seed(k?gy:gx,k*3+side);
+          // The second component here is a lane, independent of city rows.
+          uint32_t rail=address(k?gy:gx,k*3+side,0x2d18c6f9u);
           float travel=side*railTime*(k?8.4f:7.2f)+float(rail&255);
           float offset=wrap(travel,96.f);
           float shift=side*6.45f;

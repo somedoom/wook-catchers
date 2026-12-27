@@ -20,6 +20,7 @@ struct City {
   int lastTurn=0, queued=0;
   float coasting=0, coastX=0, coastY=0;
   bool pressed=false, locked=false, choosing=false;
+  int8_t restingTilt=0;
   float horizon=115, px=120, py=175;
   float wakeFast=120, wakeSlow=120;
   float cx=0, cy=0, cam=3.4f, dx=0, dy=-1, focal=101, yaw=0, turn=0;
@@ -37,7 +38,14 @@ struct City {
   static uint32_t mix32(uint32_t v){
     v^=v>>16;v*=0x7feb352du;v^=v>>15;v*=0x846ca68bu;return v^(v>>16);
   }
-  static uint32_t seed(int x,int y){return mix32(uint32_t(x)*0xadd87acdu ^ uint32_t(y)*0x2d18c6f9u ^ 187745u);}
+  static uint32_t address(int x,int y,uint32_t stride){
+    return mix32(uint32_t(x)*0xadd87acdu ^ uint32_t(y)*stride ^ 187745u);
+  }
+  static uint32_t seed(int x,int y){
+    // A single stride mirrors whole blocks across the origin when both
+    // coordinates are odd. Give streets south of the depot their own stride.
+    return address(x,y,y>0?0x9e3779b9u:0x2d18c6f9u);
+  }
   static float wrap(float x,float limit){
     // Street, light and clock phases are bounded and fit in an int.
     const float a=x/limit;
@@ -57,11 +65,16 @@ struct City {
     t=wrap(t+dt,628.31853072f);
     railTime=wrap(railTime+dt,80);
     beat=clamp(i.beat,0,1);
-    bool touched=pressed;
-    bool active=i.down||fabsf(i.tiltX)>.31f||fabsf(i.tiltY)>.3f;
+    // A pendant often rests at an angle while the player taps. Ignore that
+    // same lean until the hand levels, reverses, or the tapped turn is taken.
+    if(i.down)restingTilt=(i.tiltX>.45f)-(i.tiltX<-.45f);
+    else if(i.tiltX*restingTilt<.31f)restingTilt=0;
+    const float tilt=restingTilt?0:i.tiltX;
+    const bool fresh=i.down&&!pressed;
+    bool active=i.down||fabsf(tilt)>.31f||fabsf(i.tiltY)>.3f;
     idle=active?0:NightArt::lesser(60,idle+dt);
     const float tx=clamp((i.x-120)/91,-1,1);
-    float target=clamp(.20f*sinf(t*.82f)+i.tiltX*1.32f,-1,1);
+    float target=clamp(.20f*sinf(t*.82f)+tilt*1.32f,-1,1);
     float high=clamp(.14f*sinf(t*1.23f)-i.tiltY,-1,1);
     if(idle>6){
       float path=smooth(clamp((distance-21)/19,0,1))*smooth(clamp((66-distance)/10,0,1));
@@ -98,19 +111,19 @@ struct City {
 
     // Steering queues a turn until the tangent of the approach arc. Return
     // to the centre while touching to cancel. Lifting never loses a choice.
-    if(!locked){
-      if(i.down){
-        if(direction(tx)||fabsf(tx)<.34f)nextTurn=direction(tx);
-      }else if(fabsf(i.tiltX)>.66f)nextTurn=i.tiltX<0?-1:1;
-      else if(idle>12&&distance<70)nextTurn=int(mix32(seed(blockX,blockY)+(junctions>>2))%3)-1;
-    }else if(i.down){
-      // Once a second gesture starts on the arc, follow it in both
-      // directions. Returning to the first side also revises that queue.
+    if(i.down){
       const int choice=direction(tx);
-      if(choice||fabsf(tx)<.34f){
-        if(!touched||choice!=nextTurn)choosing=true;
-        if(choosing)queued=choice;
+      // Hysteresis belongs to the current drag. A new contact in the
+      // transition band starts straight, clearing any autopilot choice.
+      if(fresh||choice||fabsf(tx)<.34f){
+        if(!locked)nextTurn=choice;
+        else if(fresh||choosing||choice!=nextTurn){
+          choosing=true;queued=choice;
+        }
       }
+    }else if(!locked){
+      if(fabsf(tilt)>.66f)nextTurn=tilt<0?-1:1;
+      else if(idle>12&&distance<70)nextTurn=int(mix32(seed(blockX,blockY)+(junctions>>2))%3)-1;
     }
     const float old=distance;
     distance+=dt*speed;
@@ -126,7 +139,11 @@ struct City {
       blockX=walk(blockX,east(heading));blockY=walk(blockY,south(heading));
       lastTurn=nextTurn;
       heading=(heading+lastTurn+4)%4;
-      locked=choosing=false;nextTurn=i.down?direction(tx):queued;queued=0;
+      // Respect an explicit second gesture even if the finger has since
+      // eased into the transition band. A continuous hold repeats its turn.
+      if(!choosing&&!i.down)restingTilt=0;
+      if(choosing||!i.down)nextTurn=queued;
+      locked=choosing=false;queued=0;
     }
     gateX=gate(blockX,blockY,heading);
 

@@ -9,7 +9,7 @@ The browser modules contain the scene code and its materials. They contain no sa
 The city grows from street coordinates. Pass a junction, choose either side or fly straight, and the next block comes from the new address. A left or right loop leads back to the same geometry. Each of the four skies is tied to a compass direction. Buildings, signs, traffic and steam stay in the environment. The rail itself lights up for a turn, leaving the round display clear.
 
 - Hold a finger on either side to steer and charge. Release for a boost. Move up to climb or down to dive.
-- Return to the centre before the corner to go straight. As the ship enters the bend, the turn locks. A new stroke on that arc sets the next choice. You can revise the choice before lifting.
+- Return to the centre before the corner to go straight. As the ship enters the bend, the turn locks. A new stroke on that arc sets the next choice. You can revise the choice before lifting. A touch takes control from the pilot immediately. A steady lean cannot override the touch until you level the pendant, lean the other way or finish the turn.
 - Catch a spinning brass gate to accelerate. The pilot begins lining up gates after a quiet spell and can choose a route when left alone.
 
 The renderer uses 96 m blocks, 15 m corner arcs and bounded coordinates around the ship. The same projection and road markings are shared across the 24-row LCD strips. The direct painter remains available when the marking cache fills.
@@ -28,7 +28,7 @@ The simulation combines springs and collisions with a smooth implicit surface. E
 
 ## Build and verify
 
-Run from the repository root with Python 3.12, Clang, Node, NumPy, Pillow and `ziglang==0.13.0`. Use the build command without `--check` to regenerate the three modules. The last two generation checks below write only to a temporary directory.
+Run from the repository root with Python 3.12, Clang, Node, NumPy, Pillow and `ziglang==0.13.0`. Use the build command without `--check` to regenerate the three modules. The artwork checks use temporary outputs. Add `--soak` to `proof.py` to try every six-turn sequence at three input rates and fly a simulated day on autopilot.
 
 ```sh
 python3 -B firmware/encore/build_browser.py --check

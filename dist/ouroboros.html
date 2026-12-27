@@ -424,17 +424,20 @@ cv.onpointermove=e=>{
  else if(state==='pull')dragHead(p)
  if(state==='play')target=p
 }
-cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=e=>{
- if(finger!==e.pointerId)return
+cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=releaseFinger
+function releaseFinger(e){
+ if(finger===null||(e&&finger!==e.pointerId))return
+ const id=finger,lifted=e?.type==='pointerup'
  if(state==='pull'&&!grip.auto){
-  if(e.type==='pointerup'){
+  if(lifted){
    const p=coords(e)
    if(H(p.x-grip.start.x,p.y-grip.start.y)>3)dragHead(p)
    if(!grip.auto)play()
   }else{state='idle';grip=null;label()}
  }
- if(e.type!=='pointerup'){target=null;if(grip)grip.steer=null}
+ if(!lifted){target=null;if(grip)grip.steer=null}
  finger=null
+ if(!e&&cv.hasPointerCapture(id))cv.releasePointerCapture(id)
 }
 onkeydown=e=>{
  let k=['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].indexOf(e.key)
@@ -493,7 +496,8 @@ function bitesCoil(a=heading()){
  }
  return false
 }
-document.addEventListener('visibilitychange',()=>{lastFrame=0})
+addEventListener('blur',()=>releaseFinger())
+document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden)releaseFinger()})
 function render(now){
  dt=lastFrame?min(.25,max(0,(now-lastFrame)/1000)):0;lastFrame=now
  requestAnimationFrame(render)

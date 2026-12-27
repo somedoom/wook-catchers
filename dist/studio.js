@@ -706,10 +706,12 @@ screen.onpointermove=e=>{
   traceTip(point?strokeFilter.sample(target,sample.timeStamp,Number($('stability').value)):strokeFilter.start(target,sample.timeStamp));
  }
 };
-screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
- if(e.pointerId!==activePointer)return;
+screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=releaseContact;
+function releaseContact(e){
+ if(activePointer===null||(e&&e.pointerId!==activePointer))return;
+ const cancelled=e?.type!=='pointerup';
  if(state==='playback'){
-  const now=performance.now(),cancelled=e.type!=='pointerup';
+  const now=performance.now();
   if(!cancelled)movePlayback(position(e),now);
   if(playbackContact?.freeze)playStart=now-(displayedPosition??0)*1000/FPS;
   if(!cancelled)pops.pop(playbackContact?.film);
@@ -717,21 +719,16 @@ screen.onlostpointercapture=screen.onpointercancel=screen.onpointerup=e=>{
   if(previousFrame)previousTouch.end(now,cancelled);
   lastRelease=cancelled?-Infinity:now;
  }
- else if(e.type==='pointerup'&&mode===9&&tilt.aiming)tilt.aim(position(e));
- else if(e.type==='pointerup'&&pendingPop&&inside(position(e)))popFilm(pendingPop,position(e));
- else if(e.type==='pointerup'&&point&&inside(position(e))){
+ else if(!cancelled&&mode===9&&tilt.aiming)tilt.aim(position(e));
+ else if(!cancelled&&pendingPop&&inside(position(e)))popFilm(pendingPop,position(e));
+ else if(!cancelled&&point&&inside(position(e))){
   const p=position(e);traceTip(p,true);
   if(tapCandidate&&e.timeStamp-tapCandidate.start<310&&Math.hypot(p.x-tapCandidate.x,p.y-tapCandidate.y)<=6)winceAt(p);
  }
  clearContact();
-};
-window.addEventListener('blur',()=>{
- if(!playbackContact?.freeze)return;
- const now=performance.now();
- playStart=now-(displayedPosition??0)*1000/FPS;
- playbackTouch.end(now,true);lastRelease=-Infinity;
- clearContact();
-});
+}
+window.addEventListener('blur',()=>releaseContact());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseContact();});
 screen.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-wook-material'))e.preventDefault();};
 screen.ondrop=e=>{e.preventDefault();let raw=e.dataTransfer.getData('application/x-wook-material'),i=Number(raw);if(!raw||!Number.isInteger(i)||!shelfIds.includes(i)||!inside(position(e)))return;chooseMaterial(i);releasePaint(1);place(position(e),1);winceAt(position(e));releasePaint(1);};
 screen.onkeydown=e=>{
@@ -1353,4 +1350,5 @@ if((inStage || launch.get('study')==='1')&&launch.has('material')&&launch.has('m
 }
 drawLive();
 restoreView();
+if(inStage)document.body.dataset.paintReady='yes';
 requestAnimationFrame(tick);

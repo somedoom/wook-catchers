@@ -2153,9 +2153,13 @@ cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{
 }
 cv.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&e.deltaY<0&&!contacts.size&&!transit){let p=point(e);fly(nearest(p.x,p.y,24))}}
 cv.ongesturestart=cv.ongesturechange=e=>e.preventDefault()
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden){abortPress();contacts.clear()}
-})
+function cancelHands(){
+ abortPress()
+ for(const id of contacts.keys())if(cv.hasPointerCapture(id))cv.releasePointerCapture(id)
+ contacts.clear()
+}
+addEventListener('blur',cancelHands)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelHands()})
 makeSystem();requestAnimationFrame(tick)
 if(skyPaint&&window.requestIdleCallback)requestIdleCallback(()=>passageLight.prime())
 </script></body></html>

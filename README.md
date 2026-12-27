@@ -18,6 +18,8 @@ Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://local
 
 Open [Showcase](http://localhost:8000/show.html) for seven scenes, ten materials and twelve effects. Every tile runs a live scene. **Play tour** changes the selection every 16 seconds. Touch the display to take over, press **F** for full screen, **R** to restart, **T** to toggle the tour and **[** or **]** to change scenes. The [booth link](http://localhost:8000/show.html?booth=1#nightshift) returns to the tour 45 seconds after the last release. An explicit pause keeps the selection in place. The ordinary tour stays put after a touch.
 
+When a window loses focus, the desk, games and recording preview cancel the unfinished contact. Touch again to continue. A piece that takes longer than eight visible seconds to open is skipped during a tour. When browsing by hand, the last working scene stays available. Choose **Restart** to retry the current scene.
+
 | Scene | First move | Then try |
 | --- | --- | --- |
 | [Night Shift](http://localhost:8000/encore.html?scene=nightshift) | Hold to charge the engines. Steer to one side until its rail lights up. Lift to launch. | Slide back to centre before the bend to cancel. Line up with two gates in a row to open the wings. Catch a third to spread them. |

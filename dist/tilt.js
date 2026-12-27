@@ -10,7 +10,7 @@ export function tiltVector(beta,gamma,rotation){
 export function makeTilt(change,reform){
  const $=id=>document.getElementById(id),strip=$('grainControls');
  const phone=$('phoneTilt'),tip=$('tipScreen'),paint=$('paintGrains');
- let aiming=false,sensing=false,received=false,timeout,request=0,playing=false;
+ let fluid=false,aiming=false,sensing=false,received=false,timeout,request=0,playing=false;
  let gravity={x:0,y:1},last=gravity;
  function direction(x,y){
   gravity={x,y};
@@ -42,7 +42,7 @@ export function makeTilt(change,reform){
  function unavailable(){
   off();phone.textContent='No sensor';
   if(!playing)manual(true);
-  $('grainHint').textContent='Phone tilt unavailable. Drag the display to tip the grains.';
+  $('grainHint').textContent=fluid?'Phone tilt unavailable. Drag to move the paint.':'Phone tilt unavailable. Drag the display to tip the grains.';
  }
  phone.onclick=async()=>{
   if(sensing){off();return;}
@@ -66,7 +66,8 @@ export function makeTilt(change,reform){
   else direction(-gravity.x,-gravity.y);
  };
  $('reformGrains').onclick=reform;
- function show(visible,replay,held){
+ function show(visible,replay,held,liquid=false){
+  fluid=liquid;
   playing=replay;
   strip.hidden=!visible;
   if(!visible){off();manual(false);return;}
@@ -74,7 +75,7 @@ export function makeTilt(change,reform){
   $('gravityArrow').hidden=playing&&!sensing;
   $('reformGrains').textContent=held?'Melt again':'Re-form';
   $('reformGrains').setAttribute('aria-pressed',held);
-  $('grainHint').textContent=playing?'Hold or drag to tip the grains. Release to rejoin the loop.':
+  $('grainHint').textContent=fluid?'Use Phone tilt to send the whole mix toward the low side.':playing?'Hold or drag to tip the grains. Release to rejoin the loop.':
     held?'Artwork held together. Melt again to release the grains.':
     'Choose Tilt, then drag the display toward the low side.';
  }

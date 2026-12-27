@@ -14,12 +14,13 @@
   <img class="guide-pendant" src="assets/medusa-front.webp" alt="Blue Medusa Compact on a rainbow pixel cord" draggable="false">
   <h1>Touchback guide</h1>
   <p>When the simulator is live or capturing, your touch paints and drives the selected interaction mode. During playback, touchback follows the recorded mode automatically.</p>
-  <p>The front view shows the 240 × 240 painting at one canvas pixel per CSS pixel when space allows. Expand the canvas to see more detail. Chumbii, Orbit Explorer and Ouroboros fit their round displays to the window automatically.</p>
+  <p>The front view shows the 240 × 240 painting at one canvas pixel per CSS pixel when space allows. Expand the canvas to see more detail. Chumbii, Orbit Explorer, Ouroboros and Navi fit their round displays to the window automatically.</p>
   <nav aria-label="On this page">
    <a href="#playback">Adaptive touchback</a>
    <a href="#live">Live simulator</a>
    <a href="#tuning">Touch tuning</a>
    <a href="#materials">Materials</a>
+   <a href="#scenes">Ready-made scenes</a>
    <a href="#keyboard">Keyboard</a>
   </nav>
 
@@ -30,7 +31,7 @@
     <li>Tap, hold or drag on the playing loop. Keep your finger down across a mode change to carry the gesture into the next clip. Swipes follow the rim when you drag past the edge. Lift to let the material settle.</li>
    </ol>
    <div id="playbackModes" class="touch-cards"></div>
-   <p><strong>Stop loop</strong> returns you to painting and keeps the take for replay. <strong>Clear loop</strong> discards the take and leaves your live paint, mode, and effects ready for more touches. <strong>Export</strong> saves the take as a <code>.bin</code> file. Playback gestures affect the browser preview and stay out of the export.</p>
+   <p><strong>Stop loop</strong> returns you to painting and keeps the take for replay. <strong>Clear loop</strong> discards the take and leaves your live paint, mode, and effects ready for more touches. <strong>Export → Pendant .bin</strong> keeps the frames and how each one responds. Use <strong>Send .bin</strong> in desktop Chrome to send it to a compatible pendant. You can use the file on another computer. Gestures you try during playback stay in the preview.</p>
   </section>
 
   <section id="live" aria-labelledby="live-title">
@@ -39,7 +40,7 @@
    <p><strong>Anemones</strong> cycle through eight forms. Tap the centre of one to make it fold in, then lift to watch it reopen. Rainbow and Custom change the colours of the disc, tentacles and tips while preserving their shapes.</p>
    <p><strong>Plasma</strong> sends out branching filaments. Hold to recharge a spark or sweep to connect several. Nearby glitter attracts arcs. <strong>Moss gel</strong> grows leaves from a soft base. Press the base and release to watch it spring up. Bring Plasma close to light the tips.</p>
    <p><strong>Lava</strong> flows downhill in Free play. Swipe through a darkening crust to heat it again. Choose Lava lamp to turn your strokes into rising and sinking wax. Switching interaction modes applies the new look to material already on the screen.</p>
-   <p>The living eyes wince on a quick tap and follow your touch as you drag. After release, they look around and blink on their own. Capture keeps that performance.</p>
+   <p>Paint a stroke to colour the fine fibres of each iris and tint the whites. The living eyes wince on a quick tap. Drag to guide the gaze and watch a reflection glide across the pupil. After release, the eyes look around and blink on their own. Capture keeps that performance.</p>
    <div id="liveModes"></div>
   </section>
 
@@ -49,7 +50,8 @@
    <dl id="tuningControls" class="touch-list"></dl>
    <h3>Canvas and loop controls</h3>
    <dl class="touch-list">
-    <dt>Material size</dt><dd>Change the size and spacing of your next strokes and drops.</dd>
+    <dt>Auto size for pendant</dt><dd>Studio chooses the width and spacing of each new stroke for the round display. Try Koi in Free play, then choose Mirror tiles. The next fish grows to stay visible in the smaller tiles.</dd>
+    <dt>Material size</dt><dd>Move the slider to turn off automatic sizing. Your chosen percentage stays in effect as you switch materials and modes. Check Auto size for pendant to resume. Earlier strokes and saved loops keep their recorded sizes.</dd>
     <dt>Stabilization</dt><dd>Move the slider up to smooth the brush path more as you drag.</dd>
     <dt>Colour</dt><dd>Adjust hue, saturation, and brightness. Use Canvas for live work or Loop to grade the playing preview.</dd>
     <dt>Reset</dt><dd>Clear the canvas and return to Free play.</dd>
@@ -59,6 +61,14 @@
   <section id="materials" aria-labelledby="materials-title">
    <h2 id="materials-title">Material gestures</h2>
    <dl id="materialGestures" class="touch-list"></dl>
+  </section>
+
+  <section id="scenes" aria-labelledby="scenes-title">
+   <h2 id="scenes-title">Ready-made scenes</h2>
+   <p>Open a scene in the title bar for a complete interaction with its own controls. Your painting stays on the desk.</p>
+   <p><a href="lights.html" target="_blank" rel="noopener">Navi</a> dances on her own. Her preview draws at 720 × 720 so you can enlarge the window to see the fine lines in her wings. She banks and rolls as she dances. Double-tap the left or right side to choose the direction of a roll. Tap once to change her glow, hold to let her circle your finger, drag to lead her and lift to let her drift. With the display focused, hold Space and use the arrow keys to drag.</p>
+   <p>To let Navi follow the beat, click <strong>Mic off</strong> and allow microphone access. Sound stays in your browser. Click <strong>Mic on</strong> to stop listening. Pausing, hiding the tab or closing it also stops the microphone.</p>
+   <p><a href="ouroboros.html" target="_blank" rel="noopener">Ouroboros</a> circles the rim. Tap the head or pull it inward to start. Drag to steer toward the fruit and avoid the serpent’s body. Each fruit draws you deeper into the mandala. Every third bite lights up a kaleidoscope.</p>
   </section>
 
   <section id="keyboard" aria-labelledby="keyboard-title">

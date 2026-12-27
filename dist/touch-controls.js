@@ -48,9 +48,9 @@ export const playbackModes = {
   hold:`Hold still to build a swell and send out drips. Lift after at least ${rippleHoldDelay} ms to launch a broader wave.`
  },
  kaleidoscope: {
-  tap:'Tap to open the pattern briefly. Double-tap for a stronger bloom.',
-  drag:'Start inside the rim and drag out to open the petals or in to gather them. Start near the rim and circle to rotate and flip the mirrors.',
-  hold:'Hold still to sustain the bloom. Lift to let the motion settle. Changing Folds keeps the new symmetry applied between touches.'
+  tap:'Tap to fold the mirrors briefly.',
+  drag:'Pull toward the centre to fold the pattern. Push outward to open it, or circle the centre to turn the folds.',
+  hold:'Press to freeze the picture. Hold a fold in place and lift to resume. Change Folds to keep a new symmetry between touches.'
  },
  iris: {
   tap:`Lift within ${irisHoldDelay} ms to scatter the bright grains near your touch.`,
@@ -99,13 +99,13 @@ export const playbackModes = {
  },
  lava: {
   tap:'Pop a lobe upward.',
-  hold:'Lift a swaying bubble of material.',
-  drag:'Guide the rising lobe.'
+  hold:'Hold to lift a plume.',
+  drag:'Pull the mix along your stroke. Turn on Phone tilt to tip the whole mix.'
  },
  tiles: {
-  tap:'Bounce matching reflections across the recorded grid.',
-  hold:'Magnify the matching patch in each tile.',
-  drag:'Move a patch under your finger. Its neighbours follow in mirrored directions, even when you cross a tile edge.'
+  tap:'Tap to nudge the reflections across the grid.',
+  hold:'Press to freeze the picture. Drag to offset the tiles. Lift to resume.',
+  drag:'Slide the paint under the grid. Neighbouring tiles move in opposite directions.'
  },
  weave: {
   tap:'Pluck the crossing threads.',
@@ -133,9 +133,9 @@ export const playbackModes = {
   drag:'Comb the folds along your stroke.'
  },
  crystal: {
-  tap:'Send a strike between facets.',
-  hold:'Grow nearby tips inward.',
-  drag:'Turn the facets or drag vertically to change their depth.'
+  tap:'Tap to tilt the paired facets.',
+  hold:'Press to freeze the picture. Hold the facets at an angle and lift to resume.',
+  drag:'Drag in toward the centre or trace a circle to close the facets. Draw out to unfold them.'
  },
  solar: {
   tap:'Launch a fan of rays.',

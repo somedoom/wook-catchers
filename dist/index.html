@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=11"><link rel="stylesheet" href="paint-desk.css?v=7"><link rel="icon" href="assets/paint-desk/palette.png"><link rel="stylesheet" href="medusa.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#413168"><title>Wook Studio · Paint desk</title><link rel="stylesheet" href="studio.css?v=11"><link rel="stylesheet" href="paint-desk.css?v=8"><link rel="icon" href="assets/paint-desk/palette.png"><link rel="stylesheet" href="medusa.css"></head>
 <body class="paint-desk">
 <header class="desk-header">
- <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><div class="launchers"><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button><a class="orbit" href="orbit.html" target="_blank" rel="noopener"><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer</a><a class="ouro" href="ouroboros.html" target="_blank" rel="noopener"><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros</a></div></div>
+ <div class="title-bar"><a class="brand" href="#studio"><img src="assets/paint-desk/palette.png" alt="">Wook Studio</a><div class="title-art" aria-hidden="true"></div><div class="launchers"><button id="visitChumbii" type="button"><i class="tool-pixel jelly" aria-hidden="true"></i>Chumbii</button><a class="orbit" href="orbit.html" target="_blank" rel="noopener"><img src="assets/paint-desk/orbit.svg" alt="">Orbit Explorer</a><a class="ouro" href="ouroboros.html" target="_blank" rel="noopener"><img src="assets/paint-desk/ouroboros.svg" alt="">Ouroboros</a><a class="lights" href="lights.html" title="Navi" target="_blank" rel="noopener"><img src="assets/paint-desk/navi.svg" alt="">Navi</a></div></div>
  <div class="menu-bar"><nav aria-label="Paint desk"><a href="#canvas">Canvas</a><a href="#materials">Materials</a><a href="#effects">Effects</a><a href="#palette">Palette</a></nav><div class="menu-info"><button id="allTools" hidden>All tools</button><a id="downloadFirmware" href="firmware.html" target="_blank" rel="noopener">Download firmware</a><button id="guide">Help</button></div></div>
 </header>
 <main id="studio">
@@ -19,7 +19,7 @@
     </div>
   </div>
   <div class="take-strip" aria-label="Captured clip timeline"><div class="clip-track"><div id="clipRail"></div><span id="playhead" hidden></span></div><span id="mixHint" role="status">No take recorded</span></div>
-  <div class="deck-settings"><button id="sendLoop" disabled aria-haspopup="dialog">Send loop</button><div class="blend-setting"><span title="Only between clips">Clip blend</span><div id="blends" role="group" aria-label="Blend between clips"></div></div>
+  <div class="deck-settings"><button id="sendLoop" disabled aria-haspopup="dialog">Send loop</button><button type="button" id="openPendant" aria-haspopup="dialog">Send .bin</button><input id="pendantFile" type="file" accept=".bin" hidden><div class="blend-setting"><span title="Only between clips">Clip blend</span><div id="blends" role="group" aria-label="Blend between clips"></div></div>
   <div class="touch-setting"><button id="colourToggle" aria-expanded="false" aria-controls="colourPanel"><span class="wheel" aria-hidden="true"></span>Colour</button><span id="touchHint" hidden></span><a class="touch-guide" href="touchback.html" target="_blank" rel="noopener">Adaptive touchback</a></div></div>
   <details class="response-tools"><summary>Touch tuning</summary>
    <div id="touchTuning"></div>
@@ -38,7 +38,10 @@
  <input id="jellyBpm" type="number" value="96" min="40" max="220" step="1">
  <input id="jellyRate" aria-label="Glow tempo" type="range" min="40" max="220" value="96">
  <button id="jellyTap" type="button">Tap tempo</button>
-</div><div class="mat-colour"><label for="materialColour">Material colour</label><select id="materialColour"><option value="natural">Natural</option><option value="rainbow">Rainbow</option><option value="custom">Custom palette</option></select><span id="paletteSample" aria-hidden="true" hidden></span><div id="customPalette" hidden><div id="paletteSwatches"></div><button type="button" id="addColour">+ Add colour</button></div></div><label class="adjust brush-adjust">Material size <output for="matSize" id="matSizeValue">100%</output><input type="range" id="matSize" min="25" max="250" step="5" value="100"></label><label class="adjust brush-adjust">Stabilization <output for="stability" id="stabilityValue">35%</output><input type="range" id="stability" min="35" max="100" value="35"></label></section>
+</div><div class="mat-colour"><label for="materialColour">Material colour</label><select id="materialColour"><option value="natural">Natural</option><option value="rainbow">Rainbow</option><option value="custom">Custom palette</option></select><span id="paletteSample" aria-hidden="true" hidden></span><div id="customPalette" hidden><div id="paletteSwatches"></div><button type="button" id="addColour">+ Add colour</button></div></div>
+<label class="adjust brush-adjust">Material size <output for="matSize" id="matSizeValue">100%</output><input type="range" id="matSize" min="25" max="250" step="5" value="100"></label>
+<label class="fit-brush" title="Adapt new strokes to the material and effect. Moving the size slider turns this off."><input type="checkbox" id="fitBrush" checked>Auto size for pendant</label>
+<label class="adjust brush-adjust">Stabilization <output for="stability" id="stabilityValue">35%</output><input type="range" id="stability" min="35" max="100" value="35"></label></section>
 <section class="panel sim" id="simulator" aria-label="Device simulator"><div class="sim-top" id="canvas"><h2>Pendant canvas</h2><span class="live" id="live"><b></b>LIVE SIMULATOR</span><button class="icon" id="expand" aria-label="Expand simulator"><i data-icon="expand"></i></button></div><div class="stage" id="stage"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div><div class="medusa-window"><div id="device" class="medusa-case"><img id="shell" src="assets/medusa-front.webp" alt="Blue Medusa Compact on a rainbow pixel cord" draggable="false"><canvas class="display" id="screen" width="240" height="240" tabindex="0" aria-label="Round display. Paint with a pointer, or use arrow keys and Enter to stamp."></canvas></div></div></div><div class="stage-foot"><span><i data-icon="chip"></i>ESP32-S3</span><span id="toolStatus"><i class="tool-pixel" aria-hidden="true"></i><span id="toolName"></span></span><span id="pixelPosition">240 × 240 px</span></div><div class="sim-controls"><button id="view" title="Switch between angled and front views"><i data-icon="cube"></i><span>Front view</span></button><label id="foldLabel" class="folds">Folds <select id="folds" aria-label="Kaleidoscope symmetry folds"></select></label><label id="mirrorLabel" class="folds" hidden>Mirrors <select id="mirrorGrid" aria-label="Mirror tile grid"></select></label><span id="gesture" hidden></span><button id="reset"><i data-icon="reset"></i>Reset</button></div>
 <div class="grain-controls" id="grainControls" hidden>
  <div class="grain-bar">
@@ -89,7 +92,7 @@
   </footer>
 </dialog>
 <script type="module" src="chumbii.js"></script>
-<script type="module" src="studio.js?v=desk8"></script><link rel="stylesheet" href="pendant.css?v=4">
+<script type="module" src="studio.js?v=desk28"></script><link rel="stylesheet" href="pendant.css?v=7">
 <dialog id="exportLoop" aria-labelledby="exportTitle">
  <div class="transfer-bar"><h2 id="exportTitle">Export loop</h2><form method="dialog"><button aria-label="Close export">×</button></form></div>
  <div id="loopFile">
@@ -98,9 +101,12 @@
   <span id="fileInfo"></span>
  </div>
  <div id="exportChoices">
+  <button id="downloadPendant" type="button">Pendant .bin</button>
   <button id="downloadAnimation" type="button">Download looping PNG</button>
   <button id="downloadLoop"><img src="assets/paint-desk/disk.svg" alt="">Commands (.bin)</button>
   <button id="cacheLoop"><img src="assets/paint-desk/folder.svg" alt="">Save for firmware</button>
+  <button id="downloadProceduralLoop" hidden>Download for firmware simulator</button>
+  <a id="previewProceduralLoop" href="firmware-sim.html" target="_blank" rel="noopener" hidden>Open in firmware simulator</a>
  </div>
  <p id="exportNote" role="status"></p>
  <div id="exportSaved" hidden><a href="firmware.html#savedLoops" target="_blank" rel="noopener">Open firmware</a><button id="exportDone">Done</button></div>
@@ -119,6 +125,9 @@
 <script type="module" src="pendant.js"></script><dialog id="loopTransfer" aria-labelledby="transferTitle">
  <div class="transfer-bar"><h2 id="transferTitle">Send loop to pendant</h2></div>
  <p>Connect your pendant by USB to save this loop.</p>
+ <div class="pendant-title"><span id="pendantTitleText">Name on pendant</span>
+  <input type="text" id="pendantTitle" aria-labelledby="pendantTitleText" maxlength="96" placeholder="Optional" autocomplete="off" spellcheck="false">
+ </div>
  <progress max="1" value="0" aria-label="Transfer progress"></progress>
  <p role="status" id="loopTransferStatus"></p>
  <button id="writeLoop" disabled>Send via USB</button>

@@ -26,12 +26,15 @@ export const forms=[
 
 export function growPolyp(b,random,deck){
   const f=b.form=deck.choose(random);
-  b.colours=f.colours[random()<.5?0:1];
+  b.formIndex=forms.indexOf(f);
+  b.colourway=random()<.5?0:1;
+  b.colours=f.colours[b.colourway];
   b.rotation=random()*TAU;
   b.tilt=.72+.26*random();
   b.r=b.size*max(8,f.disc*.69);
   b.recoil=b.flash=0;
   const count=Math.round(f.count*(.93+.14*random())*(b.site ? .58 : 1));
+  b.arrangement=random.state();
   b.arms=Array.from({length:count},(_,i)=>{
     // An outer frill leaves a bare face on rock flowers. The carpet and
     // plumose forms instead fill a ruffled, lobed crown from centre to edge.
@@ -196,7 +199,7 @@ export function drawPolyp(ctx,b){
     }else{
       const radius=w*(f.bulb?1.03:f.plume ? .68 : f.green ? .53 : .39);
       dot(ctx,tx,ty,radius*(1+.36*arm.drawIn),tip);
-      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffff9c');
+      dot(ctx,tx-.21*radius,ty-.28*radius,radius*.42,'#ffffffbe');
     }
   }
   ctx.rotate(b.rotation);

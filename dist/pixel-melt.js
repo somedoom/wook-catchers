@@ -35,21 +35,46 @@ function seed(bank,raw,px,py,pixels,ids){
  const rad=1.03+.36*alpha+.08*noise,half=.88+noise*.42+.15*alpha;
  const tint=(gain,light)=>'rgb('+[r,g,b].map(v=>round(v/mass*gain+light)).join(' ')+')';
  const grad=a.createLinearGradient(0,srcY+1,0,srcY+11);
- grad.addColorStop(0,tint(.8,16));grad.addColorStop(.26,tint(1.07,48));
- grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.48,0));
+ grad.addColorStop(0,tint(.70,12));grad.addColorStop(.26,tint(1.06,67));
+ grad.addColorStop(.53,tint(1.08,2));grad.addColorStop(1,tint(.37,0));
  a.fillStyle=grad;a.beginPath();a.ellipse(srcX+17,srcY+6,9.8,5,0,0,PI*2);a.fill();
- const grain={srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
+ const grain={id,srcX,srcY,r:rad,half,x:px+tile/2,y:py+tile/2,noise,
   drag:.995-.02*max(0,lift)-.006*drift,slip:.76+.135*speed,
   alpha};
  bank.seeds.push(grain);
  return grain;
 }
-export function drawGrains(ctx,{bank,points}){
+// Pixel melt moves the grains after the original paint has been sampled.
+// Export from their final positions, including grains on the closing path.
+export function grainResponse({bank,points}){
+ const seeds=bank.seeds;
+ if(!points.length)return response(-1);
+ const first=seeds[0].id;
+ let mixed=false;
+ for(let j=0;j<points.length;j+=fields)if(seeds[j/fields].id!==first){mixed=true;break;}
+ if(!mixed)return response(first);
+ const sums=new Float32Array(40*40*4),map=new Uint8Array(40*40*3);
+ for(let j=0;j<points.length;j+=fields){
+  const x=floor(points[j]/6),y=floor(points[j+1]/6);
+  if(x<0||y<0||x>=40||y>=40)continue;
+  const g=seeds[j/fields],w=g.alpha*points[j+6],k=4*(40*y+x);
+  const [travel,lift,drift]=response(g.id);
+  sums[k]+=w;sums[k+1]+=travel*w;sums[k+2]+=lift*w;sums[k+3]+=drift*w;
+ }
+ for(let k=0,i=0;k<sums.length;k+=4,i+=3){
+  const w=sums[k]||1;
+  map[i]=round(150*sums[k+1]/w);
+  map[i+1]=round(120*(1+sums[k+2]/w));
+  map[i+2]=round(240*sums[k+3]/w);
+ }
+ return map;
+}
+export function drawGrains(ctx,{bank,points},hidden){
  const art=bank.art.canvas;
  ctx.save();
  for(let j=0,i=0;j<points.length;j+=fields,i++){
   const g=bank.seeds[i],x=points[j],y=points[j+1],a=points[j+2],loose=points[j+3],scale=points[j+6];
-  if(scale<.01)continue;
+  if(scale<.01||g.film&&hidden?.has(g.film))continue;
   if(loose<1){
    ctx.setTransform(1,0,0,1,0,0);
    ctx.globalAlpha=1-loose;
@@ -68,15 +93,15 @@ export function drawGrains(ctx,{bank,points}){
 
 export function makePixelMelt(){
  const bed=makeBed(),pending=[],grains=[];
- const recent=new Map();
+ const recent=new Map(),popped=new Set();
  let bank,previous,pose,held=false;
  function reset(){
   bank=pose=previous=null;held=false;
-  grains.length=pending.length=0;recent.clear();bed.reset();
+  grains.length=pending.length=0;recent.clear();popped.clear();bed.reset();
  }
  reset();
  function deposit(x,y,radius,now){pending.push({x,y,radius,now});}
- function sample(layer,ids){
+ function sample(layer,ids,films){
   const pixels=layer.getContext('2d').getImageData(0,0,240,240).data;
   for(const {x,y,radius,now} of pending){
    for(let row=max(0,floor((y-radius)/tile));row<min(side,(y+radius)/tile);row++)
@@ -89,6 +114,10 @@ export function makePixelMelt(){
      if(old&&(old.index<0||now-old.born<1050))continue;
      const g=seed(bank,layer,px,py,pixels,ids);
      if(!g)continue;
+     if(films){
+      for(let i=0;i<25&&!g.film;i++)g.film=films[(py+Math.floor(i/5))*240+px+i%5];
+      if(g.film)bank.hasFilms=true;
+     }
      const p={g,x:u,y:v,angle:g.noise*PI,born:now,index:-1,loose:0,vx:0,vy:0};
      grains.push(p);recent.set(key,p);
     }
@@ -102,9 +131,9 @@ export function makePixelMelt(){
    p.born=now;
   }
  }
- function draw(ctx,layer,now,ids,gravity){
+ function draw(ctx,layer,now,ids,gravity,films){
   bank??=atlas();
-  if(pending.length){sample(layer,ids);pending.length=0;}
+  if(pending.length){sample(layer,ids,films);pending.length=0;}
   const dt=previous===null?0:(now-previous)/1000;
   previous=now;
   bed.advance(dt,gravity);
@@ -127,12 +156,19 @@ export function makePixelMelt(){
     if(p.index>=0){bed.read(p.index,p);p.loose=1;}
    }
    points[k++]=p.x;points[k++]=p.y;points[k++]=p.angle;points[k++]=p.loose;
-   points[k++]=p.vx;points[k++]=p.vy;points[k++]=1;
+   points[k++]=p.vx;points[k++]=p.vy;points[k++]=g.film&&popped.has(g.film)?0:1;
   }
   pose={bank,points,gravity:{...gravity}};
   drawGrains(ctx,pose);
  }
- return {reset,deposit,reform,draw,get pose(){return pose;},get held(){return held;},get full(){return grains.length>=capacity;}};
+ function pick(p){
+  if(!bank?.hasFilms)return;
+  for(let i=grains.length-1;i>=0;i--){
+   const {g,x,y}=grains[i];
+   if(g.film&&!popped.has(g.film)&&(p.x-x)**2+(p.y-y)**2<=36)return g.film;
+  }
+ }
+ return {reset,deposit,reform,draw,pick,pop(id){popped.add(id);},get pose(){return pose;},get held(){return held;},get full(){return grains.length>=capacity;}};
 }
 
 // Continue the measured velocity at both ends. Settled grains travel along
@@ -198,12 +234,13 @@ export function makeGrainReturn(last,first,seconds){
 // bed running through wraps, then return each grain to the moving take.
 export function makeGrainTouch(output){
  const bed=makeBed();
- let finger,kick,release,pose,gravity,began;
- function reset(){finger=kick=pose=null;release=-Infinity;bed.reset();}
+ let finger,kick,release,pose,gravity,began,visible;
+ function reset(){visible=finger=kick=pose=null;release=-Infinity;bed.reset();}
  function start(p){finger=p;kick=p;release=Infinity;}
  function move(p){if(finger)finger=p;}
  function end(t){finger=null;release=t;}
- function draw(now,elapsed,frame,sensor){
+ function draw(now,elapsed,frame,sensor,hidden){
+  visible=frame;
   if(sensor)release=Infinity;
   else if(!finger&&release===Infinity)release=now;
   if(!frame||now-release>1250||pose&&pose.bank!==frame.bank){
@@ -232,9 +269,17 @@ export function makeGrainTouch(output){
   let shown=live;
   if(u>0)shown=p.length>=frame.points.length?joinGrains(live,frame,u,1):joinGrains(frame,live,1-u,1);
   output.fillStyle='black';output.fillRect(0,0,240,240);
-  drawGrains(output,shown);
+  visible=shown;drawGrains(output,shown,hidden);
   return true;
  }
  reset();
- return {reset,start,move,end,draw};
+ function hit(p,hidden){
+  if(!visible?.bank?.hasFilms)return;
+  const {bank,points}=visible;
+  for(let k=points.length-7;k>=0;k-=7){
+   const id=bank.seeds[k/7].film;
+   if(id&&!hidden.has(id)&&points[k+6]>.05&&(p.x-points[k])**2+(p.y-points[k+1])**2<=36)return id;
+  }
+ }
+ return {reset,start,move,end,draw,hit};
 }

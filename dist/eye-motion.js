@@ -67,6 +67,13 @@ export function makeEyeMotion(emit, random = Math.random) {
     pose.blink=p>=1?0:strength*closing*(2-closing)*(1-opening*opening*(3-2*opening));
     const follow=1-Math.exp(-dt*1000/(reduced?Math.max(lag,160):lag));
     pose.x+=(tx-pose.x)*follow;pose.y+=(ty-pose.y)*follow;
+    if(mode===15){
+      // Use the stored WOOK pose before its gaze and blink move the paint.
+      pose.x=Math.round(pose.x*65536)/65536;
+      pose.y=Math.round(pose.y*65536)/65536;
+      pose.blink=Math.round(pose.blink*1048576)/1048576;
+      pose.pressure=Math.round(pose.pressure*1048576)/1048576;
+    }
     const dx=pose.x-oldX,dy=pose.y-oldY, lid=pose.blink-oldBlink;
     if(Math.abs(dx)+Math.abs(dy)>.015){
       const pull=mode===16?1.65:mode===15?.84:1.2;

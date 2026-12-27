@@ -6,12 +6,14 @@ const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function generator(seed) {
-  return () => {
+  const next=() => {
     seed = (seed + 0x6d2b79f5) | 0;
     let bits = Math.imul(seed ^ seed >>> 15, seed | 1);
     bits ^= bits + Math.imul(bits ^ bits >>> 7, bits | 61);
     return ((bits ^ bits >>> 14) >>> 0) / 4294967296;
   };
+  next.state=()=>seed>>>0;
+  return next;
 }
 
 function contain(body, bounce) {
@@ -213,7 +215,14 @@ export function makeMaterialPhysics({iris=false}={}) {
     }
   }
 
-  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint, checkpoint:matter.checkpoint,
+  return {bubbles, honey, threads, bursts, pop, bodies:matter.bodies, emit, stir, paint:matter.paint,renderCheckpoint:matter.renderCheckpoint,
+    checkpoint(includeIris=false) {
+      if((iris&&!includeIris)||honey.length||threads.length)return null;
+      const state=matter.checkpoint();
+      if(!state)return null;
+      const roots=iris?[...bubbles,...state.particles].map(b=>anchors.get(b)??b):null;
+      return {...state,bubbles,bursts,time,roots};
+    },
     replaceSite(site) {
       // Iris deposits are independent. A site owns one batch of grains,
       // a single unlinked honey bead, or a film. Ink diffuses freely.
@@ -226,7 +235,9 @@ export function makeMaterialPhysics({iris=false}={}) {
     release() { lastBead = null; matter.release(); },
     advance(dt,flow=null) {
       remainder += clamp(dt, 0, .16);
-      while (remainder + 1e-9 >= STEP) { step(flow); remainder -= STEP; }
+      let steps=0;
+      while (remainder + 1e-9 >= STEP) { step(flow); remainder -= STEP; steps++; }
+      return steps;
     },
     clear() {
       bubbles.length = honey.length = threads.length = bursts.length = 0;

@@ -3,13 +3,27 @@
 const {sin,cos,min,max,PI}=Math,TAU=2*PI,bins=48;
 export function makeIrisLight(radius,ux,uy){
   const sectors=new Float32Array(bins*4),mean=new Float32Array(4);
-  const azimuth=new Float32Array(radius.length),fibre=new Float32Array(radius.length);
+  // Two 16-bit channels keep the original fibre cache size. Warp each
+  // bundle before splitting it into finer threads. The collar is anchored
+  // to those threads while its radius follows the moving pupil.
+  const azimuth=new Float32Array(radius.length);
+  const fibre=new Int16Array(radius.length),collar=new Uint16Array(radius.length);
+  function wave(t){
+    const x=t-Math.floor(t+.5);
+    return x*(8-16*Math.abs(x));
+  }
   for(let i=0;i<radius.length;i++){
-    const a=Math.atan2(uy[i],ux[i]),q=radius[i];
-    azimuth[i]=(a+PI)*bins/TAU;
-    // Nested fine fibres and broader branching bundles belonging to the iris.
-    const branch=a+.012*sin(a*23+q*6)+.006*sin(a*39-q*12);
-    fibre[i]=.45*sin(branch*91+q*4)+.32*cos(branch*177-q*7)+.23*sin(a*43+q*2);
+    const q=radius[i];
+    if(q>1)continue;
+    azimuth[i]=(Math.atan2(uy[i],ux[i])+PI)*bins/TAU;
+    const t=azimuth[i]/bins;
+    const arch=wave(9*t+.15*wave(5*t));
+    const tuft=wave(26*t+.21*arch-.52*q);
+    const split=t+.0031*tuft+.0017*wave(43*t+.86*q);
+    const ray=wave(83*split+.38*q+.055*wave(7*t+2*q));
+    const thread=wave(171*split-1.13*q+.18*ray+.085*wave(22*t-3*q));
+    fibre[i]=32767*(.32*tuft+.41*ray+.27*thread);
+    collar[i]=65535*(.31+.072*arch+.048*wave(17*t+.18*tuft)+.024*tuft+.013*thread);
   }
   function gather(src){
     sectors.fill(0);mean.fill(0);
@@ -34,29 +48,86 @@ export function makeIrisLight(radius,ux,uy){
   }
   function shade(out,src,i,j,u,mode){
     const k=i*4,q=radius[i],a=azimuth[i],b=(a|0)*4,next=(b+4)%sectors.length;
-    const mix=a-(a|0),grain=fibre[i],film=src[j+3]/255;
+    const mix=a-(a|0),grain=fibre[i]/32767,film=src[j+3]/255;
+    // A raised, ruffled collarette casts a shadow into the outer fibres.
+    // The thinner inner rim and the ridge both hug a slit as it widens.
+    const fold=u-collar[i]/65535;
+    const crest=max(0,1-16*Math.abs(fold)),shoulder=max(0,1-7*Math.abs(fold+.036));
+    const valley=max(0,1-13*Math.abs(fold-.066));
+    const ring=max(0,1-28*Math.abs(u-.060-.011*grain));
+    const raised=crest*crest*(1.07+.52*grain)+.37*shoulder+.66*ring;
+    const limb=min(1,(1-q)*6.5);
+    const cut=.065+.935*limb*limb*(3-2*limb);
     let base,texture,shine=0;
     if(mode===16){
-      const tufts=sin(16*u+grain*2.6+a*.65);
-      const rim=max(0,1-12*u);
-      base=(.55+.34*grain+.13*tufts)*(1-.65*q**6)+rim*.75;
-      texture=film*(1.04+.3*grain);
+      base=.45+.57*grain+.29*grain*grain+1.08*raised;
+      texture=film*(.81+.36*grain);
     }else if(mode===15){
       const caustic=max(0,uy[i]*.75+ux[i]*.54);
-      const arc=max(0,1-22*Math.abs(q-.87+.045*ux[i]));
-      base=.19+.1*grain+.31*u*u+.45*caustic+arc*caustic;
-      shine=caustic*caustic*arc*87+max(0,1-25*u)*65;
-      texture=film*1.19;
+      const arc=max(0,1-22*Math.abs(q-.84+.045*ux[i]));
+      base=.22+.16*grain+.19*u*u+.38*caustic+arc*caustic+.65*raised;
+      shine=caustic*caustic*arc*106+ring*24;
+      texture=film*(1.02+.13*grain);
     }else{
-      base=.08+.055*grain;
-      texture=film*1.14;
+      base=.13+.14*grain+.57*raised;
+      texture=film*1.06;
     }
-    const light=(1-.64*q**14)*(.96-.18*uy[i]);
+    const light=cut*(.87+.23*uy[i]+.06*ux[i])*(1-.51*valley)*(.14+.86*min(1,u*27));
     for(let ch=0;ch<3;ch++){
       const tint=sectors[b+ch]*(1-mix)+sectors[next+ch]*mix;
-      out[k+ch]=(base*tint*(1-film*.64)+texture*src[j+ch]+shine)*light;
+      out[k+ch]=(base*tint*(1-film*.53)+texture*src[j+ch]+shine)*light;
     }
     out[k+3]=255;
+  }
+  // Paint only the visible whites and the highlight seen through the pupil.
+  // Use the same screen-space coordinates and cubic lid as IrisRaster.h.
+  function cornea(data,eye){
+    const {x,y,r,hole,width,height,slit}=eye;
+    const size=slit?min(5,hole*.38):hole*.203;
+    const gx=x-.37*hole+(120-x)*(slit?.028:.081);
+    const gy=y-(slit?25:hole*.47)+(120-y)*.078;
+    const red=48+.52*mean[0],green=48+.52*mean[1],blue=48+.52*mean[2];
+    data.fill(0);
+    for(let i=0;i<240;i++){
+      const u=i+.5-120,p=u/width;
+      if(Math.abs(p)>=1)continue;
+      let t=(p+1)*.5;
+      for(let n=0;n<3;n++)
+        t-=(t*(1.65+t*(1.14-.79*t))-1-p)/(1.65+t*(2.28-2.37*t));
+      const h=height*3.96*t*(1-t);
+      const dx=i+.5-x,edge=dx*dx-r*r,glint=i+.5-gx;
+      const side=.97-.66*p*p;
+      const start=max(0,Math.ceil(119.5-h)),end=min(240,Math.ceil(119.5+h));
+      for(let j=start;j<end;j++){
+        const v=j+.5-120,dy=j+.5-y,k=(j*240+i)*4;
+        const outside=edge+dy*dy;
+        const lip=h-v,top=h+v;
+        if(outside>0){
+          // Shadow under the upper lid, a narrow wet edge along the lower.
+          const depth=min(1,outside/(r*27));
+          const globe=max(.08,side-.43*v*v/14400);
+          const light=globe*(.48+.52*depth)*min(1,top*.052)*min(1,lip*.114);
+          const wet=max(0,1-.48*(lip-3.4)*(lip-3.4))*min(1,top*.1)*globe*53;
+          data[k]=red*light+wet;
+          data[k+1]=green*light+wet;
+          data[k+2]=blue*light+wet;
+        }else{
+          const gyDist=j+.5-gy;
+          if(Math.abs(glint)>size*2.7||Math.abs(gyDist)>size*1.65)continue;
+          const a=(glint+.37*gyDist)/size,b=gyDist/(size*.73);
+          const d=a*a+b*b;
+          const bead=max(0,1-5*((a-1.58)**2+(b+.52)**2));
+          const glow=max(0,1-d*.218);
+          const spot=min(1,max(0,2.4-1.94*d)+.32*glow*glow+bead);
+          if(spot<=0)continue;
+          const light=spot*min(1,top*.25,lip*.25);
+          data[k]=233*light;
+          data[k+1]=251*light;
+          data[k+2]=255*light;
+        }
+        data[k+3]=255;
+      }
+    }
   }
   function finish(ctx,eye,mode,g){
     const {r,x,y,hole}=eye;
@@ -116,5 +187,5 @@ export function makeIrisLight(radius,ux,uy){
     }
     ctx.restore();
   }
-  return {gather,shade,finish,lids};
+  return {gather,shade,cornea,finish,lids};
 }

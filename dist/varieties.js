@@ -15,6 +15,7 @@ export function makeVarietyDeck(varieties){
       last=deck.pop();
       return last;
     },
+    checkpoint(){return {deck:deck.map(coat=>varieties.indexOf(coat)),last:last?varieties.indexOf(last):255};},
     reset(){deck=[];last=null;}
   };
 }

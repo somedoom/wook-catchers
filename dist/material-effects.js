@@ -12,6 +12,7 @@ export function createMaterialEffects(){
  const packed=new Uint32Array(result.data.buffer);
  let lace=0;
  const sourcePixel=new Uint16Array(SIZE*SIZE);
+ apply.sourcePixel=sourcePixel;
  apply.pick=(p,hit)=>{
    if(p.x<0||p.x>=SIZE||p.y<0||p.y>=SIZE)return;
    const i=sourcePixel[floor(p.y)*SIZE+floor(p.x)];
@@ -25,13 +26,19 @@ export function createMaterialEffects(){
   // Touch properties must use the silhouette of the displayed material.
   if(!properties)lace=foldProfile(data);
   const dst=result.data;
-  const directions=[];
-  for(let k=0;k<count;k++)directions.push([cos(k*period),sin(k*period)]);
-  for(const {x,y,a,r,pixel} of polar){
-   // All supported counts are even, so four quadrants share one projection.
-   if(x<CENTER||y<CENTER)continue;
-   const wedge=abs(a-period*Math.round(a/period));
-   const lobe=cos(count*wedge);
+  // Colour and the recorded touch map share the same folds. Only changing
+  // the mirror count changes the sector axes and their angular profile.
+  if(directions.length!==count){
+   directions.length=0;
+   for(let k=0;k<count;k++)directions.push([cos(k*period),sin(k*period)]);
+   for(let j=0;j<quadrant.length;j++){
+    const a=quadrant[j].a;
+    wedges[j]=abs(a-period*Math.round(a/period));
+    lobes[j]=cos(count*wedges[j]);
+   }
+  }
+  for(let j=0;j<quadrant.length;j++){
+   const {x,r,pixel}=quadrant[j],wedge=wedges[j],lobe=lobes[j];
    const turn=spin+(.09+.14*detail)*sin(r*.033-tilt);
    const bend=(.041+.062*detail)*lobe+(.026+.06*detail)*sin(r*.06-breathe+lace*lobe);
    const radius=r*(1+min(1,(CENTER-r)/26)*bend);
@@ -44,7 +51,9 @@ export function createMaterialEffects(){
      const sx=CENTER-.5+u*c-v*s,sy=CENTER-.5+u*s+v*c;
      const ix=floor(sx),iy=floor(sy);
      if(ix<0||iy<0||ix>=SIZE-1||iy>=SIZE-1)continue;
-     const fx=sx-ix,fy=sy-iy,at=4*(iy*SIZE+ix);
+     const at=4*(iy*SIZE+ix);
+     if(!(data[at+3]|data[at+7]|data[at+SIZE*4+3]|data[at+SIZE*4+7]))continue;
+     const fx=sx-ix,fy=sy-iy;
      const w0=(1-fx)*(1-fy)*data[at+3],w1=fx*(1-fy)*data[at+7];
      const w2=(1-fx)*fy*data[at+SIZE*4+3],w3=fx*fy*data[at+SIZE*4+7];
      const alpha=w0+w1+w2+w3;
@@ -59,7 +68,7 @@ export function createMaterialEffects(){
      left-=alpha*gain;
     }
    }
-   const opacity=1-left,light=properties?1:.95+.09*lobe;
+   const opacity=1-left,light=properties?1:.98+.16*lobe;
    const gain=opacity>0?light/opacity:0;
    dst[pixel]=red*gain;dst[pixel+1]=green*gain;dst[pixel+2]=blue*gain;dst[pixel+3]=opacity*255;
    const here=pixel>>2,across=here+SIZE-1-2*x;
@@ -75,6 +84,12 @@ export function createMaterialEffects(){
   const u=x+.5-CENTER,v=y+.5-CENTER,r=hypot(u,v);
   if(r<CENTER)polar.push({x,y,u,v,r,a:atan2(v,u),pixel:(y*SIZE+x)*4});
  }
+ // Four quadrants share the same folded projection and touch source.
+ const quadrant=polar.filter(p=>p.x>=CENTER&&p.y>=CENTER);
+ const directions=[],wedges=new Float64Array(quadrant.length),lobes=new Float64Array(quadrant.length);
+ const mirrored=new Float64Array(SIZE);
+ const sway=new Float64Array(SIZE),roll=new Float64Array(SIZE),liftY=new Float64Array(SIZE);
+ let mirrorSide=0;
  // Follow isophotes (tangents to luminance contours), as in Hertzmann's
  // painterly strokes. Average orientation on a coarse grid to avoid shimmer.
  const cols=60,light=new Float32Array(cols*cols),tx=new Float32Array(light.length),ty=new Float32Array(light.length);
@@ -87,12 +102,12 @@ export function createMaterialEffects(){
    }
    light[y*cols+x]=sum*.25;
   }
-  const direction=atan2(g.dy,g.dx);
+  const direction=atan2(g.dy,g.dx),along=cos(direction),across=sin(direction);
   for(let y=0;y<cols;y++)for(let x=0;x<cols;x++){
    const i=y*cols+x,l=light[y*cols+max(0,x-1)],r=light[y*cols+min(cols-1,x+1)];
    const u=light[max(0,y-1)*cols+x],d=light[min(cols-1,y+1)*cols+x];
    const a=r-l,b=d-u,n=hypot(a,b);
-   tx[i]=n>2?-b/n:cos(direction);ty[i]=n>2?a/n:sin(direction);
+   tx[i]=n>2?-b/n:along;ty[i]=n>2?a/n:across;
   }
  }
  // Estimate coverage and fragmentation from the live alpha silhouette.
@@ -119,7 +134,7 @@ export function createMaterialEffects(){
   }
   const width=max(3,right-left+2),height=max(3,bottom-top+2);
   return {cx:(left+right)/2,cy:(top+bottom)/2,width,height,
-   density:area/(width*height),reach:min(1,Math.sqrt(area)/90)};
+   density:area/(width*height),reach:min(1,Math.sqrt(area)/90),left,right,top,bottom,coverage:Math.round(area*255)};
  }
  function apply(layer,mode,t,fold,gesture,properties=false){
   if(!properties){sourcePixel.fill(0);apply.pose=null;}
@@ -131,20 +146,32 @@ export function createMaterialEffects(){
    return kaleidoscope(data,t,fold,properties,gesture.optics);
   }
   const shape=gesture.shape??([4,10,11,13].includes(mode)?footprint(data):null);
+  if(mode===4)apply.bloomFootprint=shape;
   const steer=((gesture.focusX??120)-120)/120,lift=((gesture.focusY??120)-120)/120;
   const pitch=.195+.055*steer;
   const period=TAU/fold;
   const tileSide=SIZE/(gesture.grid??2);
+  if(mode===7&&mirrorSide!==tileSide){
+   for(let i=0;i<SIZE;i++)mirrored[i]=mirrorAxis(i+.5,tileSide)*SIZE-.5;
+   mirrorSide=tileSide;
+  }
   // Keep the recorded axes aligned with drifting petals and facets.
   const waves=gesture.waves;
+  // Reuse the same flow samples along each row or column of the lamp.
+  if(mode===6)for(let i=0;i<SIZE;i++){
+   sway[i]=3.2*sin(i*.032+(waves?.sway??t*.56));
+   roll[i]=4*cos(i*.038-(waves?.roll??t*.52));
+   liftY[i]=2*sin(i*.04+(waves?.lift??t*.43));
+  }
   const caveTurn=mode===13?-period*(.08*sin(waves?.cave??t*.31)+steer*.27):0;
-  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape};
+  if(!properties&&mode===13)apply.pose={phase:caveTurn,fold,shape,footprint:shape};
   const gx=gesture.x,gy=gesture.y,dx=gesture.dx,dy=gesture.dy;
+  const length=mode===1?2+min(5,hypot(dx,dy)*.34):0;
   for(const {x,y,u,v,r,a,pixel} of polar){
    let sx=x,sy=y,brightness=1,opacity=1,split=0;
-   const px=x-gx,py=y-gy,dist=hypot(px,py),near=1/(1+dist*dist/1500);
    switch(mode){
    case 1:{ // Pull parallel bristles through the pigment and mix adjacent fibers.
+    const dist=hypot(x-gx,y-gy),near=1/(1+dist*dist/1500);
     const cell=(y>>2)*cols+(x>>2),along=tx[cell],across=ty[cell];
     const bristle=sin((y*along-x*across)*1.6)*.68;
     sx-=dx*near*1.35+across*bristle;sy-=dy*near*1.35-along*bristle;
@@ -171,16 +198,15 @@ export function createMaterialEffects(){
     if(q>1||abs(petal)>span){out[pixel+3]=0;continue;}
     sx=shape.cx+shape.width*petal/(2*span);
     sy=shape.cy+shape.height*(q-.5)*(inner?-1:1);
-    brightness=.81+.35*(1-abs(petal)/span)+.14*cos(q*11+t);
+    brightness=.74+.50*(1-abs(petal)/span)+.16*cos(q*11+t);
     break;
    }
    case 6:{
-    sx+=3.2*sin(y*.032+(waves?.sway??t*.56))+1.7*cos(x*.035+y*.02);
-    sy+=4*cos(x*.038-(waves?.roll??t*.52))+2*sin(y*.04+(waves?.lift??t*.43));break;
+    sx+=sway[y]+1.7*cos(x*.035+y*.02);
+    sy+=roll[x]+liftY[y];break;
    }
    case 7:{
-    sx=mirrorAxis(x+.5,tileSide)*SIZE-.5;
-    sy=mirrorAxis(y+.5,tileSide)*SIZE-.5;
+    sx=mirrored[x];sy=mirrored[y];
     break;
    }
    case 8:{
@@ -236,12 +262,13 @@ export function createMaterialEffects(){
     sy=shape.cy+shape.height*(bevel-.5);
     const shine=cos(a-(waves?.shine??t*.42)-steer*2.5+Math.sign(side)*.85);
     brightness=(face?.76:1.06)+.28*shine+.12*(1-bevel);
-    if(abs(depth-bevel)<.018)brightness*=1.35;
+    brightness*=1+.51*max(0,1-abs(depth-bevel)*26);
     break;
    }
    case 14:{
-    const flare=1-.57*(.5+.5*cos(9*a+(waves?.flare??t*.4)))**3*(.5+.5*sin((waves?.pulse??t*3.2)-r*.026));
-    sx=CENTER+u*flare;sy=CENTER+v*flare;brightness=1+.18*(1-flare)*4;break;
+    const ray=.5+.5*cos(9*a+(waves?.flare??t*.4));
+    const flare=1-.57*ray*ray*ray*(.5+.5*sin((waves?.pulse??t*3.2)-r*.026));
+    sx=CENTER+u*flare;sy=CENTER+v*flare;brightness=.97+(1-flare)*1.04;break;
    }
    }
    // Bilinear interpolation prevents holes at curved boundaries. Premultiplying
@@ -249,7 +276,13 @@ export function createMaterialEffects(){
    const ix=floor(sx),iy=floor(sy);
    if(ix<0||iy<0||ix>=SIZE-1||iy>=SIZE-1){out[pixel+3]=0;continue;}
    if(!properties)sourcePixel[pixel>>2]=iy*SIZE+ix;
-   const at=(iy*SIZE+ix)*4,fx=sx-ix,fy=sy-iy;
+   const at=(iy*SIZE+ix)*4;
+   // Preserve the hit target even in transparent gaps. Empty neighbourhoods
+   // need no colour interpolation on either the visible or the response pass.
+   if(!(data[at+3]|data[at+7]|data[at+SIZE*4+3]|data[at+SIZE*4+7])){
+    out[pixel+3]=0;continue;
+   }
+   const fx=sx-ix,fy=sy-iy;
    const w0=(1-fx)*(1-fy)*data[at+3],w1=fx*(1-fy)*data[at+7];
    const w2=(1-fx)*fy*data[at+SIZE*4+3],w3=fx*fy*data[at+SIZE*4+7];
    const alpha=w0+w1+w2+w3;out[pixel+3]=alpha*opacity;
@@ -259,7 +292,6 @@ export function createMaterialEffects(){
     let value=(data[q]*w0+data[q+4]*w1+data[q+SIZE*4]*w2+data[q+SIZE*4+4]*w3)/alpha;
     if(!properties&&(mode===1||split)){
      const cell=(y>>2)*cols+(x>>2);
-     const length=2+min(5,hypot(dx,dy)*.34);
      const ox=mode===1?Math.round(tx[cell]*length):Math.round((c-1)*split);
      const oy=mode===1?Math.round(ty[cell]*length):0;
      const neighbor=(max(0,min(SIZE-1,iy+oy))*SIZE+max(0,min(SIZE-1,ix+ox)))*4;

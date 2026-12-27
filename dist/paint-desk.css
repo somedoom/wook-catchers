@@ -99,6 +99,8 @@
 .paint-desk .mat-colour select,.paint-desk .folds select,.paint-desk .save-palette input,.paint-desk #jellyBpm {background: #fffcf2;border: 1px solid #968c97;border-radius: 0;color: var(--ink)}
 .paint-desk input[type=range] {accent-color: #695199}
 .paint-desk .adjust output {font-weight: 600}
+.paint-desk .fit-brush {display:flex;gap:5px;align-items:center;min-height:28px;font-size:12px;cursor:pointer}
+.paint-desk #fitBrush {margin:0;flex:none;accent-color:var(--purple)}
 .paint-desk .free-mode {margin: 0;padding: 7px 8px;font-size: 14px;min-height: 35px}
 .paint-desk #effectShelf :is(.free-mode,.bank,.mode)[aria-pressed=true] {color: #35294b;background: #ddcef0;border-color: #6c5582}
 .paint-desk .banks {grid-template-columns: repeat(3,1fr);border: none;background: none;border-radius: 0;margin: 8px 0 6px;padding: 0;gap: 3px}
@@ -297,6 +299,7 @@ body[data-view=palette] #palettePresets i {height:22px}
 .launchers img{width:32px;height:32px;image-rendering:pixelated}
 .launchers .orbit{background:#fce49e}
 .launchers .ouro{background:#edcdfb}
+.launchers .lights{background:#bce9ff}
 .launchers a:hover,.paint-desk #visitChumbii:hover{filter:brightness(1.08)}
 .launchers a:active,.paint-desk #visitChumbii:active{box-shadow:var(--sink)}
 @media(max-width:1020px){
@@ -307,7 +310,7 @@ body[data-view=palette] #palettePresets i {height:22px}
 @media(max-width:820px){
  .title-bar{flex-wrap:wrap;gap:5px;padding:4px}
  .title-bar .brand{font-size:18px}
- .launchers{width:100%;display:grid;grid-template-columns:1fr 1.35fr 1.12fr;gap:4px}
+ .launchers{width:100%;display:grid;grid-template-columns:1fr 1.35fr 1.12fr .9fr;gap:4px}
  .launchers a,.paint-desk #visitChumbii{padding:3px 1px;min-height:36px}
 }
 @media(max-width:470px){
@@ -315,6 +318,7 @@ body[data-view=palette] #palettePresets i {height:22px}
  .launchers img{width:22px;height:22px}
  .paint-desk .launchers .tool-pixel.jelly{--icon-size:24px}
 }
-@media(max-width:374px){
- .launchers a,.paint-desk #visitChumbii{flex-direction:column;gap:1px}
+@media(max-width:545px){
+ .launchers{grid-template-columns:1fr 1fr}
+ .launchers a,.paint-desk #visitChumbii{font-size:12px;gap:4px;min-height:39px}
 }

@@ -79,6 +79,23 @@ function clipIris(ctx,eye){
   ctx.clip(path,'evenodd');
 }
 
+let sampledClip;
+export function samplesIrisClip(){
+  if(sampledClip!==undefined)return sampledClip;
+  // A transformed Canvas image can switch to sampled clipping even when
+  // vector draws on the same destination use analytic coverage.
+  const out=document.createElement('canvas'),src=document.createElement('canvas');
+  out.width=out.height=48;src.width=src.height=80;
+  const ctx=out.getContext('2d',{willReadFrequently:true}),paint=src.getContext('2d');
+  const white=paint.createImageData(80,80);white.data.fill(255);paint.putImageData(white,0,0);
+  const ring=new Path2D(),inner=20.247081771;
+  ring.arc(24,24,24,0,TAU);ring.closePath();
+  ring.moveTo(24+inner,24);ring.arc(24,24,inner,0,TAU);ring.closePath();
+  ctx.clip(ring,'evenodd');ctx.drawImage(src,0,0,48,48);
+  sampledClip=ctx.getImageData(33,6,1,1).data[3]===128&&ctx.getImageData(6,14,1,1).data[3]===128;
+  return sampledClip;
+}
+
 export function makeIrisView(){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;
   const brush=canvas.getContext('2d'),image=brush.createImageData(SIZE,SIZE);
@@ -121,7 +138,14 @@ export function makeIrisView(){
   return function draw(ctx,layer,mode,eye,properties=false,gesture){
     const lit=!properties&&(mode===5||mode===15||mode===16);
     if(!project(layer,eye,mode,lit))return;
-    if(lit)light.lids(ctx,eye,mode);
+    if(lit){
+      // Projection has copied the lens to its own canvas. Reuse both the
+      // image bytes and the rotated-source canvas for the corneal light.
+      light.cornea(image.data,eye);
+      ring.putImageData(image,0,0);
+      ctx.drawImage(surround,0,0);
+      light.lids(ctx,eye,mode);
+    }
     ctx.save();
     if(mode===17){
       // Each facet is a separate eye. Its pupil tracks the gaze locally.

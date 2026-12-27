@@ -1,3 +1,4 @@
+import {captureFilms,grainFilms,parcelFilms} from './loop-bubbles.js';
 import {FPS,captureFrame} from './loops.js';
 import {secondsPerStop} from './material-colour.js';
 import {grade} from './colour.js';
@@ -30,7 +31,7 @@ function snapshot(body){
 }
 export function bookmark(sim,mode,fold,time,beat,gesture,colour,profile,transition){
  const {x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye}=gesture;
- return {...sim.checkpoint(),paint:sim.paint,mode,fold,time,beat,grid,profile,transition,
+ return {...sim.renderCheckpoint(),paint:sim.paint,mode,fold,time,beat,grid,profile,transition,
    x,y,colour:{...colour},hand:{x,y,dx,dy,focusX,focusY,grid,engagement,held,scatter,eye:{...eye}},
    bodies:sim.bodies.map(snapshot),bubbles:sim.bubbles.map(snapshot),bursts:sim.bursts.map(snapshot)};
 }
@@ -165,7 +166,7 @@ function makeReturnPainter(a,b,seconds,light){
   colour.hue=cyclic(a.colour.hue,b.colour.hue,s,360);
   grade(ctx,colour);
   const pose=mode===7?{grid:a.grid}:mode===0?{fold}:warp.pose;
-  return {mode,fold,pose,beat,profile:response(pigment,(target,layer)=>draw(target,layer,true)),
+  return {mode,fold,pose,beat,films:captureFilms(pigment,mode,warp,eye),grid:a.grid,scatter:hand.scatter,profile:response(pigment,(target,layer)=>draw(target,layer,true)),
     pupil:eye&&{x:eye.x,y:eye.y},particles:mode===5?particleFrame(sim,eye):null};
  };
 }
@@ -215,7 +216,7 @@ export async function closeTake(list,last,first,light,remember){
    const colour=numeric(last.colour,first.colour,ease(t));
    colour.hue=cyclic(last.colour.hue,first.colour.hue,ease(t),360);
    grade(target,colour);
-   return {mode:9,fold:last.fold,pose};
+   return {mode:9,fold:last.fold,grid:last.grid,pose,films:grainFilms(pose)};
   };
  }else if(compatible)paint=makeReturnPainter(last,first,seconds,light);
  else{
@@ -227,7 +228,7 @@ export async function closeTake(list,last,first,light,remember){
    image.data.fill(0);move(t,image.data);
    for(let k=3;k<image.data.length;k+=4)image.data[k]=255;
    target.putImageData(image,0,0);
-   return t<.5?last:first;
+   return {...(t<.5?last:first),films:parcelFilms(move.films)};
   };
  }
  const clip=list.at(-1).clip,frames=[];

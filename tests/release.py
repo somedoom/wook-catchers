@@ -97,6 +97,7 @@ def check_kaleidoscope(page):
         }
         if(visible<200||contrast<20)throw Error('Missing koi or coat colour '+[visible,contrast]);
       }
+      const opening=pixels(render(4));
       for(const count of foldCounts){
         const pattern=pixels(render(count)),map=pixels(render(count,true));
         verify(pattern,count);
@@ -106,6 +107,8 @@ def check_kaleidoscope(page):
         const at=pick(i%240);
         if(!at||pick(239-i%240)!==at||!raw[4*at+3])throw Error('Mirrors target different fish');
       }
+      const restored=pixels(render(4));
+      if(opening.some((v,i)=>v!==restored[i]))throw Error('Stale fold after changing mirror count');
       frame.fillStyle='black';frame.fillRect(0,0,240,240);
       frame.drawImage(render(4),0,0);
       const touch=createPlaybackTouch(replay);
@@ -410,6 +413,30 @@ def check_eye_materials(page):
         pose.blink=.98;
         if(render(mode,'#ff1010').area>red.area*.3)throw Error('Blink left iris exposed');
         pose.blink=0;
+        // Follow the bright reflection within the pupil, away from the
+        // other highlights on the iris. The glint should trail the gaze.
+        const glint=x=>{
+          const lens=irisGeometry(mode,{...pose,x},0,false);
+          view.clearRect(0,0,240,240);
+          project(view,paint.canvas,mode,lens,false,{eye:pose,scatter:1});
+          const pixels=view.getImageData(0,0,240,240).data;
+          const white=4*(120*240+Math.floor(120+(lens.r+lens.width)/2));
+          if(x===120&&pixels[white]<=pixels[white+2])throw Error('Eye lost its tinted whites');
+          if(pixels[(120*240+x)*4+3])throw Error('Reflection obscured pupil centre');
+          let sum=0,n=0;
+          for(let y=120-(lens.slit?40:lens.hole);y<120;y++)
+            for(let i=x-lens.hole;i<x;i++){
+              const j=(y*240+i)*4;
+              if(pixels[j]>=210&&pixels[j+2]>=220){sum+=i;n++;}
+            }
+          view.clearRect(0,0,240,240);
+          project(view,paint.canvas,mode,lens,true);
+          const mask=view.getImageData(0,0,240,240).data;
+          if((x===120&&mask[white+3])||mask[(120*240+x)*4+3])throw Error('Cornea changed touch mask');
+          return sum/n;
+        };
+        const travel=glint(150)-glint(120);
+        if(!(travel>20&&travel<30))throw Error('Pupil glint lost parallax in eye '+mode+' '+travel);
       }
       const glass=irisGeometry(15,pose,0,false);
       const resting=irisInput(175,120,glass,15,true);
@@ -425,7 +452,7 @@ def check_eye_materials(page):
       const flow=makeModeFlow(),speed=scatter=>flow.set(5,0,10,{eye:pose,scatter}).sample(160,120).x;
       if(speed(2)-speed(0)<100)throw Error('Iris scatter has no effect');
     }""")
-    print("PASS material-driven eyes, blinks, slit tracking, focus and scatter", flush=True)
+    print("PASS material-driven eyes, tinted whites, glint parallax, masks, blinks, slit tracking, focus and scatter", flush=True)
 
 
 def check_chumbii(page):
@@ -867,6 +894,14 @@ def smoke(url):
         q("#view").click()
         check_koi(page)
         check_kaleidoscope(page)
+        from flat_mirrors import check_flat_mirrors, check_mirror_freeze
+        check_flat_mirrors(page)
+        check_mirror_freeze(page)
+        from bubble_playback import check_bubble_playback, check_film_projections
+        check_bubble_playback(page)
+        check_film_projections(page)
+        from fluid_motion import check_fluid_motion
+        check_fluid_motion(page)
         check_plasma_and_moss(page)
         check_anemones_and_lava(page)
         assert q("#modeCount").inner_text() == "12"
@@ -952,8 +987,12 @@ def smoke(url):
         assert q("#palettePresets [aria-pressed=true]").count() == 0
         q("#materialColour").select_option("natural")
         check_chumbii(page)
+        from lights import check_lights
+        check_lights(browser, url)
         from pendant import check_pendant
         check_pendant(browser, url)
+        from paint_fit import check_paint_fit
+        check_paint_fit(browser, url)
         from loop_usb import check_loop_usb
         from pixel_melt import check_pixel_melt
         check_pixel_melt(browser, url)

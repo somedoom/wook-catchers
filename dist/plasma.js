@@ -44,7 +44,7 @@ function streamer(ctx,b,x,y,seed,strength,bridge,root,tip){
   ctx.globalAlpha=strength*.55;ctx.lineWidth=.75*width;ctx.stroke(forks);
   for(const [spread,opacity] of [[8,.074],[4,.17],[1.8,.74],[.66,.92]]){
     ctx.globalAlpha=opacity*strength;ctx.lineWidth=spread*width;
-    if(spread<1)ctx.strokeStyle='#fff6ff';
+    if(spread<1)ctx.strokeStyle='#e9ffff';
     ctx.stroke(path);
   }
   glow(ctx,x,y,7*width,tip,strength*.81);
@@ -55,8 +55,8 @@ function streamer(ctx,b,x,y,seed,strength,bridge,root,tip){
 
 export function drawPlasma(ctx,b,index,poles){
   const tint=tintNow(b.tint);
-  const root=tint?hex(tint):'#5665ff';
-  const tip=b.tint?.palette?hex(colourAt(b.tint.palette,b.tint.offset+1)):tint?root:'#ff398d';
+  const root=tint?hex(tint):'#425eff';
+  const tip=b.tint?.palette?hex(colourAt(b.tint.palette,b.tint.offset+1)):tint?root:'#ff228d';
   const t=b.age,s=b.size,p=b.phase;
   const birth=.23+.77*(1-exp(-t*11));
   const count=b.site?2:2+10/(1+2*b.density);

@@ -2,6 +2,162 @@
 
 Wook Studio downloads `wook_loop.bin` from **Export → Commands (.bin)**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
+## Sampled iris clipping, version 28
+
+A capture using Particle Iris, Glass Eye or Feline Gaze uses version 28 when Studio detects sampled clipping for the transformed iris image. The file keeps the version 27 checkpoint and clip command layout. The version selects four rotated subpixel samples for the lid and iris paths at replay. The sample locations within a display pixel are (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875). The lens image remains procedural. Software-clipped captures continue to use the same version they used before this change, and their edges are rendered with the existing analytic approximation.
+
+## Moon Jellies, version 27
+
+Moon Jellies use material ID 18. The tagged `SNP2` particle record contains position X and Y, radius, X and Y velocity, phase, age, size, angle, turn, spin, swim phase, period, pitch and hue as fifteen binary64 values. Append the arm count (nine for a dish, five at an iris site) and pending retirement flag. Each arm has its phase and resting segment length in binary64, then thirteen nodes. Each node stores X and Y and the previous X and Y in binary32. End the body with its tagged tint. All fields are little-endian.
+
+After each population's Koi and Anemone deck records, append the jelly stroke tip ordinal or 65,535, followed by the count of pending jets, both unsigned 16-bit integers. Each jet has X, Y, X and Y velocity and radius in binary64. After the last population, write the opening glow phase as a binary64 fraction of a beat. Opcode 55 releases the Moon Jelly brush stroke. Opcode 56 carries the drawn glow phase as an unsigned 24-bit beat fraction in units of 1/16,777,216. It is applied in render order, including before mode-specific sampling and at retained effect layers.
+
+The first cue of every authored clip is opcode 57. Its first byte gives the overlap with the next clip, including wrap. The other bytes are zero. The overlap is 0–16 and at most a third of either adjacent clip. Studio uses the same circular glow-phase distance and length penalty for its preview and the exported overlap. A hidden procedural lead-in carries drawing state but has no overlap cue.
+
+## Anemones, version 26
+
+Anemones use material ID 20. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, size, beat, rotation, tilt, recoil and flash as fifteen little-endian binary64 values. Append the 32-bit generator state for the arm arrangement, the form index (0–7 in Studio's ordering), its natural colourway (0 or 1), the arm count and the pending retirement flag. Then write six little-endian binary32 values per arm in order: swing, swing velocity, tip angle, tip velocity, retraction and impact. End with the standard tagged tint. Playback generates the arm lengths, widths, curvature and spacing from the seed and renders the disc, arms and highlights from the live joints.
+
+For each saved population, write the Koi deck record described for v25, followed by the Anemone deck and tip with the same layout and form indices 0–7. The main dish comes first, followed by the iris if its surface is present. Opcode 55 also releases the Anemone brush tip. Tapping a crown retracts it, dragging applies brush forces, and Koi or Lava contacts bend nearby arms. The dish keeps 24 live crowns. Particle Iris can keep one per site.
+
+## Koi, version 25
+
+Koi use material ID 19. The tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, anchor X and Y, age, angle, size, tail beat, cruise speed, bank rate and the two components of the schooling impulse in that order as sixteen little-endian binary64 values. Append the 32-bit generator state at the start of the markings, an eight-bit coat index (0–15 in Studio’s natural ordering or 255 for a tinted fish), and a flag byte. Bit 0 records a tinted fish’s wrap pattern and bit 1 marks pending retirement. Then write the standard tagged tint. Particle Iris sites accept one koi per site and use the same position records as other anchored materials.
+
+At the end of the checkpoint, append the main dish’s coat deck followed by the iris deck if its live surface was saved. Each deck starts with the eight-bit count of remaining coats and the last dealt coat, or 255 if none was dealt. Write each remaining coat as one byte in deck order, with the next coat at the end. End with the two-byte ordinal of the current koi brush tip in the population, or 65,535 after release. Opcode 55 releases the Koi stroke in the same way it releases a Plasma stroke. The replay generates each fish’s fins, scalloped markings, scales and reflected light from its state and live palette.
+
+## Plasma, version 24
+
+Plasma uses material ID 13. Its tagged `SNP2` particle record stores position X and Y, radius, velocity X and Y, phase, anchor X and Y, age, size, power, focus X and Y, local density, warmth and the last discharge endpoint X and Y as seventeen little-endian binary64 values. Append the earlier linked pole’s zero-based 16-bit index among the Plasma poles in the same population. Use 65,535 for an unlinked pole. In the following byte, bit 0 marks a present discharge and bit 1 marks a pole awaiting retirement. Then write the standard tagged tint.
+
+Opcode 55 ends the current paint stroke for a Plasma brush link. Bit 0 in its first byte releases the main dish, and bit 1 releases Prism Bloom’s separate brush. At least one bit is set and the remaining two bytes are zero. Each iris site starts its own stroke. The playback solver reconnects live poles, exchanges momentum with other material, and generates the bright channels, forks and sparks from their state. The checkpoint and event stream share the 256 KiB file limit.
+
+## Moss Gel, version 23
+
+Moss Gel uses material ID 10. Its tagged `SNP2` particle record stores X, Y, radius, X velocity, Y velocity, phase, root X, root Y, age, size, reach, lean, press, squash, compression rate and charge as sixteen little-endian binary64 values. Write a byte for the dew capsule, zero or one, followed by the standard tagged tint. An iris site can also use ID 10. Its attachment uses the same position record as the other anchored materials.
+
+Version 23 restores the planted clumps at arming and applies the recorded brush contacts and physics steps. Replay grows the stems from their roots and renders the leaves and dew from the plant’s state. A take with existing moss uses version 23 when another brush is selected at arming. The opening state and event stream share the 256 KiB file limit.
+
+## Sea Foam, version 22
+
+Sea Foam uses material ID 17 in brush cues, iris site recipes and tagged `SNP2` particle records. Each existing foam film stores its X and Y position, radius, X and Y velocity, phase, age, warmth, angle and aspect as ten little-endian binary64 values, followed by the tagged tint. The fields describe the live raft at arming. The simulator advances its drainage, soft contacts and flow using the recorded physics cues. The height field and lighting are rendered during playback.
+
+A take with Sea Foam in the opening checkpoint uses version 22 even if a different brush is selected at arming. Capture with an existing Prism Bloom or Pixel Melt history can use the hidden first clip from version 21.
+
+## Ink Drop, version 21
+
+Ink Drop uses material ID 5 and the tagged `SNP2` checkpoint. When recording begins with no prior ink, the checkpoint captures the scene at arming. Replay generates the water velocity, pressure, dye, palette phases and wisps from the brush commands and recorded physics steps. Existing ink uses a checkpoint taken before the paint began and a hidden first clip that rebuilds the opening scene from its brush history. This includes material and mode changes and the existing drawing cues for retained Prism Bloom rings and Pixel Melt tiles.
+
+Header byte 11 is zero for an armed checkpoint and two for a take with a hidden first clip. The hidden clip still has length one and carries no display opcode. Version 21 accepts a hidden first clip starting in any supported mode and allows mode changes inside it. The visible timeline starts immediately after the hidden clip and still uses the version 14 display cues. The same hidden commands run again when the replay starts over. The simulation commands and opening checkpoint share the 256 KiB ceiling.
+
+## Prism Bloom, version 20
+
+Takes that use Prism Bloom (mode 4) use the version 19 tagged checkpoint. Header byte 11 can mark a hidden first clip as in Pixel Melt. For a take that starts with existing rings, the opening checkpoint stores the dish from when Prism Bloom began. The hidden clip replays the paint, timing, and hidden draw cues that formed those rings, including a seal when a previous recording stopped. The same ring state is reconstructed when seeking back or wrapping the loop.
+
+| Opcode | Arguments | Action |
+| ---: | --- | --- |
+| 49 | Unsigned little-endian 24-bit inner radius at 65,536 units per pixel | Open the first ring at zero using the main paint dish. A positive inner radius opens a fresh outer paint dish and offsets its phase by half a petal. |
+| 50 | Three zero bytes | Unseal the active ring on a brush stroke. |
+| 51 | Substeps, flags, reserved zero | Advance the active ring using zero through ten independent physics substeps. Bit 0 enables contraction over the current clock interval. Bit 1 marks a sealed ring, which has zero substeps. Write this cue immediately before the main physics cue. |
+| 52 | Plane followed by two zero bytes | Rebuild the active layer on plane 0 for color or plane 1 for touch response. Write the ring's footprint as opcodes 32 through 34 immediately before this cue. |
+| 53 | Three zero bytes | Seal the active ring as capture stops. |
+| 54 | X, Y and radius | Pop a film in the outer paint dish using the same coordinate bounds as the main dish pop. |
+
+The simulator renders each layer from the live pigments and ring geometry. The file carries no rendered layer, frame, or material response image.
+
+## Particle Iris, version 19
+
+Takes that use Particle Iris (mode 5) use the tagged iris checkpoint and site commands from version 18. An opening Particle Iris pose uses the four eye fields from version 17. Opcode 47 follows the eye-focus cue inside a physics batch. It stores the live scatter strength after applying the selected scatter setting. Opcode 48 carries the same quantity at draw time, so a change to the setting can affect the rendered grains without shifting a prior simulation step. Both fields are unsigned little-endian 24-bit values at 1,048,576 units per whole value and may range from zero to two.
+
+The renderer rebuilds the illuminated grain rings and the current field from those inputs. In playback, group the generated films and foil by their projected shapes before displacing their light under a tap, hold, or drag. Preset packs contain particle recipes and recorded inputs without storing rendered pixels or the playback touch field.
+
+## Feline Gaze, version 18
+
+Takes using Feline Gaze (mode 16) use the tagged `SNP2` checkpoint. An opening Feline pose uses the four fields from version 17. All version 18 checkpoints also append the iris state. Byte 0 means no sites, 1 means seeded sites awaiting their first draw, and 2 means seeded sites with a running particle bed.
+
+After state 1 or 2, store the site clock and refresh accumulator as binary64 seconds, then a byte for the refresh cursor. Store all 51 site recipes in order, each with material, unsigned little-endian 32-bit seed, binary64 scale, the standard tagged tint, and binary64 last replacement time. State 2 then carries the bed’s binary64 physics time, soap-film and spray counts as bytes, a 16-bit particle count, and the byte for shared current. Follow with the corresponding film, spray, and tagged particle records and current data. At the end, append the site ID and two binary64 anchor coordinates for each film and then each particle, in population order.
+
+Opcode 44 announces initial creation of the field. Opcode 45 supplies the independent substep count, from zero through ten, before the main dish’s physics opcode. Opcodes 40 through 43 carry the eye state. Opcode 46 removes the soap film at the exact iris site in its first byte and leaves the other two bytes zero. Seeded site emission, local replacements and the anchor motion reconstruct the iris, with no raster textures in the file. The round iris and pointed slit are reconstructed during playback. A Pixel Melt prelude can remain present when a take also uses Feline Gaze.
+
+## Glass Eye, version 17
+
+Takes that use Glass Eye (mode 15) use version 17. When the saved checkpoint is in Glass Eye, append four little-endian binary64 values in this order: pupil X, pupil Y, blink amplitude and focus. X is between 77 and 163, Y is between 91 and 149, and blink and focus are between zero and one.
+
+A timed physics batch can end its input cues with four consecutive pose opcodes before opcode 23. Opcode 40 is pupil X and opcode 41 is pupil Y, each an unsigned little-endian 24-bit value at 65,536 units per pixel. Opcode 42 is blink amplitude and opcode 43 is focus, each at 1,048,576 units per whole value. These cues drive the lens projection, the gaze-linked current, and the fluid displacement as the lids open and close. Painted lens color and reflections are generated during playback. Header byte 11 keeps the armed checkpoint and Pixel Melt history behavior from version 16.
+
+## Pixel Melt, version 16
+
+Takes that use Pixel Melt (mode 9) use version 16. The checkpoint belongs to arming, or to entering Pixel Melt when the take opens with tiles already on the dish. Opcode 37 records the draw time in unsigned hundredths of a millisecond since the procedural capture began. Opcode 38 packs the left, top, exclusive right and exclusive bottom tile indices in four consecutive six-bit fields, with the left index in the least significant bits. It follows the draw time and can repeat in consecutive range and birth pairs. Opcode 39 carries the birth time in the same units. A range identifies which four-pixel tiles are eligible for sampling. Recreate each tile's texture, coverage and average color from the procedural paint at that draw, then use its age and column to place its fall, trails and landing on the circular rim. The response plane samples material properties through the same geometry. The file carries no tile images.
+
+Header byte 11 is zero for an armed checkpoint with an empty melt surface. A value of two marks a hidden first clip with length one. Its commands reconstruct the paint and tiles before capture started. This clip has no display cue, uses the same clock as the visible clips, and does not count toward the playback timeline. The visible clips still carry one captured display cue per recorded tick. Rebuild the hidden clip after seeking backwards or wrapping. The prelude and visible commands share the 256 KiB file limit.
+
+## Vortex, version 15
+
+Takes that use Vortex (mode 3) use version 15. Every captured tick includes a display cue as in version 14, including takes with no live fade. The checkpoint uses the same footer and particle layouts. If its saved mode is Vortex, append five little-endian binary64 values after the shared current data, in order: center X, center Y, spin, target spin and inward pull. Append one byte indicating whether the current stroke moves the center. Check that the center is within 78 pixels of the display center, both spin values are within ±2.7, the pull is between 0 and 1, and the last byte is 0 or 1.
+
+Opcode 36 reserves three zero bytes and precedes the optional brush coordinate residuals and a Vortex stamp. It marks a stationary dab during an existing contact so that the stamp leaves the drag behavior intact. An ordinary stamp chooses between moving the center or spinning the current based on the contact position. Line cues move the center or change the target spin. Advance the current before the material solver at each recorded physics substep. Entering Vortex from another mode resets its current.
+
+## Live effect fades, version 14
+
+A procedural take with a live effect or mirror-grid fade uses version 14. Render the earlier displayed scene from the recorded physics and display cues, then use it as the outgoing source for Studio’s fade. A second change during a fade freezes the composite already on the display. Apply this live fade before the selected clip overlap and playback touchback.
+
+Opcode 35 carries the eased fade progress as an unsigned little-endian 16-bit value. A value of 65,535 shows the new scene alone. Bit 0 of the remaining byte freezes this display for later fades. Bit 1 marks a captured frame. Bit 2 enables Studio’s expansion of the fading source by up to 2.4 pixels per side. Reduced-motion captures leave bit 2 clear. Each recorded tick ends with exactly one captured display cue. A cue with both bits 0 and 1 serves as both the captured frame and the next fade’s source. A cue with incomplete progress requires a prior frozen display.
+
+Version 14 keeps the version 13 checkpoint and timing layouts. Header byte 11 is zero for a checkpoint taken when capture is armed, before any recorded cues are applied. A value of one uses the first captured display as the checkpoint when the arming state was unavailable. In that case the first display must have no active fade, and its simulation cues are consumed without stepping the restored state. The renderer rebuilds the frozen displays during rewind. The file contains no frame images.
+
+## Lava particles, version 13
+
+The firmware-simulator download uses version 13 when a take contains Lava. It preserves version 12 timing and brush inputs. A first-frame checkpoint containing Lava uses the `SNP2` footer magic to identify the tagged particle layout. A take that introduces Lava after its starting frame may still use an `SNP1` checkpoint.
+
+In `SNP2`, the palette count, active palette index and each tint’s palette index are unsigned little-endian 16-bit values. This allows up to 302 simultaneous palette tracks. Use an unsigned 16-bit count for the combined particle population, up to 440. Preserve the particle order so retirement and mixed contacts match Studio. Each entry starts with one material byte followed by its fields and tint.
+
+| Material | Binary64 fields before the tint |
+| --- | --- |
+| Glitter (4) | X, Y, radius, X velocity, Y velocity, angle, spin, phase and age |
+| Lava (6) | X, Y, radius, X velocity, Y velocity, phase, warmth, X advection and Y advection |
+
+Soap films, bursts, the shared current and the rest of the checkpoint use the same layouts as version 11. Lava motion, temperature and tint generate the visible surface at playback. Only simulation inputs and state are stored in the file.
+
+## Procedural input timing, version 12
+
+The firmware-simulator download uses version 12. It keeps the version 11 starting checkpoint, then records Studio’s physics updates and fractional pointer inputs in their original order within the 12 Hz clips. Studio’s frame player and USB transfer keep their existing formats.
+
+| Opcode | Arguments | Action |
+| ---: | --- | --- |
+| 22 | Unsigned little-endian 24-bit integer | Advance the palette clock by this many 10 ns units, up to 0.16 seconds. |
+| 23 | Substep count, advance-flow flag, reserved zero | Run 1–10 fixed 60 Hz physics steps with the current mode and flow time. If the advance-flow flag is 1, increment the flow clock by the interval from opcode 22 after the substeps. |
+| 24 | X, Y and pressure residual high bytes | Supply the upper bytes of three unsigned biased 16-bit residuals for the following origin, stamp or line. |
+| 25 | X, Y and pressure residual low bytes | Supply the lower bytes for opcode 24. Omit opcode 25 when all lower bytes are zero. |
+| 26–29 | A 24-bit little-endian fixed-point value, at 65,536 units per pixel | Lava Lamp's brush X, Y, X pull and Y pull, respectively. Add 14 to each signed pull before encoding it. Place this consecutive group immediately before its physics opcode to apply the grip for that batch. |
+| 30–31 | A 24-bit little-endian fixed-point value at 65,536 units per pixel | Crystal Cave's smoothed focus X and Y. Write the pair at the recorded frame, including the first frame. |
+| 32–34 | X bounds, Y bounds, total coverage | Crystal Cave's visible pigment footprint. Opcodes 32 and 33 use two inclusive bound bytes and a reserved zero each. Empty bounds are 240, 240. Opcode 34 contains the 24-bit little-endian sum of the qualifying source alpha bytes. Write the group consecutively. |
+
+Pair each opcode 22 with opcode 23 within the same recorded tick. Other cues may run between them, so an input can see the updated palette clock ahead of its physics batch. The clock does not advance a second time when integrating the substeps. Restore the checkpoint for the first captured tick and consume that tick’s cues without replaying them.
+
+Combine each residual’s two bytes, subtract 32,768 and divide by 65,536. Add each offset to the corresponding byte of the following origin, stamp or line, then divide pressure by 255. Clamp coordinates to 0–240 and pressure to 0–1. Coordinates may use byte 240 in this version. An origin ignores its pressure residual. A rim cue can precede the residual bytes for its line.
+
+## Procedural starting state, version 11
+
+The firmware simulator accepts procedural captures of up to 720 recorded ticks using Soap Bubbles and Glitter. Version 11 supports Free Play, Mirror Tiles and Kaleidoscope. Version 12 also supports Lava Lamp, Crystal Cave and Solar Flare. It preserves paint already on the canvas at the first captured frame. The firmware simulator reads this format through the shared portable C++ renderer. **Download now** and USB transfer retain their existing formats. Saved takes can also carry a separate procedural file for the simulator.
+
+The version 11 header, clips and six colour bytes use the version 10 layout. The 28-byte header always includes brush size. Append a procedural checkpoint after the colour bytes, then put its byte count as an unsigned 32-bit integer and the literal ASCII `SNP1` at the end of the file. Cap the whole file at 256 KiB. All numeric fields use little-endian order. Each RGB triplet is three bytes in red, green, blue order.
+
+| Checkpoint fields in order | Representation |
+| --- | --- |
+| Mode, material, size, folds, grid, hue, saturation, brightness, previous brush X and Y | Ten unsigned bytes |
+| Current brush seed | Unsigned 32-bit integer |
+| Brush phase, flow time in seconds, brush spacing remainder, material time in seconds | Four IEEE 754 binary64 values |
+| Palette count, active palette, film count, burst count, flake count, shared-current flag | Four unsigned bytes, a 16-bit unsigned flake count and one flag byte |
+| Palette definitions | Stops and centiseconds per stop as unsigned bytes, followed by 2–8 RGB triplets per palette |
+| Soap films | Up to 56 entries, with binary64 X, Y, radius, X velocity, Y velocity, age, phase, rate, life, rim time, rim life, squash and axis, then tint |
+| Soap bursts | Up to 24 entries, with binary64 X, Y, radius, phase, age, X velocity, Y velocity and duration, then tint |
+| Glitter flakes | Up to 440 entries, with binary64 X, Y, radius, X velocity, Y velocity, angle, spin, phase and age, then tint |
+| Shared current, when its flag is 1 | Paired binary32 X and Y velocities for the inner 24 × 24 cells of the 26 × 26 field in row order |
+
+A tint starts with a one-based palette index, followed by its binary64 phase in stops, wrapped within that palette's length at capture time. Index zero is followed by a 32-bit tint. The tint is zero for Natural or is RGB with bit 24 set for a fixed tint. The active palette uses zero for Natural. A checkpoint holds at most 155 palette tracks.
+
+Restore the checkpoint when opening or seeking back to the beginning. The first captured tick already includes its commands and motion, so consume its commands without applying them or advancing the restored state. The remaining ticks of version 11 use the legacy 12 Hz command timing. The payload contains simulation state and no frame images. Version 12 applies Crystal Cave’s first-frame geometry cues to the restored state.
+
 ## Koi and Anemones, version 10
 
 Takes selecting Koi (material 19) or Anemones (20) keep the version 9 command layout and six-byte colour trailer. Koi spacing is 42 display pixels and Anemones spacing is 32, scaled by brush size. Seed each placement as in the existing material solver. Each simulation shuffles its own Natural coat deck on the first natural koi and after each set of 16. Reset clears the deck. Palette fish use the active palette and stroke phase, with markings offset along that same track. See `dist/koi-coats.js` and `dist/reef.js` for the seeded markings and motion. Pendant playback requires firmware implementing version 10.
@@ -99,7 +255,7 @@ X and Y range from 0 to 239. Pressure is C / 255. Recorded coordinates already i
 
 Mode IDs 0–20, in order. Kaleidoscope, Oil paint, Ripple pool, Vortex, Prism bloom, Particle iris, Lava lamp, Mirror tiles, Neon weave, Pixel melt, Aurora, Spiral shell, Moire silk, Crystal cave, Solar flare, Glass eye, Feline gaze, Compound eye, Stardust eye, Oracle eye, Free play.
 
-For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. These are rendering rules for existing brush commands. Physical pendant rendering requires the same behaviour in firmware.
+For Prism Bloom (mode 4), use active capture time from the first deposit. The initial flower spans 114 display pixels in radius. After t seconds the current radius is 114 × (0.12 + 0.88 × exp(−0.21t)). Scale the older rings proportionally. A fresh stroke after 1.5 seconds or continued drawing after 3.2 seconds starts a new outer layer at the previous radius. Offset successive layers by half a petal. Freeze the layer clock on stop and restart it from recorded time on replay. Version 20 records the independent ring timing and captures its paint history for simulator playback. Physical pendant rendering requires the same behaviour in firmware.
 
 
 Material IDs 0–17, in order for version 6. In versions 1–5, ID 8 denotes the earlier Bubblegum material. Slime, Honey, Soap bubbles, Liquid chrome, Glitter, Ink drop, Lava, Ice shards, Ferrofluid, Stardust, Moss gel, Candle wax, Pearls, Plasma, Pollen, Velvet, Confetti, Sea foam.
@@ -122,6 +278,10 @@ The particle-eye demo shows local rings around thumb contact (around 22 s and 36
 Follow the existing gesture recognizer for taps, double-taps, center drags, rim circles and stationary holds. Start a small response on the first tap and add the larger one when the second tap is recognized. For a drag, classify center or rim from the starting region and keep that classification for the contact. Measure rim rotation with signed angular deltas across the angle seam. Track hold effects from a monotonic clock. After release, let color and symmetry offsets ease toward neutral over roughly half a second as a starting value for tuning.
 
 Menu and power controls take priority. Cancellation ends contact, a mode change clears live effects, and a clip transition or loop wrap carries active effects forward. The player stores the touch mode and live offsets separately from the file's captured mode, paint and brush origin.
+
+## Saved loops in preset packs
+
+A selected saved loop goes into `Loops/wook_loop_N.bin` as its original command file. When the save includes a procedural version, the kit also contains `Simulator/wook_loop_N.bin` and a shared `Simulator/Open firmware simulator.html`. The player bundles the current WebAssembly renderer and opens local files offline. The original kit entries and USB frame transfer remain available. Existing browser saves without a procedural version are packaged in `Loops` as stored.
 
 ## Strangelight integration
 
@@ -154,4 +314,24 @@ Validate length, fields and CRC before saving. Only after reading back the exact
 
 ### Standalone LOOP1 frame transport
 
-After READY CHUM1, READY CHUM2 or READY LOOP1 at 115200 baud, send ASCII LOOP1, a space, three decimal digits (001–720) and LF. Wait for NEXT 0. Send each frame as uint32 length, uint32 IEEE CRC-32 of the JPEG (both little endian), then 240 × 240 baseline JPEG bytes. Maximum 32768 bytes per image and 6 MiB per bank including stored lengths. Each NEXT n authorizes frame n, zero based. Require SAVED LOOP1 followed by a space and the unpadded decimal frame count after the last frame. An interruption before commit leaves the old bank active. Allow 12 seconds of idle time before retrying. Pixel melt keeps mode ID 9. Gravity, tilt, grain contacts and re-forming are browser state outside WOOK v1–10. Use rendered LOOP1 for their recorded motion. The rendered path bakes in transitions and colour grading. For new takes it also carries the return generated at Stop by `closeTake` in `dist/loop-return.js`. Count all those frames in the bank. Play the first frame immediately after the last one without another overlap, dwell or duplicate. The animated PNG uses the same sequence before JPEG encoding. Playback uses a single touch ring without material physics, audio or mode-specific gestures. WOOK versions 1–10 are unchanged.
+After READY CHUM1, READY CHUM2 or READY LOOP1 at 115200 baud, send ASCII LOOP1, a space, three decimal digits (001–720) and LF. Wait for NEXT 0. Send each frame as uint32 length, uint32 IEEE CRC-32 of the JPEG (both little endian), then 240 × 240 baseline JPEG bytes. Maximum 32768 bytes per image and 6 MiB per bank including stored lengths. Each NEXT n authorizes frame n, zero based. Require SAVED LOOP1 followed by a space and the unpadded decimal frame count after the last frame. An interruption before commit leaves the old bank active. Allow 12 seconds of idle time before retrying. Pixel melt keeps mode ID 9. Gravity, tilt, grain contacts and re-forming are browser state outside WOOK v1–10. Use rendered LOOP1 for their recorded motion. The rendered path bakes in transitions and colour grading. For new takes it also carries the return generated at Stop by `closeTake` in `dist/loop-return.js`. Count all those frames in the bank. Play the first frame immediately after the last one without another overlap, dwell or duplicate. The animated PNG uses the same sequence before JPEG encoding. Plain LOOP1 playback on legacy boards uses a single touch ring without material physics, audio or mode-specific gestures. WOOK versions 1–10 are unchanged.
+
+
+### Pendant .bin with motion
+
+**Export → Pendant .bin** creates one portable LOOP1 stream. **Send .bin** validates a downloaded copy, then asks for a USB port. The file contains the ASCII header and all frame packets. It excludes the serial capability query and acknowledgements. Each length and CRC covers the entire extended JPEG, including the motion trailer. The original 720-frame, 32,768-byte frame and 6 MiB transfer limits still apply. Available room in a particular slot may be smaller.
+
+Keep the initial receiver banner unchanged. Studio sends `WOOK?` followed by LF after the ordinary ready line. For motion support the receiver replies `READY MOTION1` followed by its ordinary `READY CHUM2` or `READY LOOP1`, one line each. Older loop senders can skip the new line. If the receiver answers with the legacy banner or ERROR, Studio can still send the plain frames from the current take or browser save. A portable file requires an affirmative motion response. WOOK1 receivers retain their procedural transfer path.
+
+Each frame contains a baseline 240 × 240 JPEG through its FF D9 marker, then the following data in order.
+
+| Bytes | Contents |
+| --- | --- |
+| 3 or 4,800 | One material triple or a row-major 40 × 40 map of six-pixel cells. Unsigned bytes encode travel × 150, (buoyancy + 1) × 120 and drift × 240. Zero travel marks an empty cell. |
+| 12 | Mode ID, folds, grid, geometry, radius, radial force, twist, lift, carry, spring, sound gain, tilt gain. Only radial force, twist and lift are signed two’s-complement bytes. |
+| 2 | Little-endian byte count of the material field alone. |
+| 4 | ASCII `WT02`. |
+
+Mode IDs stay in Studio order 0–20. Folds are 4, 6, 8, 10, 12 or 16. Grids run from 1 to 6. Geometry values 0–7 select free, mirrored, tiled, swirl, bloom, eye, heat or grain, and solar motion. Radius spans 12–120 pixels and spring spans 4–36 per second. Carry, sound and tilt use 128 for unit gain. The [compiler](dist/loop-motion.js) chooses the active geometry and forces, including the captured Iris scatter amount. Playback uses the dominant clip’s response on blends, choosing the outgoing clip at an exact tie. The return has its own motion data. Pixel Melt uses the grains’ displayed locations.
+
+The trailer describes how the pendant responds to new input. Recorded pixels include the original grading and visual timing. The file carries no executable code, microphone recording or browser session state. Hardware motion is an approximation of the Studio effects.

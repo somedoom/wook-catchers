@@ -319,6 +319,8 @@ function live(){
  if(state!=='playback')return;
  clearContact();playbackTouch.reset();tilt.off();
  state='live';epoch++;status('Ready to record');controls();
+ // Idle blank desks skip raster work. Remove the last playback frame now.
+ if(!hasPaint)drawLive();
 }
 function activity(newClip=false){
  live();const now=performance.now();forceClip=forceClip||newClip||(now-lastActivity>450&&now-lastRecorded>450);lastActivity=now;
@@ -1166,7 +1168,7 @@ $('export').onclick=()=>{
  if(namedTake!==recordedLoop)loopName.value='';
  loopName.disabled=false;
  const bytes=encodeLoop(recordedLoop,blend,loopGrade);
- const playback={timeline,blend,colour:{...loopGrade}};
+ const playback={timeline,blend,colour:{...loopGrade},needsFrames:needsFrames()};
  const procedural=proceduralExport();
  $('downloadProceduralLoop').hidden=!procedural;
  const preview=$('previewProceduralLoop');

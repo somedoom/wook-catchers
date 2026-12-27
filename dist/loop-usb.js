@@ -201,7 +201,7 @@ async function sendPacket(writer,bytes){
 }
 
 async function sendCommands(writer,expect){
- if(!procedural)throw Error('This receiver needs a procedural WOOK file.');
+ if(!procedural)throw Error('This receiver accepts classic commands only. This take requires frame playback. No loop sent.');
  const count=Math.ceil(procedural.length/chunkSize);
  bar.max=count;bar.value=0;
  await sendPacket(writer,encoder.encode('WOOK1 '+procedural.length+' '+crc32(procedural)+'\n'));

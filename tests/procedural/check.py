@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
+from input_interruptions import check_interrupted_drag
 from release import QuietHandler, StudioServer
 sys.path.insert(0, str(ROOT / "firmware" / "procedural"))
 from build_browser import source_digest
@@ -2005,6 +2006,8 @@ def check_browser_simulator(browser, url, executable, seam_file, unsupported):
           return pixels.some((value,i)=>Math.abs(value-reference.charCodeAt(i))>4);
         }""",arg=base64.b64encode(baseline).decode())
         page.mouse.up()
+        # A missed up on a non-mirror take must not keep drawing on a paused frame.
+        check_interrupted_drag(page,page,display)
         slider.press("End")
         page.wait_for_function("n=>document.querySelector('#display').dataset.frame===String(n)",arg=count-1)
         play.click()

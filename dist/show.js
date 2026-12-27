@@ -4,7 +4,7 @@ const lens=$('lens'), tiles=$('tiles'), tour=$('tour');
 const find=()=>collection.find(piece=>piece.key===location.hash.slice(1))||collection[0];
 const options=new URLSearchParams(location.search);
 const booth=options.get('booth')==='1';
-let current,shown,pending,rotation,touring=false,shelf;
+let current,shown,pending,rotation,opening,touring=false,shelf;
 let returnToTour=booth,idle;
 const contacts=new Set();
 function afterPlay(){
@@ -48,8 +48,7 @@ function browse(group){
   return b;
  }));
 }
-function openPiece(piece,reset=false){
- if(piece===current&&!reset)return;
+function describe(piece){
  current=piece;
  if(location.hash!=='#'+piece.key)history.replaceState(null,'','#'+piece.key);
  $('title').textContent=piece.title;
@@ -67,6 +66,28 @@ function openPiece(piece,reset=false){
   const box=tiles.getBoundingClientRect(),target=selected.getBoundingClientRect();
   tiles.scrollLeft+=Math.min(0,target.left-box.left)+Math.max(0,target.right-box.right);
  }
+}
+function watchOpening(){
+ clearTimeout(opening);
+ if(!pending||document.hidden)return;
+ const frame=pending;
+ opening=setTimeout(()=>{
+  if(pending!==frame||document.hidden)return;
+  frame.remove();pending=null;
+  if(touring){advance(1,true);return;}
+  if(shown){
+   shown.inert=false;
+   describe(shown.piece);
+  }
+  lens.setAttribute('aria-busy','false');
+  $('gesture').textContent=frame.piece.title+' could not open. '+
+     (shown?current.hint:'Try Restart or choose another piece.');
+  schedule();
+ },8000);
+}
+function openPiece(piece,reset=false){
+ if(piece===current&&!reset&&(shown||pending))return;
+ describe(piece);
  clearTimeout(rotation);
  clearTimeout(idle);
  contacts.clear();
@@ -74,17 +95,20 @@ function openPiece(piece,reset=false){
  const frame=document.createElement('iframe');
  frame.title=piece.title+' · interactive display';
  frame.src=piece.src;
- pending=frame;
+ frame.piece=piece;
+ pending=frame;watchOpening();
+ // Retire input now. A late press on the old frame could outlive its listener.
+ if(shown)shown.inert=true;
  lens.setAttribute('aria-busy','true');
  frame.addEventListener('load',()=>{
-  if(pending!==frame)return;
+  if(pending!==frame||!frame.contentDocument)return;
   const win=frame.contentWindow;
   win.addEventListener('keydown',shortcut);
   // Observe the same-origin window in capture phase, including controls
   // that consume a key or stop propagation. A held note or pointer can
   // keep the scene active indefinitely. A pause chosen by hand also lasts.
   const down=e=>{
-   if(shown!==frame)return;
+   if(shown!==frame||pending)return;
    contacts.add(e.code||e.pointerId);
    takeOver();
   };
@@ -105,19 +129,26 @@ function openPiece(piece,reset=false){
   win.addEventListener('blur',()=>{
    if(shown===frame){contacts.clear();afterPlay();}
   });
-  // Wait for the live display before uncovering it. No video or canvas
-  // copy lies over the touch target, even during a handoff.
-  win.requestAnimationFrame(()=>win.requestAnimationFrame(()=>{
+  // A canvas may exist before the WebAssembly player or paint modules
+  // have drawn. Keep the last scene visible until the new one is ready.
+  function reveal(){
    if(pending!==frame)return;
+   const doc=frame.contentDocument;
+   if(!doc?.querySelector('canvas'))return;
+   if((piece.src.startsWith('encore.html?')&&doc.body.dataset.ready!==piece.key)||
+      (piece.material!==undefined&&doc.body.dataset.paintReady!=='yes')){
+    win.requestAnimationFrame(reveal);return;
+   }
+   clearTimeout(opening);
    const old=shown;
    frame.className='ready';pending=null;shown=frame;
    lens.setAttribute('aria-busy','false');
    if(old){
-    old.inert=true;
     setTimeout(()=>old.remove(),310);
    }
    schedule();
-  }));
+  }
+  win.requestAnimationFrame(()=>win.requestAnimationFrame(reveal));
  },{once:true});
  lens.append(frame);
 }
@@ -175,12 +206,12 @@ function shortcut(event){
 }
 addEventListener('keydown',shortcut);
 addEventListener('message',e=>{
- if(e.origin===location.origin && e.source===shown?.contentWindow && e.data?.type==='wook-input')takeOver();
+ if(!pending && e.origin===location.origin && e.source===shown?.contentWindow && e.data?.type==='wook-input')takeOver();
 });
 addEventListener('hashchange',()=>{takeOver();openPiece(find());});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden)contacts.clear();
- schedule();
+ watchOpening();schedule();
 });
 openPiece(find());
 if(booth||options.get('tour')==='1')setTour(true);

@@ -3,6 +3,7 @@ from pathlib import Path
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright
+from input_interruptions import check_interrupted_drag
 from tank_bench import PreviewServer, Quiet
 
 # Work in the child document. Inspect the real backing store without treating
@@ -24,6 +25,52 @@ ACTIVE="""key=>{
  for(let i=0;i<px.length;i+=64)if(px[i]+px[i+1]+px[i+2]>115 && px[i+3]>64)n++;
  return n>12;
 }"""
+
+
+def check_opening(browser, url):
+    """An iframe can fire load with the right canvas size but no game yet."""
+    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    problems = []
+    page.on('pageerror', lambda e: problems.append(str(e)))
+    page.set_default_timeout(12000)
+    page.add_init_script("""if(self===top){
+      const real=window.setTimeout.bind(window);
+      window.setTimeout=(fn,ms,...args)=>real(fn,ms===8000?2200:ms,...args);
+    }""")
+    page.goto(url+'show.html#nightshift')
+    page.wait_for_function(ACTIVE, arg='nightshift')
+    old = page.locator('#lens iframe.ready').element_handle()
+    # Delay a successful paint, then simulate an interrupted load by never
+    # marking the next canvas ready. No network is needed for these responses.
+    placeholder = '<body><canvas width="240" height="240" style="width:100%"></canvas></body>'
+    page.route('**/encore.html?*', lambda r: r.fulfill(status=200,content_type='text/html',body=placeholder))
+    page.locator('#next').click()
+    frame = page.locator('#lens iframe').last.element_handle().content_frame()
+    frame.wait_for_selector('canvas')
+    frame.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))')
+    assert page.locator('#lens').get_attribute('aria-busy')=='true'
+    assert old.evaluate("f=>f.isConnected&&f.inert&&f.classList.contains('ready')")
+    frame.evaluate("document.body.dataset.ready='papersun'")
+    page.wait_for_function("document.getElementById('lens').ariaBusy==='false'")
+    page.wait_for_function("f=>!f.isConnected", arg=old)
+    committed = page.locator('#lens iframe.ready').element_handle()
+    page.locator('#next').click()
+    page.wait_for_function("location.hash==='#papersun'&&document.getElementById('lens').ariaBusy==='false'")
+    assert committed.evaluate("f=>f.isConnected&&!f.inert&&f.classList.contains('ready')")
+    assert page.locator('#lens iframe').count()==1
+    # Remove the mock and load the real scene from the menu again.
+    page.unroute('**/encore.html?*')
+    page.locator('#next').click()
+    page.wait_for_function(ACTIVE, arg='quicksilver')
+    # In the automatic tour the first piece can also fail, with no old lens.
+    page.route('**/encore.html?*scene=nightshift', lambda r:
+               r.fulfill(status=200,content_type='text/html',body=placeholder))
+    page.goto(url+'show.html?tour=1#nightshift')
+    page.wait_for_function(ACTIVE, arg='papersun')
+    assert page.locator('#tour').get_attribute('aria-pressed')=='true'
+    page.close()
+    assert not problems,problems
+    print('PASS slow start, interrupted scene, last good lens, retry and automatic skip',flush=True)
 
 
 def check_booth(browser,url,real_time=False):
@@ -58,6 +105,16 @@ def check_booth(browser,url,real_time=False):
     assert page.url.endswith('#papersun') and q('#tour').get_attribute('aria-pressed')=='false'
     q('#tour').click()
     q('#tour[aria-pressed=true]').wait_for()
+    if not real_time:
+        # Force a queued down on the retiring lens before its replacement loads.
+        # Its release may never reach the host. The quiet timeout must still run.
+        page.evaluate("""()=>{
+          const old=document.querySelector('#lens iframe.ready:not([inert])');
+          document.querySelector('#restart').click();
+          old.contentWindow.dispatchEvent(new PointerEvent('pointerdown',{pointerId:87}));
+        }""")
+        page.wait_for_function("location.hash==='#quicksilver'",timeout=5500)
+        q('#tour[aria-pressed=true]').wait_for()
     assert not errors,errors
     page.close()
     print('PASS unattended tour, hold, release, automatic return and manual pause',flush=True)
@@ -131,6 +188,8 @@ def check_show(browser,url,total=29,folder=None,automatic=False):
         live('glitter')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         shot('desk-'+str(w))
+    frame=q('#lens iframe.ready:not([inert])').element_handle().content_frame()
+    check_interrupted_drag(page,frame,frame.locator('#screen'))
     q('#focus').click()
     q('body.focused').wait_for()
     live('glitter')
@@ -296,5 +355,6 @@ if __name__=='__main__':
         check_show(browser,url)
         check_plays(browser,url)
         check_booth(browser,url)
+        check_opening(browser,url)
         browser.close()
         server.shutdown()

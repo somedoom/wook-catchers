@@ -228,13 +228,15 @@ display.addEventListener('keyup',event=>{
  if(event.code!=='Space'||!keyDown)return;
  event.preventDefault();keyDown=false;touch(2);
 });
-window.addEventListener('blur',()=>{
- if(!frozen)return;
+function interruptTouch(){
+ if(pointer===null&&!keyDown&&!frozen)return;
  touch(3);
  const id=pointer;
  pointer=null;keyDown=false;
  if(id!==null&&display.hasPointerCapture(id))display.releasePointerCapture(id);
-});
+}
+window.addEventListener('blur',interruptTouch);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interruptTouch();});
 display.addEventListener('blur',()=>{
  if(keyDown){keyDown=false;touch(3);}
 });

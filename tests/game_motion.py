@@ -11,6 +11,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
+from input_interruptions import interrupt
 from release import QuietHandler, StudioServer, check_preset_pages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,13 @@ def serpent(page, url):
     page.evaluate('run(7)')
     aim = pointing(page, True)
     x, y = page.evaluate('[chain[0].x,chain[0].y]')
+    for signal in ('blur','hidden'):
+        page.mouse.move(*aim(x+1, y))
+        page.mouse.down()
+        assert page.evaluate("state==='pull'&&finger!==null&&!grip.auto")
+        interrupt(page, signal)
+        assert page.evaluate("state==='idle'&&finger===null&&!grip"), signal
+        page.mouse.up()
     page.mouse.move(*aim(x+1, y))
     page.mouse.down()
     page.evaluate('run()')
@@ -117,6 +125,14 @@ def orbit(page, url):
        if(H(x-120,y-120)<97&&!nearest(x,y,28)&&!selectPlanet(x+7,y)&&
           !bodies.some(p=>p.star&&H(x-p.x,y-p.y)<30))return [x,y]
     }""")
+
+    for signal in ('blur','hidden'):
+        page.mouse.move(*aim(x+7, y))
+        page.mouse.down()
+        assert page.evaluate("contacts.size===1&&!!press")
+        interrupt(page, signal)
+        assert page.evaluate("contacts.size===0&&!hand&&!press&&!pending&&!hole"), signal
+        page.mouse.up()
 
     def circle(x, y, r):
         page.mouse.move(*aim(x+r, y))

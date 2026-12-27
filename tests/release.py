@@ -1006,10 +1006,11 @@ def smoke(url):
         check_chumbii(page)
         from tank_controls import check_tank_controls
         check_tank_controls(browser, url)
-        from showcase import check_show, check_plays, check_booth
+        from showcase import check_show, check_plays, check_booth, check_opening
         check_show(browser, url)
         check_plays(browser, url)
         check_booth(browser, url)
+        check_opening(browser, url)
         from lights import check_lights
         check_lights(browser, url)
         from prism import check_prism

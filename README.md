@@ -73,6 +73,8 @@ The browser games use the Orbit and Serpent prototypes. The smaller native games
 
 In the browser, draw a circle around a spiral to send bodies through a black hole. Triple-tap the spiral to follow them. Each spiral can take up to 10 suns, including four heavy suns, and either 16 planets from a single-star system or eight from a multi-star system. Excess bodies stay with you. If the destination fails its 36-second orbit simulation, retry the same spiral to keep your transfers. Choosing another destination leaves them behind.
 
+Orbit keeps the visible 720 px canvas and 240-unit touch coordinates on all graphics paths. Accelerated WebGL draws nine sky samples per world pixel. Software WebGL uses one, retaining the planet materials, rings, trails and portal shader. Fine stars can look softer on a CPU. If WebGL is unavailable the Canvas version still supports play and travel.
+
 **Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
 
 ### Pixel melt

@@ -1228,8 +1228,18 @@ let g=c.createRadialGradient(-r*.36,-r*.5,0,0,0,r);g.addColorStop(0,'#ffffffbd')
 const cosmos=document.createElement('canvas'),silk=document.createElement('canvas'),brush=silk.getContext('2d')
 cosmos.width=cosmos.height=720;silk.width=silk.height=480
 function galaxy(capacity,starSlots){
-let gl=cosmos.getContext('webgl',{alpha:false,antialias:false})
+// The visible canvas, trails and controls keep their original dimensions.
+// On software WebGL, shade once per world pixel instead of nine times.
+// Apply this before shader compilation, including after context restoration.
+const opts={alpha:false,antialias:false}
+const fast=cosmos.getContext('webgl',{...opts,failIfMajorPerformanceCaveat:true})
+const gl=fast||cosmos.getContext('webgl',opts)
 if(!gl)return
+const info=fast&&gl.getExtension('WEBGL_debug_renderer_info')
+const software=!fast||!!(info&&/SwiftShader|llvmpipe|softpipe|lavapipe|Microsoft Basic Render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
+const side=software?240:720
+if(cosmos.width!==side)cosmos.width=cosmos.height=side
+gl.viewport(0,0,side,side)
 let prog=gl.createProgram()
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s);gl.deleteShader(s)}
 shader(gl.VERTEX_SHADER,'attribute vec2 point;void main(){gl_Position=vec4(point,0.,1.);}')

@@ -6,12 +6,24 @@
 
 namespace Encore {
 struct NightShift : NightArt::Transit {
+  // The nearest wall crosses several LCD strips. Reuse the same fixed
+  // point texture interval instead of dividing again in each worker.
+  float frontStep[planStrips?240:1];
   void step(const Input& i){
     drive(i);camera();city();populate();
-    if(planStrips)for(int x=0;x<240;x++)skyline[x]=sky(x+.5f);
-    if(planStrips){planRails();planLights();}
+    if(planStrips){
+      for(int x=0;x<240;x++){
+        skyline[x]=sky(x+.5f);
+        const auto& face=rays[x].wall[0];
+        frontStep[x]=face.zoom>0?65536.f*128/(face.zoom*face.height):0;
+      }
+      planRails();planLights();
+    }
+    const float target=chain<2?0:chain==2?.62f:1;
+    vanes+=clamp(target-vanes,-i.dt*2.8f,i.dt*2.35f);
     wakeFast+=(px-wakeFast)*clamp(i.dt*12,0,1);
     wakeSlow+=(wakeFast-wakeSlow)*clamp(i.dt*6,0,1);
+    seatRacer();
   }
   // A monotone atan approximation avoids 240 library calls on the LCD.
   static float azimuth(float x){
@@ -39,6 +51,9 @@ struct NightShift : NightArt::Transit {
       const Sky col=S==1&&planStrips?skyline[x]:sky((x+.5f)/S);
       const float hz=col.hz;
       const int sx=col.sx;
+      // At 1x, advancing one row advances two sky texels. The first
+      // sample lands at floor(244 - 2*hz) = 244 - ceil(2*hz).
+      const int whole=int(hz*2),level=whole+(whole<hz*2);
       const uint16_t air=col.air;
       const int cell=S==1?x*oversample+oversample/2:int((x+.5f)*oversample/S);
       const Sample *s=rays[cell].wall;
@@ -57,39 +72,46 @@ struct NightShift : NightArt::Transit {
           if(skyTop<=first&&mirrorBottom>=end)break;
           continue;
         }
-        const uint16_t *tex=glass+s[k].u;
-        unsigned hazeLevel=unsigned(clamp(14.f-5*s[k].zoom,0,13));
-        float step=65536.f*128/(h*S);
+        const int slot=s[k].u;
+        const float step=S==1&&planStrips&&k==0?frontStep[x]:65536.f*128/(h*S);
         // Both workers advance the same integer phase from the global
         // roofline. Restarting floating-point UVs at a strip edge shimmers.
-        int delta=int(step);
-        int v=int((ceilY+.5f-(hz-s[k].top)*S)*step)+(y0-ceilY)*delta;
-        if(hazeLevel==0){
-          for(int y=y0;y<y1;y++,v+=delta){
-            d.out[y*W+x]=color<P>(tex[((v>>16)&127)*64]);
-          }
-        }else{
-          for(int y=y0;y<y1;y++,v+=delta){
-            d.out[y*W+x]=color<P>(tint(tex[((v>>16)&127)*64],air,hazeLevel));
+        const int delta=int(step);
+        if(y0<y1){
+          const uint16_t *tex=glass+slot;
+          unsigned hazeLevel=unsigned(clamp(14.f-5*s[k].zoom,0,13));
+          int v=int((ceilY+.5f-(hz-s[k].top)*S)*step)+(y0-ceilY)*delta;
+          if(hazeLevel==0){
+            for(int y=y0;y<y1;y++,v+=delta){
+              d.out[y*W+x]=color<P>(tex[((v>>16)&127)*64]);
+            }
+          }else{
+            const uint16_t mist=dim(air,hazeLevel);
+            for(int y=y0;y<y1;y++,v+=delta){
+              d.out[y*W+x]=color<P>(uint16_t(dim(tex[((v>>16)&127)*64],32-hazeLevel)+mist));
+            }
           }
         }
-        int vv=int(((base+h)*S-baseY-.5f)*step)-(low-baseY)*delta;
-        int glow=maxI(5,int(16-s[k].zoom*.57f));
-        for(int y=low;y<high;y++,vv-=delta){
-          const auto ripple=waves[y/S];
-          int u=(s[k].u&~63)|((s[k].u+ripple.offset)&63);
-          d.out[y*W+x]=color<P>(dim(glass[u+((vv>>16)&127)*64],glow-2+ripple.gloss));
+        if(low<high){
+          const uint16_t *face=glass+(slot&~63);
+          int vv=int(((base+h)*S-baseY-.5f)*step)-(low-baseY)*delta;
+          int glow=maxI(5,int(16-s[k].zoom*.57f));
+          for(int y=low;y<high;y++,vv-=delta){
+            const auto ripple=waves[y/S];
+            int u=(slot+ripple.offset)&63;
+            d.out[y*W+x]=color<P>(dim(face[u+((vv>>16)&127)*64],glow-2+ripple.gloss));
+          }
         }
         if(skyTop<=first&&mirrorBottom>=end)break;
       }
       int skyEnd=minI(skyTop,int(hz*S+.5f));
       for(int y=first;y<skyEnd;y++){
-        int sy=maxI(0,minI(243,int(243+((y+.5f)/S-hz)*2)));
+        int sy=maxI(0,minI(243,S==1?244+2*y-level:int(243+((y+.5f)/S-hz)*2)));
         d.out[y*W+x]=color<P>(tones[(sy>>3)*256+haze[sy*1408+sx]]);
       }
       if(!s[0].zoom)mirrorBottom=int(hz*S+.5f);
       for(int y=maxI(first,mirrorBottom);y<end;y++){
-        int yy=int(((y+.5f)/S-hz)*2);
+        int yy=S==1?1+2*y-level:int(((y+.5f)/S-hz)*2);
         const auto ripple=waves[y/S];
         int u=maxI(0,minI(1407,sx+ripple.offset));
         int strength=maxI(3,24-yy/8)+ripple.gloss;
@@ -113,8 +135,9 @@ struct NightShift : NightArt::Transit {
       const uint32_t ink=lane==Edge?0xff7821:lane==Side?0xff155d:lane==Choice?0xffac37:0x16acff;
       float strength=lane==Edge?202:lane==Side?176:lane==Choice?275:180;
       strength*=clamp((q-.58f)*1.76f,0,1);
-      d.line(a.x,a.y,b.x,b.y,.17f+w*q*4,ink,strength*.19f,a.q,b.q);
-      d.line(a.x,a.y,b.x,b.y,.11f+w*q,ink,strength,a.q,b.q);
+      // Share one projection and depth test for the glow and centreline.
+      d.line(a.x,a.y,b.x,b.y,.17f+w*q*4,ink,strength*.19f,
+             a.q,b.q,false,.11f+w*q,strength);
     }
   };
   // A road is projected once for the LCD. Preserve drawing order and
@@ -217,17 +240,24 @@ struct NightShift : NightArt::Transit {
   Vector cogA[planStrips?24:1],cogB[planStrips?24:1];
   Vector burst[planStrips?28:1],thrust[planStrips?30:1];
   Vector wingArc[planStrips?14:1];
-  Drop weather[planStrips?190:1];
+  // Cull before the row workers run. A compact record preserves the
+  // random sequence number and drawing order of each remaining streak.
+  struct Rain {float phase,stretch;uint8_t index,first,end;};
+  Rain weather[planStrips?188:1];
+  uint8_t rainCount=0;
   bool fixed=false;
   static Vector headingOf(float a){return {cosf(a),sinf(a)};}
   static Vector jet(int k){return headingOf((mix32(k*3511)&1023)*.00613592f);}
   static Vector wingDirection(float charge,int side,int j){
     return headingOf(side*(2.21f-j*(1.f/7)*charge*1.97f));
   }
+  float rainY(unsigned key,float r,float phase) const{
+    return horizon+(int(key>>23)-256)*.45f*r+phase*14;
+  }
   Drop falling(unsigned key) const{
     float phase=wrap(wind*(.12f+.01f*(key&15))+.001f*((key>>4)%999),1);
     const float r=1/(1.9f-phase*1.66f);
-    return {phase,r,horizon+(int(key>>23)-256)*.45f*r+phase*14};
+    return {phase,r,rainY(key,r,phase)};
   }
   float intensity() const{return .37f+.85f*rain+boost*.68f;}
   void planLights(){
@@ -246,7 +276,20 @@ struct NightShift : NightArt::Transit {
       wingArc[j-1]=wingDirection(charge,-1,j);wingArc[j+6]=wingDirection(charge,1,j);
     }
     const int drops=48+int(intensity()*74);
-    for(int k=0;k<drops;k++)weather[k]=falling(mix32(k*9241u));
+    rainCount=0;
+    for(int k=0;k<drops;k++){
+      const auto key=mix32(k*9241u);
+      const Drop drop=falling(key);
+      if(drop.y<-5||drop.y>245)continue;
+      const float x=(120-45*turn)+(int((key>>14)&255)-128)*drop.stretch;
+      if(x<-5||x>245)continue;
+      const float span=.018f+.082f*boost+.012f*drop.stretch;
+      const float tip=drop.y+(drop.y-horizon)*span+1.2f;
+      int first=maxI(0,int(NightArt::lesser(drop.y,tip)-2));
+      int end=minI(240,int(NightArt::greater(drop.y,tip)+3));
+      if(first>=end)continue;
+      weather[rainCount++]={drop.phase,drop.stretch,uint8_t(k),uint8_t(first),uint8_t(end)};
+    }
   }
   template<typename Surface> void gateRing(Surface d) const{
     if(distance>54)return;
@@ -277,16 +320,25 @@ struct NightShift : NightArt::Transit {
   template<typename Surface> void shower(Surface d) const{
     float strength=intensity();
     float center=120-45*turn;
-    int drops=48+int(strength*74);
+    int drops=planStrips?rainCount:48+int(strength*74);
     for(int k=0;k<drops;k++){
-      uint32_t key=mix32(k*9241u);
-      const Drop drop=planStrips?weather[k]:falling(key);
-      const float phase=drop.phase,r=drop.stretch;
-      const float y=drop.y;
-      if(y<-5||y>245||d.outside(y-24,y+24))continue;
+      float phase,r,y;
+      uint32_t key;
+      if(planStrips){
+        const Rain& drop=weather[k];
+        if(d.end<=drop.first*(Surface::W/240)||d.first>=drop.end*(Surface::W/240))continue;
+        key=mix32(drop.index*9241u);
+        phase=drop.phase;r=drop.stretch;
+        y=rainY(key,r,phase);
+      }else{
+        key=mix32(k*9241u);
+        const Drop drop=falling(key);
+        phase=drop.phase;r=drop.stretch;y=drop.y;
+        if(y<-5||y>245||d.outside(y-24,y+24))continue;
+      }
       const float span=.018f+.082f*boost+.012f*r;
       const float tip=y+(y-horizon)*span+1.2f;
-      if(d.outside(NightArt::lesser(y,tip)-2,NightArt::greater(y,tip)+2))continue;
+      if(!planStrips&&d.outside(NightArt::lesser(y,tip)-2,NightArt::greater(y,tip)+2))continue;
       const float x=center+(int((key>>14)&255)-128)*r;
       if(x<-5||x>245)continue;
       d.line(x,y,x+(x-center)*span,tip,.13f+.05f*r,
@@ -316,13 +368,120 @@ struct NightShift : NightArt::Transit {
         float a=dir.x,b=dir.y;
         float p=wrap(wind*.65f+((key>>10)&127)/128.f,1);
         float r=67+p*57;
-        d.line(center+r*a,horizon+r*b,center+(r+20)*a,horizon+(r+20)*b,.45f,
+        float y=horizon+r*b;
+        if(d.outside(y-22,y+22))continue;
+        d.line(center+r*a,y,center+(r+20)*a,horizon+(r+20)*b,.45f,
                k%3?0x44bfff:0xfa278f,tone*p*116);
+      }
+    }
+  }
+  // The second consecutive gate opens the brass feathers. The third
+  // spreads them fully. Keep the last angle during a miss and fold inward.
+  // Each spar pivots from the same point, behind the engine cowling.
+  float vanes=0;
+  struct Spread {
+    float span,high,flex;
+    explicit Spread(const NightShift& n){
+      span=n.vanes*(2-n.vanes);
+      high=clamp((n.vanes-.62f)/.38f,0,1);
+      flex=high*(1+.16f*n.beat-.34f*n.charge);
+    }
+    float length(int j) const{return 6+(22-3*j+6*high)*span;}
+    float rise(int j) const{return (-10+8*j)*span-(11-4*j)*flex;}
+  };
+  // During a low bank the outside wing can disappear behind the bezel.
+  // Move only the drawing origin, after the flight and wake have advanced.
+  void seatRacer(){
+    const float x=px-120,y=py-120,r2=x*x+y*y;
+    const bool open=vanes>.05f;
+    if(r2<(open?56*56:89*89))return;
+    // Transform the centre offset into ship space. Symmetry lets us test
+    // just the outboard side against the same disc at any bank angle.
+    const float lean=roll*.31f+turn*.34f;
+    const float c=1.f/sqrtf(1+lean*lean),s=lean*c;
+    const float a=fabsf(x*c+y*s),b=y*c-x*s;
+    float inset=0;
+    auto protect=[&](float u,float v){
+      const float w=a+u,h=b+v;
+      float excess=w*w+h*h-119.5f*119.5f;
+      // Round the transition over two pixels either side of the limit.
+      if(excess<=-476)return;
+      if(excess<476)excess=(excess+476)*(excess+476)*(1.f/(4*476));
+      // Solve |(1-inset) * centre + tip| = radius.
+      const float dot=a*w+b*h;
+      inset=NightArt::greater(inset,excess/(dot+sqrtf(dot*dot-r2*excess)));
+    };
+    if(r2>=89*89){
+      // Outermost vertices of the opaque 160 x 76 hull at 2.8 texels/px.
+      protect(27.55f,-1);protect(24,6.15f);protect(10.1f,11.15f);
+    }
+    if(open){
+      const Spread shape(*this);
+      for(int j=0;j<3;j++){
+        const float u=shape.length(j),v=shape.rise(j);
+        const float k=1.f/sqrtf(u*u+v*v),ox=-v*k,oy=u*k;
+        // The 88 x 20 inlay tapers from the wide shoulder to an offset
+        // point. Include both corners of the tip and the trailing edge.
+        protect(17+u-3.73f*ox,-3+v-3.73f*oy);
+        protect(17+u-1.90f*ox,-3+v-1.90f*oy);
+        protect(17+.80f*u+3.4f*ox,-3+.80f*v+3.4f*oy);
+      }
+    }
+    px-=x*inset;py-=y*inset;
+  }
+
+  template<int S,typename P> void deploy(NightArt::Surface<S,P> d,float c,float s) const{
+    using namespace NightArt;
+    if(vanes<=.05f || d.first>(py+46)*S)return;
+    static const uint16_t metalInlay[3][12]={
+      {0,0x0845,0x18cd,0x4906,0x89e5,0xc346,0xece9,0xfeaf,0xfffb,0x11f4,0x04fe,0x37ff},
+      {0,0x0845,0x18cd,0x4906,0x89e5,0xc346,0xece9,0xfeaf,0xfffb,0x6873,0xb27f,0xe51f},
+      {0,0x0845,0x18cd,0x4906,0x89e5,0xc346,0xece9,0xfeaf,0xfffb,0xa88b,0xf916,0xfbea}
+    };
+    const Spread shape(*this);
+    const float span=shape.span;
+    const float flow=charge+.56f*flourish;
+    for(int side=-1;side<=1;side+=2){
+      const float hx=px+side*c*17+s*3,hy=py+side*s*17-c*3;
+      if(d.first>(hy+35)*S || d.end<(hy-48)*S)continue;
+      for(int j=2;j>=0;j--){
+        const float u=side*shape.length(j),v=shape.rise(j);
+        const float dx=c*u-s*v,dy=s*u+c*v;
+        const uint32_t ink=j==0?0x19fff8:j==1?0xc940ff:0xff3377;
+        d.flare(hx+dx*.87f,hy+dy*.87f,6+flow*4,4+flow*2,ink,(94+flow*155)*span);
+        d.flare(hx+dx,hy+dy,2.7f,2,ink,187*span);
+        const int first=d.top(hy+lesser(dy,0)-5);
+        const int last=d.top(hy+greater(dy,0)+6);
+        if(last<=first)continue;
+        const int l=d.left(hx+lesser(dx,0)-5);
+        const int r=d.left(hx+greater(dx,0)+6);
+        if(r<=l)continue;
+        // Project onto and across the spar. Restart from absolute rows so
+        // the two workers read the same 88 by 20 texture at their seam.
+        const float iv=1/(dx*dx+dy*dy);
+        const float xdir=dx*iv*88,ydir=dy*iv*88;
+        const float k=side*sqrtf(iv)*2.7f;
+        const int du=int(xdir*(65536.f/S)),dv=int(-dy*k*(65536.f/S));
+        const uint16_t *palette=metalInlay[j];
+        for(int y=first;y<last;y++){
+          const float x0=(l+.5f)/S-hx,y0=(y+.5f)/S-hy;
+          int tx=int((x0*xdir+y0*ydir)*65536);
+          int ty=int(((y0*dx-x0*dy)*k+10)*65536);
+          for(int x=l;x<r;x++,tx+=du,ty+=dv){
+            if(unsigned(tx)>=88u*65536||unsigned(ty)>=20u*65536)continue;
+            const int uv=(ty>>16)*44+(tx>>17);
+            const unsigned index=(feather[uv]>>(((tx>>16)&1)*4))&15;
+            if(index)d.out[y*240*S+x]=color<P>(palette[index]);
+          }
+        }
       }
     }
   }
   template<int S,typename P> void racer(NightArt::Surface<S,P> d) const{
     using namespace NightArt;
+    // A fully banked ship fits inside 36 px. The extra feathers can rise
+    // above it. The exhaust extends down the screen below both shapes.
+    if(d.end<=(py-(vanes>.05f?60:36))*S)return;
     const float lean=roll*.31f+turn*.34f;
     const float c=1.f/sqrtf(1+lean*lean),s=lean*c;
     const float flare=clamp(boost+.36f*charge+.18f*beat,0,1);
@@ -343,12 +502,16 @@ struct NightShift : NightArt::Transit {
                      +p*((1-p)*banked+p*(wakeSlow-px)*.34f);
         float width=(12+z*.085f+charge*3+beat*2)*strength;
         float gain=strength/(1+.00124f*z*z);
-        int l=d.left(center-width),r=d.left(center+width+1);
+        // At gain <= 1.36, the outer tenth of the ribbon contributes
+        // at most 4 to the lamp strength, zero in all RGB565 channels.
+        const float reach=sizeof(P)==2?.90f:.96f;
+        float edge=width*reach;
+        int l=d.left(center-edge),r=d.left(center+edge+1);
         d.trim(y,l,r);
         float inv=1/(width*S);
         for(int x=l;x<r;x++){
           float a=fabsf((x+.5f-center*S)*inv);
-          if(a>=1)continue;
+          if(a>=reach)continue;
           float m=1-a,b=m*m;
           float power=gain*b;
           P& pixel=d.out[y*240*S+x];
@@ -379,10 +542,15 @@ struct NightShift : NightArt::Transit {
         }
       }
     }
+    deploy(d,c,s);
+    if(d.first>(py+36)*S)return;
     // Rotate in local space so the cockpit keeps its proportions in a turn.
-    for(int y=d.top(py-26);y<d.top(py+27);y++){
+    // Bound the 160 x 76 texture at 2.8 texels/px, including truncation.
+    const float halfX=lesser(33,29*c+14*fabsf(s)+.1f);
+    const float halfY=lesser(26,14*c+29*fabsf(s)+.1f);
+    for(int y=d.top(py-halfY);y<d.top(py+halfY+1);y++){
       float ay=(y+.5f)/S-py;
-      int l=d.left(px-33),r=d.left(px+34);
+      int l=d.left(px-halfX),r=d.left(px+halfX+1);
       d.trim(y,l,r);
       for(int x=l;x<r;x++){
         float ax=(x+.5f)/S-px;
@@ -420,6 +588,19 @@ struct NightShift : NightArt::Transit {
     avenue(d);road(d);traffic(d);gateRing(d);shower(d);racer(d);
     // The raw output is shareable as a round display, even before the
     // player surrounds it with the physical or browser bezel.
+    if(S==1&&sizeof(P)==2){
+      if(first>=end)return;
+      // The right corner and the following left corner are contiguous.
+      // Never clear beyond the row range owned by this worker.
+      int left=d.rim(first);
+      __builtin_memset(out+first*240,0,left*sizeof(P));
+      for(int y=first;y<end;y++){
+        int right=y+1<end?d.rim(y+1):0;
+        if(left+right)__builtin_memset(out+(y+1)*240-left,0,(left+right)*sizeof(P));
+        left=right;
+      }
+      return;
+    }
     constexpr int radius=120*S;
     for(int y=first;y<end;y++){
       float dy=y+.5f-radius;

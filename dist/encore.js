@@ -34,15 +34,18 @@ for(const item of encore){
 
 let engine,mic;
 let running=true,held=null,tap=false,pulse=0,x=120,y=120,zero=null,tx=0,ty=0;
+let origin=null,pressed=false,lastX=120,lastY=120;
 let frame,tick=0,previous=0,scale=0,grid,device,pending=0,slow=0,quick=0;
+const lesson=$('lesson'),finger=$('finger');
 let fixed=params.get('size')==='240',demoAt=null,exampleHeld=false;
 function demonstrate(on){
- if(exampleHeld)engine.advance(Math.floor(tick),0,x,y,0,tx,ty,pulse);
- exampleHeld=false;
+ if(pressed)engine.advance(Math.floor(tick),0,lastX,lastY,0,tx,ty,pulse);
+ pressed=exampleHeld=false;origin=null;tap=false;
  demoAt=on?tick:null;
+ lesson.hidden=true;
  $('demo').textContent=on?'Take over':'Show me';
  $('demo').setAttribute('aria-pressed',String(on));
- if(on){release();tap=false;run(true);}
+ if(on){release();run(true);}
 }
 const pixels=[null,240,480,720];
 const scaleForSize=()=>innerWidth<630||Math.min(canvas.clientWidth,canvas.clientHeight)*devicePixelRatio<485?2:3;
@@ -52,7 +55,11 @@ function input(dt){
   const t=(tick-demoAt)*.001;
   if(t>=15)demonstrate(false);
   else{
-   const contact=exampleTouch(piece.key,t);
+   const contact=exampleTouch(piece.key,t,engine);
+   if(!stage){
+    lesson.hidden=!contact;
+    if(contact)finger.style.transform=`translate(${contact[0]*100/240}%,${contact[1]*100/240}%)`;
+   }
    exampleHeld=!!contact;
    if(contact)[x,y]=contact;
   }
@@ -63,8 +70,14 @@ function input(dt){
   x=Math.min(239,Math.max(0,flight?120+98*d:x+dt*120*d));
   y=Math.min(239,Math.max(0,flight?120+86*h:y+dt*120*h));
  }
- engine.advance(Math.floor(tick),dt,x,y,held!==null||tap||exampleHeld?1:0,tx,ty,pulse);
- tap=false;
+ // A whole swipe can land between paints. Grab at the point of contact,
+ // then apply motion to the final position, using the frame time only once.
+ if(origin&&(origin.x!==x||origin.y!==y)){
+  engine.advance(Math.round(tick-dt*1000),0,origin.x,origin.y,1,tx,ty,pulse);
+ }
+ pressed=held!==null||tap||exampleHeld;
+ engine.advance(Math.floor(tick),dt,x,y,+pressed,tx,ty,pulse);
+ lastX=x;lastY=y;origin=null;tap=false;
 }
 function draw(){
  const size=pixels[scale],ptr=engine.render(scale);
@@ -107,7 +120,7 @@ function loop(ms){
 }
 function run(on){
  running=on;pause.textContent=on?'Pause':'Play';
- if(!on){release();mic.stop();stopTilt();}
+ if(!on){cancel();mic.stop();stopTilt();}
  if(!on||document.hidden){
   cancelAnimationFrame(pending);pending=0;previous=0;
  }else if(!pending){previous=0;pending=requestAnimationFrame(loop);}
@@ -120,8 +133,17 @@ function point(e){
 function release(){
  held=null;keys.clear();
 }
+function cancel(){
+ release();origin=null;tap=false;
+}
 function takeOver(){
  if(demoAt!==null)demonstrate(false);
+ // Finish the last contact before a second grab, even if a display tick
+ // has not yet observed the release. A second held key is the same touch.
+ if(held===null){
+  if(tap)input(0);
+  if(pressed)input(0);
+ }
  if(stage&&parent!==window)parent.postMessage({type:'wook-input'},location.origin==='null'?'*':location.origin);
 }
 function connect(){
@@ -131,14 +153,20 @@ function connect(){
   held=e.pointerId;
   canvas.focus({preventScroll:true});
   canvas.setPointerCapture(held);
-  point(e);tap=true;run(true);
+  point(e);origin={x,y};tap=true;run(true);
  });
  canvas.addEventListener('pointermove',e=>{if(e.pointerId===held)point(e);});
  for(const type of ['pointerup','pointercancel','lostpointercapture']){
-  canvas.addEventListener(type,e=>{if(e.pointerId===held)release();});
+  canvas.addEventListener(type,e=>{
+   if(e.pointerId!==held)return;
+   if(type==='pointerup'){
+    point(e);
+    if(x!==lastX||y!==lastY)tap=true;
+    release();
+   }else cancel();
+  });
  }
- // Latch a short tap for at least one simulation tick, including between
- // animation frames. Keep control of a drag outside the circular glass.
+ // Latch a key tap for one simulation tick too.
  const key=e=>({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyW:'up',KeyD:'right',KeyS:'down',Space:'space'})[e.code];
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
@@ -166,10 +194,10 @@ function connect(){
  addEventListener('keyup',e=>{
   keys.delete(key(e));if(held==='keys'&&!keys.size)release();
  });
- addEventListener('blur',()=>{release();tap=false;});
- canvas.addEventListener('blur',()=>{if(held==='keys')release();});
+ addEventListener('blur',cancel);
+ canvas.addEventListener('blur',()=>{if(held==='keys')cancel();});
  document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){release();tap=false;stopTilt();}
+  if(document.hidden){cancel();stopTilt();}
   run(running);
  });
 }

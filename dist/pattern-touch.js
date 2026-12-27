@@ -130,7 +130,9 @@ export function makePatternTouch(output, sample) {
       if (mode==='bloom') {
        let angle=phase;
        let whorl=max(-1,min(1,(r-38)/9));
-       if(pose?.rings){
+       // Recording can start on bare glass. Its empty pose also travels
+       // with the last return frames while their paint is still visible.
+       if(pose?.rings?.length){
         const rings=pose.rings;
         let i=rings.length-1;
         while(i>0 && r<rings[i].inner)i--;

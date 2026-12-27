@@ -230,13 +230,24 @@ struct Quicksilver {
   }
   static uint32_t mix(uint32_t a,uint32_t b,int w){
     const uint32_t m=0xff00ff;
-    return ((((a&m)*(256-w)+(b&m)*w)>>8)&m) | ((((a&0xff00)*(256-w)+(b&0xff00)*w)>>8)&0xff00);
+    // A*256 + (B-A)*w. The red and blue lanes stay disjoint at every
+    // final weight, and unsigned arithmetic keeps the low 32 bits exact.
+    const uint32_t rb=a&m,g=(a>>8)&255;
+    return (((rb<<8)+((b&m)-rb)*w)>>8&m) | (((g<<8)+(((b>>8)&255)-g)*w)&0xff00);
   }
   template<int scale> static uint32_t reflection(float u,float v){
     const int n=Foundry::side;
+    if(scale==1){
+      // Clamp integer texel coordinates after rounding. Reflective slopes are
+      // finite and the end texels land exactly at U,V = +/-1.
+      const int a=int((n-2)*(.5f+.5f*u)+.5f);
+      const int b=int((n-2)*(.5f+.5f*v)+.5f);
+      const int x=a<0?0:a>n-2?n-2:a;
+      const int y=b<0?0:b>n-2?n-2:b;
+      return Foundry::mirror[y*n+x];
+    }
     float x=(n-2)*(.5f+.5f*clamp(u,-1,1));
     float y=(n-2)*(.5f+.5f*clamp(v,-1,1));
-    if(scale==1)return Foundry::mirror[int(y+.5f)*n+int(x+.5f)];
     const auto *at=Foundry::mirror+int(y)*n+int(x);
     int fx=int((x-int(x))*256),fy=int((y-int(y))*256);
     return mix(mix(at[0],at[1],fx),mix(at[n],at[n+1],fx),fy);
@@ -278,13 +289,28 @@ struct Quicksilver {
       0xeb4110};
     return wall[index];
   }
-  template<int scale,typename Pixel> void paint(Pixel *out,int first,int end) const{
+
+  template<int scale,typename Pixel>
+#if defined(__XTENSA__) && defined(__GNUC__) && !defined(__clang__)
+  // Keep the small hot loops and colour blends together when the firmware
+  // is built for size. The integrator keeps its existing build flags.
+  __attribute__((optimize("O2")))
+#endif
+  void paint(Pixel *out,int first,int end) const{
     constexpr int n=240*scale;
     constexpr float unit=1.f/scale;
     struct Surface {float value,nx,ny,ir;};
-    Surface row[n];
+#if defined(__XTENSA__) || defined(ENCORE_LCD_COLUMNS)
+    // Each worker owns its scratch. Splitting the LCD scanline leaves room
+    // on the task stack for the caller without sharing any scanline state.
+    constexpr int columns=scale==1?128:n;
+#else
+    constexpr int columns=n;
+#endif
+    Surface row[columns];
     const float reach=7+145*wave;
     const float waveRadius=reach*reach,waveWidth=1/(reach*14);
+    const float amplitude=1-.625f*wave;
     const float cobalt=orbit*.89f;
     for(int j=first;j<end;j++){
       const float y=(j+.5f)*unit;
@@ -297,69 +323,87 @@ struct Quicksilver {
         24,23,22,21,21,20,19,19,18,18,17,16,16,15,15,14,14,13,13,12,12,11,11,10,
         10,9,9,9,8,8,7,7,7,6,6,6,5,5,5,4,4,4,4,3,3,3,3,3,
         2,2,2,2,2,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0};
-      const int lo=scale==1?curve[j<120?j:239-j]:0;
-      const int hi=n-lo;
-      for(int i=0;i<lo;i++)out[j*n+i]=out[j*n+n-1-i]=0;
-      for(int i=lo;i<hi;i++)row[i]={-40,0,0,1};
-      for(int k=0;k<count;k++){
-        const Bead &p=drops[k];
-        if(y<p.top || y>p.bottom)continue;
-        float dy=y-p.y,ir=p.ir;
-        float reach=p.r2-dy*dy+49*p.r;
-        if(reach<0)continue;
-        float half=reach*invLength(reach+.000001f);
-        int left=int((p.x-half)*scale),right=int((p.x+half)*scale+1);
-        if(left<lo)left=lo;
-        if(right>hi)right=hi;
-        float h=(p.r2-dy*dy)*(.5f*ir);
-        for(int i=left;i<right;i++){
-          Surface &s=row[i];
-          float dx=(i+.5f)*unit-p.x,d=h-.5f*ir*dx*dx;
-          const float w=p.fillet;
-          if(d>=s.value+w)s={d,dx*ir,dy*ir,ir};
-          else if(d>s.value-w){
-            float t=.5f+.5f*(d-s.value)/w;
-            s.value+=t*t*w;s.nx+=t*(dx*ir-s.nx);s.ny+=t*(dy*ir-s.ny);s.ir+=t*(ir-s.ir);
+      const int margin=scale==1?curve[j<120?j:239-j]:0;
+      for(int i=0;i<margin;i++)out[j*n+i]=out[j*n+n-1-i]=0;
+      for(int lo=margin;lo<n-margin;lo+=columns){
+        const int hi=lo+columns<n-margin?lo+columns:n-margin;
+        // Heights only rise. A fresh pixel needs no normal until a bead
+        // replaces it or starts a partial blend against the dry surface.
+        for(int i=lo;i<hi;i++)row[i-lo].value=-40;
+        for(int k=0;k<count;k++){
+          const Bead &p=drops[k];
+          if(y<p.top || y>p.bottom)continue;
+          float dy=y-p.y,ir=p.ir;
+          float reach=p.r2-dy*dy+49*p.r;
+          if(reach<0)continue;
+          float half=reach*invLength(reach+.000001f);
+          int left=int((p.x-half)*scale),right=int((p.x+half)*scale+1);
+          if(left<lo)left=lo;
+          if(right>hi)right=hi;
+          const float h=(p.r2-dy*dy)*(.5f*ir),w=p.fillet,px=p.x;
+          for(int i=left;i<right;i++){
+            Surface &s=row[i-lo];
+            float dx=(i+.5f)*unit-px,d=h-.5f*ir*dx*dx;
+            if(d>=s.value+w)s={d,dx*ir,dy*ir,ir};
+            else if(d>s.value-w){
+              if(s.value==-40){s.nx=s.ny=0;s.ir=1;}
+              float t=.5f+.5f*(d-s.value)/w;
+              s.value+=t*t*w;s.nx+=t*(dx*ir-s.nx);s.ny+=t*(dy*ir-s.ny);s.ir+=t*(ir-s.ir);
+            }
           }
         }
-      }
-      const float dy=y-120;
-      const float b=dy+120-startY;
-      for(int i=lo;i<hi;i++){
-        const Surface &s=row[i];
-        const float dx=(i+.5f)*unit-120,r=dx*dx+dy*dy;
-        auto &pix=out[j*n+i];
-        if(scale!=1 && r>14400){pix=scale==1?0:0xff000000u;continue;}
-        uint32_t c;
-        const float a=dx+120-startX;
-        const float ring=a*a+b*b;
-        const float echo=wave<1.6f?Quicksilver::unit(1-fabsf(ring-waveRadius)*waveWidth)*(1-.625f*wave):0;
-        if(s.value>=0){
-          // At an isolated bead the gradient is already a unit vector. Only
-          // the neck between wells needs renormalising.
-          const float height=2*s.value*s.ir;
-          const float len2=s.nx*s.nx+s.ny*s.ny+height;
-          const float z=fabsf(len2-1)<.001f?1:invLength(len2>.001f?len2:.001f);
-          const float ny=(s.ny*cs-s.nx*sn)*z;
-          c=reflection<scale>((s.nx*cs+s.ny*sn)*z,ny+height*lean-.075f*echo);
-          if(s.value<.68f)c=mix(c,0xffd5a0,int((.68f-s.value)*91));
-        }else{
-          const float line=dx*.63f+dy-18;
-          const float lamp=1-line*line*.000064f-r*.000045f;
-          const float fire=lamp>0?lamp:0;
-          const float hot=fire*fire;
-          c=copper(int(hot*240));
-          if(crown>.005f)c=mix(c,0x163eff,int(crown*(26+fire*130)));
-          if(cobalt>0){
-            const float glow=Quicksilver::unit(1-fabsf(r-4410)*.00019f);
-            c=mix(c,0x127dd6,int(cobalt*(23+glow*glow*171)));
+        const float dy=y-120;
+        const float b=dy+120-startY;
+        const float crownLevel=crown,slope=lean,sine=sn,cosine=cs;
+        const float ySquared=dy*dy;
+        // Beyond this row the entire echo clamps to zero. Allow a unit
+        // of squared-distance slack for roundoff at the edge of the ring.
+        const bool ripple=wave<1.6f && b*b<=waveRadius+reach*14+1;
+        for(int i=lo;i<hi;i++){
+          const Surface &s=row[i-lo];
+          const float dx=scale==1?float(i)-119.5f:(i+.5f)*unit-120,r=dx*dx+ySquared;
+          auto &pix=out[j*n+i];
+          if(scale!=1 && r>14400){pix=Pixel(0xff000000u);continue;}
+          uint32_t c;
+          float echo=0;
+          if(ripple){
+            const float a=(scale==1?float(i)+.5f:dx+120)-startX;
+            const float ring=a*a+b*b;
+            const float radial=1-fabsf(ring-waveRadius)*waveWidth;
+            if(radial>0)echo=radial*amplitude;
           }
-          if(echo>0)c=mix(c,0xffaf47,int(echo*echo*95));
-          if(s.value>-14)c=mix(c,0x100716,int((14+s.value)*16));
-          if(s.value>-2.2f)c=mix(c,0xff7419,int((2.2f+s.value)*42));
-          if(s.value>-.6f)c=mix(c,0xffdfab,int((.6f+s.value)*164));
+          if(s.value>=0){
+            // At an isolated bead the gradient is already a unit vector. Only
+            // the neck between wells needs renormalising.
+            const float height=2*s.value*s.ir;
+            const float len2=s.nx*s.nx+s.ny*s.ny+height;
+            const float z=fabsf(len2-1)<.001f?1:invLength(len2>.001f?len2:.001f);
+            const float ny=(s.ny*cosine-s.nx*sine)*z;
+            c=reflection<scale>((s.nx*cosine+s.ny*sine)*z,ny+height*slope-.075f*echo);
+            if(s.value<.68f)c=mix(c,0xffd5a0,int((.68f-s.value)*91));
+          }else{
+            const float line=dx*.63f+dy-18;
+            const float lamp=1-line*line*.000064f-r*.000045f;
+            const float fire=lamp>0?lamp:0;
+            const float hot=fire*fire;
+            c=copper(int(hot*240));
+            if(crownLevel>.005f)c=mix(c,0x163eff,int(crownLevel*(26+fire*130)));
+            if(cobalt>0){
+              const float light=1-fabsf(r-4410)*.00019f;
+              const float glow=light>0?light:0;
+              c=mix(c,0x127dd6,int(cobalt*(23+glow*glow*171)));
+            }
+            if(echo>0)c=mix(c,0xffaf47,int(echo*echo*95));
+            if(s.value>-14){
+              c=mix(c,0x100716,int((14+s.value)*16));
+              if(s.value>-2.2f){
+                c=mix(c,0xff7419,int((2.2f+s.value)*42));
+                if(s.value>-.6f)c=mix(c,0xffdfab,int((.6f+s.value)*164));
+              }
+            }
+          }
+          pix=scale==1?uint16_t(((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31)):rgba(c>>16,c>>8&255,c&255);
         }
-        pix=scale==1?rgb565(c>>16,c>>8&255,c&255):rgba(c>>16,c>>8&255,c&255);
       }
     }
   }

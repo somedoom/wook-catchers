@@ -66,6 +66,11 @@ def main():
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory() as scratch:
         directory = Path(scratch)
+        relief = directory / 'Relief.h'
+        subprocess.run([build(directory, 'relief', 1), relief], check=True)
+        if relief.read_bytes() != (HERE.parent / 'Relief.h').read_bytes():
+            raise RuntimeError('Station artwork differs from tools/relief.cpp')
+        print('PASS clock, foundry and phoenix reliefs match their source')
         results = []
         for scale in (1, 3):
             exe = build(directory, 'verify', scale)

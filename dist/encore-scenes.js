@@ -2,7 +2,7 @@
 export const encore=[
  {key:'nightshift',title:'Night Shift',
   hint:'Steer left or right to turn at the next junction. Hold to charge. Lift to launch.',
-  tip:'Move up to climb, down to dive. Fly through a gate to boost. Use the arrow keys or drag on the glass.',
+  tip:'Climb or dive with a drag or the arrow keys. Catch two gates in a row to open the wings. A third spreads them fully.',
   accent:'#71f8ed',shade:'#12383f'},
  {key:'papersun',title:'Paper Sun',
   hint:'Drag to lead the crane and scatter blossoms. Tap the sun to change the hour.',

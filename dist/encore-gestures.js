@@ -1,13 +1,9 @@
-// A short input trace for the live renderer. Coordinates are shared with
-// the pendant. Returning null releases at the previous contact position.
-export function exampleTouch(scene,t){
+// The city lesson follows the nearest gate, even after joining a flight
+// in progress. All three examples send normal 240-pixel touch coordinates.
+export function exampleTouch(scene,t,engine){
  if(scene==='nightshift'){
-  if(t>.4&&t<1.66)return [61,151-60*(t-.4)];
-  if(t>1.85&&t<2.26)return [209,134];
-  if(t>3.85&&t<5.19)return [213,143+37*Math.sin(t*2)];
-  if(t>7.2&&t<8.41)return [42,76];
-  if(t>9.8&&t<11.25)return [49,114];
-  if(t>12.5&&t<13.9)return [138,164];
+  const point=engine.guide();
+  return point?[point&255,point>>>8]:null;
  }else if(scene==='papersun'){
   if(t>.53&&t<2.5){
    const f=(t-.53)/1.97;

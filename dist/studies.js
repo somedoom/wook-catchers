@@ -44,6 +44,11 @@ export function compose(material,mode,{stroke,dot}) {
    for(let j=0;j<3;j++)curve(14,t=>[49+138*t,80+j*36+18*sin(t*5+j*2)],.48+j*.16);
    break;
   case 4:
+   if(mode===20){
+    // Curl the first stroke inwards so its large facets have room to turn.
+    curve(42,t=>petal(120,135,97-56*t,79-47*t,2.19+t*6.04,11),.71);
+    break;
+   }
    curve(48,t=>petal(120,120,72,65,t*TAU,13),.76);
    curve(33,t=>[59+118*t,127+26*cos(6*t+.4)],.63);
    break;

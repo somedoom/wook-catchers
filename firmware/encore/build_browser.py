@@ -21,6 +21,7 @@ def build(key, check=False):
                         '-ffp-contract=off', '-fno-exceptions', '-fno-rtti', '-fno-math-errno',
                         '-nostdlib', '-Wl,--no-entry', '-Wl,--strip-all',
                         '-Wl,--export=advance', '-Wl,--export=render', '-Wl,--export=__wasm_call_ctors',
+                        *(['-Wl,--export=guide'] if key=='nightshift' else []),
                         f'-DENCORE_SCENE={SCENES.index(key)+1}', 'Browser.cpp', '-o', out],
                        cwd=HERE, check=True)
         if check:

@@ -1,9 +1,9 @@
 #pragma once
-#include "Draw.h"
+#include "Stations.h"
 #include "Atlas.h"
 
 namespace Encore { namespace NightArt {
-struct Transit : City {
+struct Transit : Stations {
   template<int S,typename P>
   void cog(NightArt::Surface<S,P> d,float x,float y,float r,float angle,float q,bool hollow) const{
     using namespace NightArt;
@@ -41,18 +41,33 @@ struct Transit : City {
     Point p=view(x,y);
     float margin=kind==Boiler?19.f:3.f;
     if(p.z<1||p.z>117||fabsf(p.x)>p.z*1.48f+margin||visible==64)return;
+    const float q=focal/p.z,sx=120+p.x*q;
+    // Reject distant lamps once, before sorting or visiting every strip.
+    if(kind==Lamp&&(sx<-8||sx>248||q<1.27f||q>38))return;
+    if(kind==Tram&&q<.9f)return;
+    if(kind==Boiler&&(p.z<3||p.z>78||q<1.3f))return;
     int j=visible++;
     while(j>0&&sights[j-1].depth<p.z){
       sights[j]=sights[j-1];j--;
     }
-    const float q=focal/p.z;
-    sights[j]={x,y,p.z,ink,120+p.x*q,q,kind,int8_t(axis),int8_t(sign)};
+    sights[j]={x,y,p.z,ink,sx,q,kind,int8_t(axis),int8_t(sign)};
   }
   Spot on(const Landmark &a,float h) const{
     return {a.screenX,horizon+(cam-h)*a.q+bank(a.screenX),a.q};
   }
+  struct Zeppelin {float x,y;};
+  Zeppelin flotilla[3];
   void populate(){
-    visible=0;
+    visible=0;archCount=0;
+    // Far parallax layer. Project once per frame even on tiled panels.
+    for(int j=0;j<3;j++){
+      float angle=j*2.2f+.53f*sinf(t*.17f+j*2)+.37f-yaw;
+      float z=cosf(angle);
+      if(z<.52f){flotilla[j]={-100,0};continue;}
+      float x=120+focal*sinf(angle)/z;
+      float y=horizon-(69-17*j)/z+bank(x)+2.5f*sinf(t*.45f+j);
+      flotilla[j]={x,y};
+    }
     for(int by=-2;by<=1;by++)for(int bx=-2;bx<=1;bx++){
       const int x=bx*street,y=by*street;
       int32_t gx=walk(blockX,bx),gy=walk(blockY,by);
@@ -65,7 +80,7 @@ struct Transit : City {
         if(((key>>(5+k))&3)==unsigned(k)){
           float z=24+48.f*((key>>(9+k))&1);
           place(x+z*a,y+z*b,Boiler,k,1,key);
-        }
+        }else station(x,y,k,key);
         // One constant-speed route for each street, with a reproducible
         // schedule. Offset depends on street address, not heading.
         for(int side=-1;side<=1;side+=2){
@@ -86,7 +101,6 @@ struct Transit : City {
   template<typename D> void lamp(D d,const Landmark& a) const{
     Spot bottom=on(a,.1f),top=on(a,4.7f);
     float q=bottom.q,x=bottom.x;
-    if(x<-8||x>248||q<1.27f||q>38)return;
     if(d.outside(top.y-1.5f*q-2,bottom.y+6*q+2))return;
     if(d.blocked(d.left(clamp(x,0,239)),q))return;
     uint32_t ink=a.ink&1?0xff853a:0x18d6ff;
@@ -105,25 +119,27 @@ struct Transit : City {
     Spot p=on(a,level);
     float q=p.q;
     float w=q*(1.8f+fabsf(side)*3.f);
-    if(p.y<-w||p.x<-w||p.x>240+w||q<.9f)return;
+    if(p.y<-w||p.x<-w||p.x>240+w)return;
     uint32_t light=dx*vx+dy*vy<0?0xff8a23:0xff1748;
     Spot last=plane(a.x-vx*3.8f,a.y-vy*3.8f,level);
-    d.line(p.x,p.y,last.x,last.y,.105f*q,light,136,q,last.q);
-    d.sprite(tram,96,30,p.x,p.y,w,q*.91f,q,side<0);
-    d.flare(p.x+side*w*.45f,p.y,q*1.11f,q*.7f,0x70f9ff,131,q);
-    d.flare(p.x-side*w*.40f,p.y,q*1.04f,q*.69f,light,123,q);
+    const float trim=q*.7f+2;
+    if(!d.outside(lesser(p.y,last.y)-trim,greater(p.y,last.y)+trim)){
+      d.line(p.x,p.y,last.x,last.y,.105f*q,light,136,q,last.q);
+      d.sprite(tram,96,30,p.x,p.y,w,q*.91f,q,side<0);
+      d.flare(p.x+side*w*.45f,p.y,q*1.11f,q*.7f,0x70f9ff,131,q);
+      d.flare(p.x-side*w*.40f,p.y,q*1.04f,q*.69f,light,123,q);
+    }
     d.flare(p.x,p.y+2*level*q,w*.55f,2.8f*q,light,76,q);
   }
   template<typename D> void beam(D d,Spot a,Spot b,float radius,uint32_t ink,bool opaque) const{
     d.line(a.x,a.y,b.x,b.y,radius,ink,197,a.q,b.q,opaque);
   }
   template<typename D> void overpass(D d,const Landmark& a) const{
-    if(a.depth<3||a.depth>78)return;
     const float ax=a.axis?0:1,ay=a.axis?1:0;
     const float h=13.2f;
     Spot center=on(a,h);
     float q=center.q;
-    if(center.y< -10||q<1.3f)return;
+    if(center.y< -10)return;
     Spot l=plane(a.x-ax*11,a.y-ay*11,h);
     Spot r=plane(a.x+ax*11,a.y+ay*11,h);
     beam(d,l,r,.56f*q,0x251029,true);
@@ -151,24 +167,69 @@ struct Transit : City {
     d.flare(down.x,down.y,q*2.7f,q*2.7f,0x009dff,123,q);
     cog(d,down.x,down.y,q*1.85f,t*.63f,q,false);
   }
+  template<typename D> NIGHT_COMPACT void stationLights(D d,const Arch& a) const{
+    spanArt(d,a);
+    if(d.outside(a.top-2,a.base+4)||a.alpha<9)return;
+    float veil=lesser(1,(a.alpha-8)*.0625f);
+    float energyNow=energy();
+    if(a.style==Meridian){
+      const Spot center=pin(a,0,18.f);
+      float q=center.q;
+      for(int j=0;j<2;j++){
+        float angle=t*(j?.68f:.06f)+a.phase*6.2831853f+(j?0:2.1f);
+        if(j)angle+=steer*.85f+wind*.18849556f;
+        float arm=j?3.89f:2.56f;
+        Spot tip=pin(a,arm*sinf(angle),18+arm*cosf(angle));
+        if(a.alpha>=23)d.line(center.x,center.y,tip.x,tip.y,q*(j?.27f:.36f),0x100d1a,255,q,tip.q,true);
+        d.line(center.x,center.y,tip.x,tip.y,q*(j?.12f:.21f),j?0xffffff:0xffb42a,350*veil,q,tip.q);
+      }
+      d.flare(center.x,center.y,q*.84f,q*.84f,0xffce66,280*veil,q);
+      for(int sign=-1;sign<=1;sign+=2){
+        const Spot p=pin(a,sign*6.84f,16.91f);
+        if(a.alpha>=20)cog(d,p.x,p.y,1.59f*p.q,t*.7f*sign,p.q,false);
+        d.flare(p.x,p.y,p.q*1.22f,p.q*1.22f,0x30ffff,(88+144*energyNow)*veil,p.q);
+      }
+    }else if(a.style==Ironworks){
+      for(int sign=-1;sign<=1;sign+=2){
+        const Spot port=pin(a,sign*6.66f,15.8f);
+        float pressure=wrap(railTime*1.25f+a.phase,1);
+        d.flare(port.x,port.y,port.q*3.3f,port.q*5.3f,0xff4b10,(123+104*energyNow)*veil,port.q);
+        d.flare(port.x,port.y+port.q*(.5f-pressure)*3.5f,port.q*1.63f,port.q*3,0xffdb48,208*veil,port.q);
+        const Spot chimney=pin(a,sign*3.28f,24.1f);
+        for(int j=0;j<3;j++){
+          float z=wrap(railTime*.65f+a.phase+j*.333f,1);
+          float r=chimney.q*(.8f+z*2.83f);
+          d.flare(chimney.x+sign*z*z*chimney.q*1.8f,chimney.y-z*chimney.q*5,r,r*1.45f,
+                  0xff8154,(1-z)*(153+energyNow*95)*veil,chimney.q);
+        }
+      }
+    }else{
+      for(int sign=-1;sign<=1;sign+=2){
+        float p=wrap(railTime*.95f+a.phase,1);
+        Spot tip=pin(a,sign*(2+8.2f*p),15+8*p);
+        d.flare(tip.x,tip.y,tip.q*3.9f,tip.q*2.75f,0xf819c5,(111+105*energyNow)*veil,tip.q);
+        d.flare(tip.x,tip.y,tip.q*1.8f,tip.q*1.5f,0x31eaff,210*veil,tip.q);
+      }
+    }
+  }
   template<typename D> void traffic(D d) const{
-    // Far parallax layer. Its bearing is world-locked through hard turns.
     if(!d.outside(-20,horizon+8))for(int j=0;j<3;j++){
-      float angle=j*2.2f+.53f*sinf(t*.17f+j*2)+.37f-yaw;
-      float z=cosf(angle);
-      if(z<.52f)continue;
-      float x=120+focal*sinf(angle)/z;
-      float y=horizon-(69-17*j)/z+bank(x)+2.5f*sinf(t*.45f+j);
+      float x=flotilla[j].x,y=flotilla[j].y;
+      if(x< -28||x>268||d.outside(y-10,y+10))continue;
       float w=31+j*6;
       d.sprite(airship,160,56,x,y,w,w*.35f,.11f,j==1);
       d.flare(x+w*(j==1?-.48f:.48f),y-1,3,2,0xffb474,145,.11f);
     }
+    int arch=0;
     for(int j=0;j<visible;j++){
       const Landmark& a=sights[j];
+      while(arch<archCount&&arches[arch].depth>a.depth)stationLights(d,arches[arch++]);
       if(a.kind==Lamp)lamp(d,a);
       else if(a.kind==Tram)train(d,a);
       else overpass(d,a);
     }
+    while(arch<archCount)stationLights(d,arches[arch++]);
   }
 };
 }}
+#undef NIGHT_COMPACT

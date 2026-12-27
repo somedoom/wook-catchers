@@ -228,7 +228,7 @@ export async function closeTake(list,last,first,light,remember){
  else{
   // Sealed petals and changes of projection have no shared dish. Carry their
   // actual projected parcels across the change of coordinates instead.
-  const move=transport({...last,pixels:a},{...first,pixels:b});
+  const move=transport({...last,pixels:a},{...first,pixels:b},false,seconds);
   const image=ctx.createImageData(240,240);
   paint=(target,t)=>{
    image.data.fill(0);move(t,image.data);

@@ -19,6 +19,9 @@ main{min-height:calc(100dvh - 80px);display:grid;grid-template-columns:minmax(0,
 #rim{width:min(100%,calc(100dvh - 152px));aspect-ratio:1;padding:11px;background:linear-gradient(144deg,#9e92b0,#352943 19%,#1f172b 51%,#605474 83%,#2a1e3e);position:relative;border-radius:50%;box-shadow:inset 1px 2px 2px #fff9,0 10px 0 #08070e,0 21px 48px #0008}
 #face{width:100%;height:100%;display:block;background:black;border-radius:50%;box-shadow:0 0 0 4px #090711;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #face.lcd{image-rendering:pixelated}
+#lesson{position:absolute;inset:0;padding:inherit;pointer-events:none;border-radius:50%;overflow:hidden}
+#finger{width:100%;height:100%}
+#finger::before{content:"";display:block;width:6%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px #11082399,inset 0 0 0 2px #11082366;background:#fff2}
 #loading{position:absolute;left:14%;right:14%;top:50%;text-align:center;pointer-events:none}
 aside{width:100%}
 .tag{color:var(--accent);font:13px/1.3 var(--display)}

@@ -1,9 +1,9 @@
 // A display-space lens for the three shelf eyes. Compute only the span
 // exposed by the lids. The same inverse pupil map is used for picking.
-import {unit} from './illumination.js';
+import {unit,nearestIndex as round} from './illumination.js';
 import {fastLens} from './light-raster.js';
 
-const {min,max,abs,cos,sin,sqrt,ceil,floor,round,atan2,PI}=Math;
+const {min,max,abs,cos,sin,sqrt,ceil,floor,atan2,PI}=Math;
 const turn=2*PI,S=240,C=120,N=4096;
 const wrap=i=>i&(N-1);
 const curve=Float32Array.from({length:N},(_,i)=>sin(i*turn/N));
@@ -11,11 +11,15 @@ const curve=Float32Array.from({length:N},(_,i)=>sin(i*turn/N));
 export function makeLens(innerRadius,sourceRadius,sectors,mean){
   const muscle=new Float32Array(N),crypt=new Float32Array(N),fibre=new Float32Array(N);
   const slit=new Float32Array(N),edge=new Float32Array(S);
+  // Cache the exact directions used by the moving slit. Reflected
+  // trigonometric samples can round to a different Float32 boundary.
+  const dirX=new Float64Array(N),dirY=new Float64Array(N);
   const bands=sectors.length/4;
   const creases=new Float32Array(S);
   const profiles={wave:curve,muscle,crypt,fibre,slit,edge,crease:creases,mean,sectors};
   for(let i=0;i<N;i++){
     const a=i*turn/N,lobe=sin(9*a+.96*sin(a*5));
+    dirX[i]=-cos(a);dirY[i]=-sin(a);
     muscle[i]=.34+.063*lobe+.032*sin(18*a-.78*lobe)+.028*sin(36*a);
     crypt[i]=.64*sin(a*24+.49*lobe)+.36*sin(a*42+.791*lobe);
     fibre[i]=.53*sin(88*a+2*crypt[i])+.31*sin(158*a+lobe)+.16*cos(214*a);
@@ -81,10 +85,7 @@ export function makeLens(innerRadius,sourceRadius,sectors,mean){
     const offsetX=(120-x)*.47/r,offsetY=(120-y)*.47/r;
     const red=68+.48*mean[0],green=68+.48*mean[1],blue=72+.48*mean[2];
     exposed(width);
-    if(cat)for(let i=0;i<N;i++){
-      const a=i*turn/N;
-      slit[i]=innerRadius(eye,-cos(a),-sin(a));
-    }
+    if(cat)for(let i=0;i<N;i++)slit[i]=innerRadius(eye,dirX[i],dirY[i]);
     if(fastLens(out,src,eye,mode,pressure,flash,profiles)){
       if(particles)scatter(out,eye,hand);
       return;

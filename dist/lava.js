@@ -1,7 +1,7 @@
 // A compact density kernel joins moving parcels into one surface. Transport
 // heat and pigment with the same weights so the surface survives a split.
 import {tintNow} from './material-colour.js';
-import {touchLight} from './illumination.js';
+import {touchLight,nearestIndex} from './illumination.js';
 const {abs,cos,sin,exp,floor,ceil,hypot,min,max}=Math;
 const S=240, clamp=x=>max(0,min(1,x));
 export const LAVA=6;
@@ -52,8 +52,7 @@ export function joinLava(a,b,dx,dy,d,dt,lamp){
 // The lit surface follows parcel travel, including the internal texture.
 // A periodic table keeps the nested folds phase-coherent as a blob splits.
 const waves=Float32Array.from({length:4096},(_,i)=>sin(i*Math.PI/2048));
-const ripple=a=>waves[roundPhase(a)&4095];
-const roundPhase=a=>Math.round(a*651.8986469);
+const ripple=a=>waves[nearestIndex(a*651.8986469)&4095];
 
 export function makeLavaSurface(){
   const field=()=>new Float32Array(S*S);

@@ -6,6 +6,14 @@ const {min,max,abs,sqrt}=Math;
 export const layerPixels=Symbol('straight material layer');
 export const unit=x=>max(0,min(1,x));
 
+// Closest integer index with half ties towards +infinity, even for
+// negative wave phases. Test the fraction directly: floor(x+.5) can
+// round up one representable value before a tie.
+export function nearestIndex(x){
+  const lo=Math.floor(x);
+  return lo+Number(x-lo>=.5);
+}
+
 // Pressure casts a local highlight. On lift the edge moves out through
 // neighbouring bodies. Pulse is Studio's decay clock, also carried through
 // the generated return frames.

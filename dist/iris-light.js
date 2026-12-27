@@ -6,7 +6,7 @@ export function makeIrisLight(radius,ux,uy){
   // Two 16-bit channels keep the original fibre cache size. Warp each
   // bundle before splitting it into finer threads. The collar is anchored
   // to those threads while its radius follows the moving pupil.
-  const azimuth=new Float32Array(radius.length);
+  const azimuth=new Float32Array(radius.length),sector=new Uint8Array(radius.length);
   const fibre=new Int16Array(radius.length),collar=new Uint16Array(radius.length);
   function wave(t){
     const x=t-Math.floor(t+.5);
@@ -14,8 +14,9 @@ export function makeIrisLight(radius,ux,uy){
   }
   for(let i=0;i<radius.length;i++){
     const q=radius[i];
-    if(q>1)continue;
+    if(q>1){sector[i]=255;continue;}
     azimuth[i]=(Math.atan2(uy[i],ux[i])+PI)*bins/TAU;
+    sector[i]=(azimuth[i]|0)*4;
     const t=azimuth[i]/bins;
     const arch=wave(9*t+.15*wave(5*t));
     const tuft=wave(26*t+.21*arch-.52*q);
@@ -26,17 +27,19 @@ export function makeIrisLight(radius,ux,uy){
     collar[i]=65535*(.31+.072*arch+.048*wave(17*t+.18*tuft)+.024*tuft+.013*thread);
   }
   function gather(src){
-    sectors.fill(0);mean.fill(0);
-    for(let i=0;i<radius.length;i++){
-      const j=4*i;
-      if(!src[j+3]||radius[i]>1)continue;
-      const w=src[j+3]/255,bin=(azimuth[i]|0)*4;
-      for(let k=0;k<3;k++){
-        const value=src[j+k]*w;
-        sectors[bin+k]+=value;mean[k]+=value;
-      }
-      sectors[bin+3]+=w;mean[3]+=w;
+    sectors.fill(0);
+    // Preserve the exact Float32 sum order while keeping the four
+    // running totals in registers. No pixel contributes outside the dish.
+    let red=0,green=0,blue=0,alpha=0;
+    for(let i=0,j=0;i<sector.length;i++,j+=4){
+      const a=src[j+3],bin=sector[i];
+      if(!a||bin===255)continue;
+      const w=a/255,r=src[j]*w,g=src[j+1]*w,b=src[j+2]*w;
+      sectors[bin]+=r;sectors[bin+1]+=g;sectors[bin+2]+=b;sectors[bin+3]+=w;
+      red=Math.fround(red+r);green=Math.fround(green+g);
+      blue=Math.fround(blue+b);alpha=Math.fround(alpha+w);
     }
+    mean[0]=red;mean[1]=green;mean[2]=blue;mean[3]=alpha;
     if(mean[3]<.1)return false;
     const scale=1/max(1,mean[3]);
     for(let k=0;k<3;k++)mean[k]*=scale;

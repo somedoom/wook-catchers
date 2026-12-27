@@ -3,7 +3,76 @@ import base64
 from loop_motion import verify
 
 
+def check_exposed_paint(page):
+    """The lit sampler must keep hit addresses even in transparent mirror cells."""
+    counts = page.evaluate("""async()=>{
+      const {nearestIndex}=await import('./illumination.js');
+      const {makeOpticalProjection}=await import('./optical-projection.js');
+      for(let i=-4096;i<=4096;i++){
+        const half=i+.5,step=Number.EPSILON*Math.abs(half);
+        for(const v of [half-step,half,half+step])
+          if(nearestIndex(v)!==Math.round(v))throw Error('Phase index '+v);
+      }
+      const src=new Uint8ClampedArray(240*240*4),out=src.slice(),picks=new Uint16Array(240*240);
+      const polar=[];
+      for(let y=0;y<240;y++)for(let x=0;x<240;x++){
+        const u=x-119.5,v=y-119.5,r=Math.hypot(u,v),pixel=(y*240+x)*4;
+        if(r<120)polar.push({x,y,u,v,r,a:Math.atan2(v,u),pixel});
+        src.set([x,y,162,((x>>3)^(y>>4))&1?194:0],pixel);
+      }
+      const draw=makeOpticalProjection(polar,polar.filter(p=>p.x>=120&&p.y>=120),picks,out);
+      const alpha=new Uint8ClampedArray(1);
+      let addresses=0,unpainted=0;
+      for(let grid=1;grid<=6;grid++){
+        picks.fill(0);
+        draw(src,7,4,8,{grid},false);
+        const visible=out.slice();
+        draw(src,7,4,8,{grid},true);
+        // Fold in screen space instead of repeating the sampled cell.
+        function coordinate(i){
+          const side=240/grid,t=i%(2*side);
+          return (Math.min(t,2*side-1-t)+.5)*grid-.5;
+        }
+        for(let y=0;y<240;y++)for(let x=0;x<240;x++){
+          const i=y*240+x,u=coordinate(x),v=coordinate(y),a=Math.floor(u),b=Math.floor(v);
+          const inside=(x-119.5)**2+(y-119.5)**2<14400 && a<239 && b<239;
+          const at=inside?b*240+a:0,fx=u-a,fy=v-b;
+          const sample=offset=>src[(at+offset)*4+3];
+          alpha[0]=inside?(1-fy)*((1-fx)*sample(0)+fx*sample(1))+
+            fy*((1-fx)*sample(240)+fx*sample(241)):0;
+          if(picks[i]!==at||visible[i*4+3]!==alpha[0]||out[i*4+3]!==alpha[0])
+            throw Error('Mirror address or coverage '+[grid,x,y,at,picks[i]]);
+          if(inside&&!alpha[0])unpainted++;
+          addresses++;
+        }
+      }
+      for(const grid of [-2,0,3.125,7]){
+        draw(src,7,4,8,{grid},false);
+        if(out.some(v=>v))throw Error('Unsupported grid '+grid);
+      }
+      // Change the ring size on the same surface to catch stale masks
+      // and the loss of thin bands near the rim or centre.
+      for(const centre of [2,72,116,35,2]){
+        src.fill(0);
+        for(const {r,pixel} of polar)if(Math.abs(r-centre)<2)src[pixel+3]=255;
+        draw(src,0,2,16,{optics:{spin:-.8,tilt:1,breathe:1}},true,null,.7);
+        const outer=centre+2;
+        let lit=0;
+        for(const {r,pixel} of polar){
+          if(!out[pixel+3])continue;
+          if(Math.abs(r-centre)>4+outer*.28)throw Error('Stale annulus '+[centre,r]);
+          lit++;
+        }
+        if(lit<centre*2)throw Error('Lost ring '+[centre,lit]);
+      }
+      return [addresses,unpainted];
+    }""")
+    assert counts[0] == 345600 and counts[1] > 80000, counts
+    print('PASS six lit mirror grids, sparse rings, phase ties and transparent picks', counts, flush=True)
+
+
 def check_flat_mirrors(page):
+    check_exposed_paint(page)
     # Raw colour and mixed material response checksums recorded from c468085.
     # Protect both original looks before checking the separate replay gesture.
     expected = [

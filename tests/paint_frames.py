@@ -1,7 +1,8 @@
 """Compare the CPU cost of Studio's 240 px brush simulation and render.
 
 Run from the Studio checkout with Python 3.12, Playwright and Chrome.
-Example: python -B tests/paint_frames.py /tmp/paint --modes 20 4 --mats 4 20
+python -B tests/paint_frames.py /tmp/paint --modes 20 4 --mats 4 20
+python -B tests/paint_frames.py /tmp/tap --modes 0 --tap 120 120 --folds 16
 Use --classic --source <old dist> to time the same trace on an older build.
 Medians are milliseconds of main-thread work, not display or pendant FPS.
 """
@@ -21,7 +22,7 @@ from release import QuietHandler, StudioServer
 # Set up the trace and warm up before timing. The wall timer is independent
 # of the simulation timer. Do the readback and any PNG export afterwards.
 FIXTURE = r"""
-globalThis.paintFrames=({modeId:m,material:j,lit,frames,warm,photo,series})=>{
+globalThis.paintFrames=({modeId:m,material:j,lit,frames,warm,photo,series,tap,folds})=>{
   const original=performance.now,wall=original.bind(performance);
   let time=0;
   performance.now=()=>time;
@@ -36,7 +37,13 @@ globalThis.paintFrames=({modeId:m,material:j,lit,frames,warm,photo,series})=>{
     if(lit!==!!gesture.illumination)$('light').click();
     if(lit!==!!gesture.illumination)throw Error('Light switch failed');
     Object.assign(gesture,{x:120,y:120,dx:0,dy:0,focusX:120,focusY:120,engagement:0});
-    chooseMode(m);chooseMaterial(j);drawLive();
+    chooseMode(m);chooseMaterial(j);
+    if(folds){
+      $('folds').value=String(folds);
+      $('folds').dispatchEvent(new Event('change'));
+      if(fold!==folds)throw Error('Unsupported fold count '+folds);
+    }
+    drawLive();
     if(visible())throw Error('Lit on black '+[m,j]);
     setTempo(96,true);
     function step(held=false){
@@ -55,8 +62,9 @@ globalThis.paintFrames=({modeId:m,material:j,lit,frames,warm,photo,series})=>{
       flowTime+=dt;
     }
     let previous=null;
-    for(let i=0;i<32;i++){
-      const angle=i*.206,p={x:120+72*Math.cos(angle),y:120+46*Math.sin(2*angle)};
+    for(let i=0;i<(tap?1:32);i++){
+      const angle=i*.206;
+      const p=tap?{x:tap[0],y:tap[1]}:{x:120+72*Math.cos(angle),y:120+46*Math.sin(2*angle)};
       place(p,.7,previous);previous=p;
       step(true);
       // Feed the actual bed throughout the stroke, including in the baseline.
@@ -181,7 +189,8 @@ def run(args):
             for mat in args.mats:
                 record = page.evaluate("paintFrames", dict(
                     modeId=mode, material=mat, lit=not args.classic, frames=args.frames,
-                    warm=args.warm, photo=not args.no_photo, series=args.series))
+                    warm=args.warm, photo=not args.no_photo, series=args.series,
+                    tap=args.tap, folds=args.folds))
                 for index, frame in enumerate(record.pop("sequence")):
                     save(args.out / f"{mode}-{mat}-{index:03d}.png", frame)
                 image = record.pop("image")
@@ -193,7 +202,7 @@ def run(args):
                 if args.series:
                     describe_series(record["colour"])
             result = dict(version=browser.version, lit=not args.classic, wasm=accelerated, warm=args.warm,
-                          measured=args.frames, frames=records)
+                          measured=args.frames, frames=records, tap=args.tap, folds=args.folds)
             (args.out / "frames.json").write_text(json.dumps(result, indent=1))
         assert not errors, errors
         summarise(records, args.against)
@@ -213,6 +222,8 @@ if __name__ == "__main__":
                         default=[20, 0, 4, 13, 14, 3, 6, 7, 9, 5, 15, 16])
     parser.add_argument("--mats", nargs="+", type=int,
                         default=[2, 19, 20, 4, 5, 6, 10, 13, 17, 18])
+    parser.add_argument("--tap", nargs=2, type=int, metavar=("X","Y"), help="Place one brush sample and release")
+    parser.add_argument("--folds", type=int, choices=(4,6,8,10,12,16))
     parser.add_argument("--series", type=int, default=0, help="Additional frames to save at 30 Hz")
     parser.add_argument("--against", type=Path, help="Directory with baseline frames.json")
     parser.add_argument("--no-photo", action="store_true")

@@ -320,7 +320,9 @@ class PathRaster {
       colour.a=clampByte(colour.a*ink);
       width/=deviceWidth;
     }
-    stroke(path,frame,width,colour,closed,round);
+    // Preserve the sharp fold where each fine Koi tail contour rejoins.
+    // A truncated miter leaves a hole close to the body.
+    stroke(path,frame,width,colour,closed,round,closed&&deviceWidth<1);
   }
 
   void ray(Point from,Point to,const Frame& frame,double width,Rgba colour) {

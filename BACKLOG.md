@@ -6,7 +6,7 @@ Follow [the release rules](AGENTS.md) for each change. The shelf has 10 material
 
 ## CES collection · December 27, 2026
 
-- **Koi and Anemones.** Compare the fins, scales, individual crown tips and tight plume curves against transparent Canvas strokes. Check dense overlap with software graphics and a slow capture. Preserve older recording formats.
+- **Koi and Anemones.** Check the one-finger hints in the showcase. Compare the fins, scales, individual crown tips and tight plume curves against transparent Canvas strokes. Check dense overlap with software graphics and a slow capture. Preserve older recording formats.
 - **Glass eye replay.** Mix Moon jellies and Glitter, blink, then drag through their wakes. Check the previous pulse before each new touch at both regular and uneven frame intervals. Recheck the exported simulator offline. Physical feel remains unverified.
 
 - **Orbit on shared and software graphics.** Test the touch guide and a portal landing on both CPU and GPU after changing the shader. Keep the software render at pendant resolution while preserving the full visible canvas, gameplay and projection.

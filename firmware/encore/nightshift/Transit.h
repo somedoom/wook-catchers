@@ -20,7 +20,7 @@ struct Transit : Stations {
         if(hollow&&ax*ax+ay*ay<r*r*.391f)continue;
         int u=int(48+ax*c-ay*s),v=int(48+ax*s+ay*c);
         if(u<0||v<0||u>=96||v>=96)continue;
-        uint16_t brass=gear[v*96+u];
+        uint16_t brass=gearInk[gear[v*96+u]];
         if(brass&&!d.blocked(i,q))d.out[j*240*S+i]=color<P>(brass);
       }
     }

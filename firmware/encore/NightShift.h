@@ -561,7 +561,7 @@ struct NightShift : NightArt::Transit {
         float ax=(x+.5f)/S-px;
         int u=int(80+(c*ax+s*ay)*2.8f),v=int(38+(c*ay-s*ax)*2.8f);
         if(u>=0&&u<160&&v>=0&&v<76){
-          uint16_t ink=NightArt::racer[v*160+u];
+          uint16_t ink=racerInk[NightArt::racer[v*160+u]];
           if(ink)d.out[y*240*S+x]=color<P>(ink);
         }
       }

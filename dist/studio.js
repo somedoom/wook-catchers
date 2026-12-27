@@ -1,4 +1,5 @@
 import {flatMirror} from './symmetry.js';
+import {createLiveFade} from './live-fade.js';
 import {makePrismBloom} from './prism-bloom.js';
 import {makeTilt} from './tilt.js';
 import {makePixelMelt,meltDuration} from './pixel-melt.js';
@@ -67,7 +68,7 @@ for(const [at,colour] of [[0,'#302644'],[.27,'#a5cad6'],[.34,'#46394e'],[.55,'#2
 sceneCtx.fillStyle=softbox;sceneCtx.fillRect(0,0,240,240);
 const studioLight=sceneCtx.getImageData(0,0,240,240);
 const outgoing=document.createElement('canvas');outgoing.width=outgoing.height=240;
-const outgoingCtx=outgoing.getContext('2d');
+const liveFade=createLiveFade(screen,outgoing.getContext('2d'));
 let transitionStart=-Infinity;
 const TRANSITION_MS=680;
 const preview=document.createElement('canvas');preview.width=preview.height=240;
@@ -389,7 +390,7 @@ function chooseMode(i){
  activity(mode!==i);
  if(mode!==i){
   if(hasPaint&&state==='recording')recording.freezeDraw();
-  outgoingCtx.drawImage(screen,0,0);transitionStart=hasPaint?performance.now():-Infinity;
+  liveFade.freeze();transitionStart=hasPaint?performance.now():-Infinity;
   // Earlier paint replays through the effects it actually encountered.
   paintHistory?.add('mode',i);
   if(state==='recording')recording.add('mode',i);
@@ -540,7 +541,7 @@ $('mirrorGrid').onchange=()=>{
  eachTrace(take=>take.add('grid',n));
  if(hasPaint){
   if(state==='recording')recording.freezeDraw();
-  outgoingCtx.drawImage(screen,0,0);
+  liveFade.freeze();
   transitionStart=performance.now();
   settleUntil=Math.max(settleUntil,transitionStart+TRANSITION_MS);
  }
@@ -811,7 +812,8 @@ function drawLive(){
  grade(ctx,canvasGrade);
  const progress=Math.min(1,(performance.now()-transitionStart)/TRANSITION_MS);
  const eased=progress*progress*(3-2*progress);
- if(progress<1){
+ if(progress<1&&!gesture.illumination)liveFade.composite(ctx,eased,!reduced);
+ else if(progress<1){
   ctx.save();ctx.globalAlpha=1-eased;
   const inset=reduced?0:-2.4*eased;ctx.drawImage(outgoing,inset,inset,240-2*inset,240-2*inset);ctx.restore();
  }

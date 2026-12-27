@@ -1,4 +1,5 @@
-progress=>{
+async progress=>{
+  const {createLiveFade}=await import('./live-fade.js');
   const size=240;
   const context=read=>{
     const canvas=document.createElement('canvas');
@@ -19,8 +20,9 @@ progress=>{
   }
 
   screen.putImageData(source,0,0);
-  frozen.drawImage(screen.canvas,0,0);
-  const frames=[];
+  const live=createLiveFade(screen.canvas,frozen);
+  live.freeze();
+  const frames=[],authored=[];
   for(const expand of [false,true])for(const value of progress){
     const fraction=value/65535,pad=expand?2.4*fraction:0;
     screen.putImageData(base,0,0);
@@ -28,6 +30,9 @@ progress=>{
     screen.drawImage(frozen.canvas,-pad,-pad,size+2*pad,size+2*pad);
     screen.globalAlpha=1;
     frames.push(encode(screen.getImageData(0,0,size,size).data));
+    screen.putImageData(base,0,0);
+    live.composite(screen,fraction,expand);
+    authored.push(encode(screen.getImageData(0,0,size,size).data));
   }
-  return {frozen:encode(source.data),base:encode(base.data),frames};
+  return {frozen:encode(source.data),base:encode(base.data),frames,authored};
 }

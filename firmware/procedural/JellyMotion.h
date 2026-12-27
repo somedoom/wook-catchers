@@ -34,7 +34,25 @@ struct JellyState {
     static constexpr uint64_t sign=uint64_t(1)<<47;
     std::array<uint8_t,6> bytes_{};
   };
-  struct Node { Coordinate x,y,px,py; };
+  struct Position { double x,y,px,py; };
+  // Since v29, current positions are on a 1/4096 grid within the dish.
+  // Those fit exactly in float. Spend the other 16 bytes on the previous
+  // position, which a gaze or brush can stir repeatedly between steps.
+  // Keep the original 37-bit representation before a hatch's first step
+  // and for recordings that predate the lattice.
+  union Node {
+    struct Packed { Coordinate x,y,px,py; } packed;
+    struct Lattice { float x,y; double px,py; } lattice;
+    Node() : packed{} {}
+    void set(bool stable,double x,double y,double px,double py) {
+      if (stable) new(&lattice) Lattice{float(x),float(y),px,py};
+      else new(&packed) Packed{x,y,px,py};
+    }
+    Position get(bool stable) const {
+      if (stable) return {lattice.x,lattice.y,lattice.px,lattice.py};
+      return {packed.x,packed.y,packed.px,packed.py};
+    }
+  };
   static_assert(sizeof(Node)==24,"Keep the tentacle node storage budget");
   struct Arm {
     double phase,step,side;
@@ -42,9 +60,11 @@ struct JellyState {
   };
   std::unique_ptr<Arm[]> arms;
   uint8_t count=0;
+  bool stable=false;
   double age=0,size=1,angle=0,turn=0,spin=0,swim=0,period=1.57,pitch=.18,hue=173;
 
   bool allocate(uint8_t n) {
+    stable=false;
     count=n;
     arms.reset(new(std::nothrow) Arm[n]);
     return bool(arms);
@@ -79,8 +99,14 @@ void stabilizeJellyMotion(Body& body,JellyState& jelly) {
   body.x=jellyPosition(body.x);body.y=jellyPosition(body.y);
   body.vx=jellyPosition(body.vx);body.vy=jellyPosition(body.vy);
   jelly.angle=jellyPosition(jelly.angle);jelly.turn=jellyPosition(jelly.turn);jelly.spin=jellyPosition(jelly.spin);
-  for (int i=0;i<jelly.count;++i) for (auto& node:jelly.arms[i].nodes)
-    node={jellyPosition(node.x),jellyPosition(node.y),jellyPosition(node.px),jellyPosition(node.py)};
+}
+
+template<class Body>
+JellyState::Position hatchPose(const Body& b,const JellyState::Arm& arm,double length,double c,double s,int j) {
+  const double f=double(j)/JellyState::segments;
+  const double u=arm.side*b.r*(.78-.32*f)+.18*b.r*std::sin(6*f+arm.phase)*f,v=b.r*.23+f*length;
+  const double x=b.x+c*u-s*v,y=b.y+s*u+c*v;
+  return {x,y,x,y};
 }
 
 template<class Body>
@@ -101,10 +127,8 @@ bool hatchJelly(Body& b,JellyState& jelly,MaterialRandom& random,double scale,do
     arm.phase=tau*random.next();
     arm.step=length/JellyState::segments;
     for (int j=0;j<=JellyState::segments;++j) {
-      const double f=double(j)/JellyState::segments;
-      const double u=arm.side*b.r*(.78-.32*f)+.18*b.r*std::sin(6*f+arm.phase)*f,v=b.r*.23+f*length;
-      const double x=b.x+c*u-s*v,y=b.y+s*u+c*v;
-      arm.nodes[j]={x,y,x,y};
+      const auto pose=hatchPose(b,arm,length,c,s,j);
+      arm.nodes[j].set(false,pose.x,pose.y,pose.x,pose.y);
     }
   }
   return true;
@@ -136,14 +160,15 @@ void moveJelly(Body& b,JellyState& jelly,double clock,const Jet& emitJet) {
 
 inline void stirJelly(JellyState& jelly,double x,double y,double dx,double dy,double size) {
   dx=std::max(-12.0,std::min(12.0,dx));dy=std::max(-12.0,std::min(12.0,dy));
-  for (int i=0;i<jelly.count;++i) for (auto& n:jelly.arms[i].nodes) {
+  for (int i=0;i<jelly.count;++i) for (auto& node:jelly.arms[i].nodes) {
+    const auto n=node.get(jelly.stable);
     const double pull=std::max(0.0,1-std::hypot(n.x-x,n.y-y)/(22*size))*.17;
-    n.px-=dx*pull;n.py-=dy*pull;
+    if (pull>0) node.set(jelly.stable,n.x,n.y,n.px-dx*pull,n.py-dy*pull);
   }
 }
 
 template<class Body,class Flow,class Wake,class Glitter>
-void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,const Wake& wake,const Glitter& flakes) {
+void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,const Wake& wake,bool stable,const Glitter& flakes) {
   constexpr int parts=JellyState::segments;
   constexpr double dt=materialStep;
   const JellyBell bell(b.r,jelly.swim);
@@ -152,7 +177,10 @@ void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,con
     auto& arm=jelly.arms[i];
     struct Position { double x,y; };
     std::array<Position,parts+1> nodes;
-    for (int j=0;j<=parts;++j) nodes[j]={arm.nodes[j].x,arm.nodes[j].y};
+    for (int j=1;j<=parts;++j) {
+      const auto p=arm.nodes[j].get(jelly.stable);
+      nodes[j]={p.x,p.y};
+    }
     const double u=arm.side*bell.span*.86,v=bell.lip+jelly.pitch*bell.span*.54*(1-arm.side*arm.side);
     nodes[0].x=b.x+c*u-s*v;nodes[0].y=b.y+s*u+c*v;
     for (int j=1;j<=parts;++j) {
@@ -164,10 +192,9 @@ void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,con
       const double behind=(y-b.y)*c-(x-b.x)*s;
       const double pull=((1.5-f)*63+std::max(0.0,f*arm.step*parts*.65-behind)*4)*jelly.size;
       const double flutter=wave*(.43+f)*78*jelly.size;
-      auto& previous=arm.nodes[j];
+      const auto previous=arm.nodes[j].get(jelly.stable);
       n.x+=.932*(x-previous.px)+dt*(.068*vx+dt*(c*flutter-s*pull));
       n.y+=.932*(y-previous.py)+dt*(.068*vy+dt*(s*flutter+c*pull));
-      previous.px=x;previous.py=y;
     }
     for (int pass=0;pass<3;++pass) for (int j=1;j<=parts;++j) {
       auto& a=nodes[j-1];auto& n=nodes[j];
@@ -176,12 +203,22 @@ void trailJelly(const Body& b,JellyState& jelly,double time,const Flow& flow,con
       n.x-=k*dx;n.y-=k*dy;
       if (j>1) {a.x+=k*dx;a.y+=k*dy;}
     }
+    // The flakes receive the unrounded impulse before Studio stabilizes
+    // the next arm pose. Older recordings use the previous packed solver.
     for (int j=0;j<=parts;++j) {
-      arm.nodes[j].x=nodes[j].x;
-      arm.nodes[j].y=nodes[j].y;
+      auto& node=arm.nodes[j];
+      const auto p=node.get(jelly.stable);
+      const double px=j?p.x:p.px,py=j?p.y:p.py;
+      if (stable) {
+        if (j%3==2) flakes(nodes[j].x,nodes[j].y,px,py);
+        node.set(true,jellyPosition(nodes[j].x),jellyPosition(nodes[j].y),jellyPosition(px),jellyPosition(py));
+      } else {
+        node.set(false,nodes[j].x,nodes[j].y,px,py);
+        if (j%3==2) flakes(node.packed.x,node.packed.y,node.packed.px,node.packed.py);
+      }
     }
-    for (int j=2;j<=parts;j+=3) flakes(arm.nodes[j]);
   }
+  jelly.stable=stable;
 }
 
 }  // namespace wook

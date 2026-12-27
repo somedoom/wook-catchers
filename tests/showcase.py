@@ -104,6 +104,8 @@ def check_show(browser,url,total=29,folder=None,automatic=False):
         live(k)
         assert q('#position').inner_text()==f'{index+1:02} / {total:02}'
         assert q('#title').inner_text()==piece['title']
+        hint=q('#gesture').inner_text()
+        assert hint==piece['hint'] and 'Tap tempo' not in hint and 'below the display' not in hint,(k,hint)
         assert q('#open').get_attribute('href')==piece['link']
         q('#tour').click()
         touch()

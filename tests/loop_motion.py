@@ -155,6 +155,8 @@ def check_motion(browser, url):
     q = page.locator
     if q('#allTools').is_visible():
         q('#allTools').click()
+    # Reset to Studio's reproducible seed before placing the opening soap.
+    q('#reset').click()
     q('#play').click()
     q('#screen').click(position={'x':136,'y':112})
     page.wait_for_timeout(340)
@@ -164,7 +166,9 @@ def check_motion(browser, url):
     page.get_by_role('button',name='Motion',exact=True).click()
     page.get_by_role('button',name='Mirror tiles',exact=True).click()
     q('#mirrorGrid').select_option('3')
-    q('#screen').click()
+    # A centre tap can pop the only soap film through a reflected copy.
+    # Aim toward the lower-right source quadrant to keep both materials.
+    q('#screen').click(position={'x':65,'y':65})
     page.wait_for_timeout(370)
     q('#stop').click()
     q('#export').click()
@@ -177,7 +181,15 @@ def check_motion(browser, url):
     trailers = verify(data)
     assert trailers[0][:3] == bytes([168,234,43])
     assert trailers[0][-18] == trailers[-1][-18] == 20
-    assert any(t[-18:-14] == bytes([7,10,3,2]) and len(t) == 4818 for t in trailers)
+    mixed = [t[:-18] for t in trailers if t[-18:-14] == bytes([7,10,3,2]) and len(t) == 4818]
+    assert mixed, 'Missing a 3×3 Mirror tiles movement field'
+    # Each cell averages a 6×6 patch of premultiplied paint. Check that
+    # both the bubble and the Koi actually survived in the same reflection.
+    def contains(field, target):
+        return any(all(abs(a-b) <= 3 for a,b in zip(field[i:i+3], target))
+                   for i in range(0, len(field), 3))
+    assert any(contains(field, (168,234,43)) and contains(field, (185,128,182))
+               for field in mixed), 'Missing Soap bubble or Koi touch response'
     q('#sendLoop').click()
     wire = send(page)
     assert wire[0] == b'WOOK?\n' and b''.join(wire[1:]) == data

@@ -59,14 +59,14 @@ class JellyRaster : public PathRaster {
     constexpr int parts=JellyState::segments;
     for (int i=0;i<jelly.count;++i) {
       const auto& arm=jelly.arms[i];
-      const auto& nodes=arm.nodes;
+      const auto node=[&](int j){return arm.nodes[j].get(jelly.stable);};
       const bool thick=std::abs(arm.side)<.34;
-      const Point start{nodes[0].x,nodes[0].y},end{nodes[parts].x,nodes[parts].y},line=end-start;
+      const Point start{node(0).x,node(0).y},end{node(parts).x,node(parts).y},line=end-start;
       const double length=line.x*line.x+line.y*line.y;
       Path path;
       path.add(start);
       for (int j=1;j<parts;++j) {
-        const auto a=nodes[j],n=nodes[j+1];
+        const auto a=node(j),n=node(j+1);
         path.quad({a.x,a.y},{(double(a.x)+n.x)*.5,(double(a.y)+n.y)*.5},4);
       }
       path.add(end);
@@ -79,7 +79,7 @@ class JellyRaster : public PathRaster {
       });
       stroke(path,coordinates,std::max(.35,r*(thick?.048:.024)),opacity(thick?ice:main,.23+.37*light),false,true,true);
       for (int j=1;j<=parts;++j) {
-        const auto n=nodes[j];
+        const auto n=node(j);
         const double f=double(j)/parts,wave=pulse(beat-(.71+.18*std::cos(arm.phase))*f+.085*std::sin(arm.phase));
         if (thick) {
           const double radius=r*.09*(1-.5*f);

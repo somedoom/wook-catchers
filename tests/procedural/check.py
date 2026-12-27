@@ -2,6 +2,7 @@
 
 import base64
 from functools import partial
+import json
 from pathlib import Path
 import struct
 import subprocess
@@ -1313,6 +1314,16 @@ def check_iris_raster(page,executable):
     print(f"PASS rotated Glass Eye source edge, mean iris color error {mean:.3f}.")
 
 
+def seed_studio(page,seed,studio=None):
+    # Seed only the Studio brush. Leave browser crypto and pendant IDs alone.
+    if studio is None:
+        studio=(ROOT/"dist/studio.js").read_text()
+    initial="seed=crypto.getRandomValues(new Uint32Array(1))[0]"
+    assert studio.count(initial)==1
+    body=studio.replace(initial,f"seed=window.authorSeed={seed}")
+    page.route("**/studio.js*",lambda route:route.fulfill(content_type="text/javascript",body=body))
+
+
 def check_painted_eye(browser,url,executable,mode,name,software):
     feline=mode==16
     particles=mode==5
@@ -1324,6 +1335,7 @@ def check_painted_eye(browser,url,executable,mode,name,software):
                                     reduced_motion="reduce" if width==390 else "no-preference")
         page=context.new_page()
         page.add_init_script("Math.random=()=>.58")
+        seed_studio(page,91377 if width==390 else 9238489)
         page.goto(url+'?light=0')
         page.locator("#modeBanks").get_by_role("button",name="Eyes",exact=True).click()
         eye=page.get_by_role("button",name=name,exact=True)
@@ -1474,6 +1486,40 @@ def check_bloom_touch(page,executable,data,visible):
     print(f"PASS Prism Bloom layered tap, hold, drag and release against Studio touchback, maximum RGB error {peak}")
 
 
+def open_authoring_page(page, url, seed):
+    """Play real controls on a reproducible clock for pixel-by-pixel comparisons.
+
+    Only this Studio tab uses the scripted clock. The browser still dispatches
+    pointer input, draws, encodes and downloads the file. The firmware viewer,
+    live Studio handoff and smoke download keep their normal browser clocks.
+    """
+    seed_studio(page,seed)
+    page.add_init_script("""(()=>{
+      // Studio's brush mixes pointer timestamps and presentation timestamps.
+      let time=0, frame=0, serial=0;
+      performance.now=()=>time;
+      Object.defineProperty(PointerEvent.prototype,'timeStamp',{get:()=>time});
+      const pending=new Map();
+      window.requestAnimationFrame=fn=>{pending.set(++serial,fn);return serial;};
+      window.cancelAnimationFrame=id=>pending.delete(id);
+      window.advanceAuthoring=ms=>{
+        const end=time+ms;
+        while((frame+1)*1000/60<=end){
+          time=++frame*1000/60;
+          for(const [id,fn] of [...pending])if(pending.delete(id))fn(time);
+        }
+        time=end;
+      };
+      addEventListener('pointerdown',()=>advanceAuthoring(35),true);
+    })()""")
+    page.goto(url+'?light=0')
+    assert page.evaluate("window.authorSeed")==seed
+    def advance(ms):
+        page.evaluate("ms=>advanceAuthoring(ms)",ms)
+    advance(100)
+    return advance
+
+
 def check_material_download(browser,url,executable,name,software):
     version,traits={
         "Ink drop":(21,[1.16,-.16,.64]),
@@ -1493,7 +1539,7 @@ def check_material_download(browser,url,executable,name,software):
     for width,warm in ((390,True),(1220,False)):
         context=browser.new_context(viewport={"width":width,"height":850},reduced_motion="reduce" if warm else "no-preference")
         page=context.new_page()
-        page.goto(url+'?light=0')
+        advance=open_authoring_page(page,url,91377 if warm else 9238489)
         screen=page.locator("#screen")
         if second_page:
             page.locator("#matNext").click()
@@ -1508,13 +1554,14 @@ def check_material_download(browser,url,executable,name,software):
             page.mouse.move(box["x"]+x*box["width"],box["y"]+y*box["height"])
             page.mouse.down()
             for i in range(1,8):
+                advance(16)
                 page.mouse.move(box["x"]+(x+i*.025)*box["width"],box["y"]+(y+i*.027)*box["height"])
-                page.wait_for_timeout(20)
+                advance(20)
             page.mouse.up()
 
         if warm:
             stroke(.35,.35)
-            page.wait_for_timeout(440)
+            advance(440)
         else:
             page.locator("#materialColour").select_option("rainbow")
         record_capture_pixels(page)
@@ -1528,16 +1575,16 @@ def check_material_download(browser,url,executable,name,software):
             tempo.fill("153")
             tempo.dispatch_event("change")
             assert page.locator("#jellyRate").input_value()=="153"
-        page.wait_for_timeout(260)
+        advance(260)
         if not warm:
             page.locator("#freeMode").click()
-            page.wait_for_timeout(420)
+            advance(420)
         if second_page:
             page.locator("#matPrev").click()
         partner="Lava" if name in ("Sea foam","Moss gel") else "Koi" if name=="Anemones" else "Glitter"
         page.get_by_role("button",name=partner,exact=True).click()
         stroke(.37,.46)
-        page.wait_for_timeout(320)
+        advance(320)
         page.locator("#stop").click()
         page.locator("#export").click()
         with page.expect_download() as download:
@@ -2045,6 +2092,38 @@ def check_jelly_motion(page,executable):
               f"{len(test['states'])} sampled poses, maximum arm error {worst:.2g} pixels.")
 
 
+def check_glass_wake(page, executable):
+    fixture = Path(__file__).with_name("glass-wake-fixture.js").read_text()
+    # Captured failures in wake order, repeated stirs and a freshly armed hatch.
+    for seed, variable, fresh in ((91378, False, False), (23541, True, False), (22511, True, True)):
+        ref = page.evaluate(fixture, dict(seed=seed, variable=variable, fresh=fresh))
+        raw = base64.b64decode(ref["file"])
+        result = native_output(executable, raw, ["material-state"])
+        assert result.returncode == 0 and raw[4] == 29 and raw[7] == 15
+        frames, arms = [], []
+        for line in result.stdout.decode().splitlines():
+            op, *values = line.split()
+            if op.isdigit():
+                frames.append([])
+            elif op == "n" and len(frames)-1 in (11, 21):
+                arms.append(list(map(float, values)))
+            elif op == "g":
+                x, y, _, vx, vy, *_ = map(float, values)
+                frames[-1].append([x, y, vx, vy])
+        assert len(frames) == len(ref["frames"]) == 25
+        assert len(frames[-1]) >= 30
+        assert len(arms) == len(ref["arms"]) >= 2*15*9*13
+        drift = max(abs(a-b) for arm, target in zip(arms, ref["arms"]) for a, b in zip(arm, target))
+        assert drift < .125, (seed, drift)
+        worst = 0
+        for i, (actual, expected) in enumerate(zip(frames, ref["frames"])):
+            assert len(actual) == len(expected), (seed, i)
+            for particle, target in zip(actual, expected):
+                worst = max(worst, max(abs(a-b) for a, b in zip(particle, target)))
+        assert worst < .03, (seed, worst)
+        print(f"PASS Glass eye jelly wakes, seed {seed}, arm and Glitter errors {drift:.3g} / {worst:.3g}.")
+
+
 def check_glass_jelly_motion(browser,url,executable):
     # Read live material state at the same screen capture used by the export.
     # The production solver, recorder and file download all run normally.
@@ -2062,17 +2141,13 @@ def check_glass_jelly_motion(browser,url,executable):
 """)
     for width in (390,1220):
         page=browser.new_page(viewport={"width":width,"height":850})
-        page.add_init_script("""()=>{
+        page.add_init_script("""(()=>{
           let seed=40992;
           Math.random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
-          const random=crypto.getRandomValues.bind(crypto);
-          crypto.getRandomValues=array=>{
-            if(array instanceof Uint32Array&&array.length===1){array[0]=91377;return array;}
-            return random(array);
-          };
-        }""")
-        page.route("**/studio.js*",lambda route:route.fulfill(content_type="text/javascript",body=studio))
+        })()""")
+        seed_studio(page,91377,studio)
         page.goto(url+'?light=0')
+        assert page.evaluate("window.authorSeed")==91377
         page.locator("#matNext").click()
         page.get_by_role("button",name="Moon jellies",exact=True).click()
         screen=page.locator("#screen")
@@ -2112,7 +2187,8 @@ def check_glass_jelly_motion(browser,url,executable):
         with page.expect_download() as download:
             page.locator("#downloadProceduralLoop").click()
         data=download.value.path().read_bytes()
-        refs=page.evaluate("window.glassJellyFrames")
+        # A single JSON string avoids Playwright's per-number serialization for every node.
+        refs=json.loads(page.evaluate("JSON.stringify(window.glassJellyFrames)"))
         result=native_output(executable,data,["material-state"])
         assert result.returncode==0 and data[4] in (29,30) and data[7]==15
         actual=[]
@@ -2183,7 +2259,7 @@ def check_reef_raster(page,executable):
     visible=[i+c for i in range(0,240*240*4,4)
              if (2*((i//4)%240)+1-240)**2+(2*((i//4)//240)+1-240)**2<240**2
              for c in range(3)]
-    for material,limit in ((19,3000),(20,7400)):
+    for material,limit in ((19,2600),(20,6200)):
         test=page.evaluate(fixture,material)
         raw=base64.b64decode(test["file"])
         frames=list(map(base64.b64decode,test["frames"]))
@@ -2517,6 +2593,7 @@ def main():
                     check_glass_brush_sizes(page, executable)
                     assert native_output(executable,b"",["path-winding"]).returncode==0
                     check_jelly_motion(page, executable)
+                    check_glass_wake(page, executable)
                     check_glass_jelly_motion(browser, url, executable)
                     scenes = {frame["tick"]:frame["screen"] for frame in fixture["snapshots"]}
                     check_mixer(page, executable, (scenes[0],scenes[8]))

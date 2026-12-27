@@ -93,6 +93,12 @@ class AnemoneRaster : public PathRaster {
   // All arms and their discs share the same axis-aligned crown transform.
   void dot(Point at,double radius,const Frame& frame,Rgba colour) {
     const auto p=frame.place(at);
+    // Small Canvas dots land about 1/32 pixel inside the analytic ellipse.
+    // Taper off for larger dots and where Studio already expands newborn tips.
+    const double scale=std::sqrt(frame.scale*frame.scaleY);
+    if (scale<=0) return;
+    const double taper=std::max(0.,std::min(1.,5*std::min(scale-.3,2.5-radius*scale)));
+    radius-=taper*std::min(radius*.25,1/(32*scale));
     const double rx=radius*frame.scale,ry=radius*frame.scaleY;
     int left=clipped_?clip_.left:0,top=clipped_?clip_.top:0;
     int right=clipped_?clip_.right:displaySide,bottom=clipped_?clip_.bottom:displaySide;
@@ -151,7 +157,8 @@ class AnemoneRaster : public PathRaster {
           Path band;
           band.add(p+forward+lateral);
           band.quad(p,p+forward-lateral,6);
-          detailStroke(band,frame,bands?1.35:.78,(j%2&&bands)?root:tip,false,true);
+          // Short, sharply bent plume barbs lose more ink than a straight hairline.
+          detailStroke(band,frame,bands?1.35:.78,(j%2&&bands)?root:tip,false,true,plume?.13:.05);
         }
       }
     }

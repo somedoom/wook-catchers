@@ -19,6 +19,13 @@ const tips={
  16:'Touch to open the pupil. Lift to narrow it again.',
  20:'Draw to release moon jellies. Pull a current through their arms.'
 };
+function materialHint(id){
+ // The showcase has no tempo or palette controls. Keep these hints playable
+ // in the circle and leave the extra controls on the full paint desk.
+ if(id===18)return 'Tap to release a jelly. Drag to guide the current through its arms.';
+ if(id===19)return 'Drag to release a school. Sweep back through the fish to scatter them.';
+ return materialNotes[id];
+}
 function painting(key,title,hint,material,mode){
  const params='material='+material+'&mode='+mode+(key==='free'?'&reef=1':'');
  return {key,title,hint,material,mode,src:'./?stage=1&demo=1&'+params,link:'./?study=1&'+params};
@@ -39,7 +46,7 @@ if(extra){
 }
 export const shelves=[
  {name:'Scenes',items:scenes},
- {name:'Materials',items:shelfIds.map(i=>painting(materials[i][1],materials[i][0],materialNotes[i],i,FREE_PLAY))},
+ {name:'Materials',items:shelfIds.map(i=>painting(materials[i][1],materials[i][0],materialHint(i),i,FREE_PLAY))},
  {name:'Effects',items:visibleModes.map(i=>painting(i===6?'lamp':liveModes[i].playback,liveModes[i].name,tips[i],pair[i],i))}
 ];
 export const collection=shelves.flatMap(s=>s.items);

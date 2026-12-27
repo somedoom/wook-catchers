@@ -84,6 +84,59 @@ def check_bubble_playback(source):
         page.close()
 
 
+def check_named_pieces(source):
+    """Fish, jellies, anemones and foam keep their own IDs in a pendant file."""
+    page = source.context.browser.new_page(viewport={'width': 1280, 'height': 870})
+    page.set_default_timeout(9000)
+    local = urlsplit(source.url).netloc
+    page.route('**/*', lambda r: r.continue_() if urlsplit(r.request.url).netloc == local else r.abort())
+    try:
+        for name, material in (('Sea foam', 17), ('Moon jellies', 18), ('Koi', 19), ('Anemones', 20)):
+            page.goto(source.url)
+            q = page.locator
+            if q('#allTools').is_visible():
+                q('#allTools').click()
+            q('#reset').click()
+            q('#freeMode').click()
+            tool = page.get_by_role('button', name=name, exact=True)
+            for _ in range(4):
+                if tool.count() and tool.is_visible():
+                    break
+                q('#matNext').click()
+            tool.click()
+            q('#matSize').fill('235')
+            q('#play').click()
+            q('#screen').click()
+            page.wait_for_timeout(1250)
+            q('#stop').click()
+            page.wait_for_function("document.querySelector('#live').textContent.includes('PLAYBACK')")
+            q('#export').click()
+            with page.expect_download() as pending:
+                q('#downloadPendant').click()
+            data = pending.value.path().read_bytes()
+            verify(data)
+            pos, seen = 10, []
+            for _ in range(int(data[6:9])):
+                size, = struct.unpack_from('<I', data, pos)
+                jpeg = data[pos+8:pos+8+size]
+                pos += 8+size
+                if jpeg[2:4] != b'\xff\xef':
+                    continue
+                spans = list(struct.iter_unpack('<HBBBBH', jpeg[10:4+int.from_bytes(jpeg[4:6], 'big')]))
+                assert all(i & 0x8000 and i >> 10 & 31 == material and i & 1023 for i, *_ in spans), name
+                assert all(w and h and x+w <= 240 and y+h <= 240 for _, x, y, w, h, _ in spans), name
+                assert sum(w*h for _, _, _, w, h, _ in spans) <= 240*240, name
+                boxes = any(h > 8 for *_, h, _ in spans)
+                assert boxes == (material in (17, 20)), (name, 'boxes')
+                seen.append({i for i, *_ in spans})
+            assert len(seen) >= 8, (name, len(seen))
+            # The same piece keeps its number while it moves.
+            assert set.intersection(*seen[2:]), (name, 'lost its ID')
+        print('PASS named foam, jellies, koi and anemones in pendant files', flush=True)
+    finally:
+        page.close()
+
+
 def check_film_projections(page):
     result = page.evaluate("""async()=>{
       const {filmId,captureFilms,createPops,bloomFilms,grainFilms,parcelFilms,withFilms} =

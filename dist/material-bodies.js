@@ -485,7 +485,7 @@ export function makeMaterialBodies() {
   }
   function paintBodies(height,ids,finish,deposit,tints,bodies,clock,hasInk){
     function dab(b,x,y,r,depth,angle=b.angle,aspect=1,shape=specs[b.mat].shape){
-      deposit(height,ids,finish,b.mat,x,y,r,depth,angle,aspect,shape,b.mat===VELVET?angle:b.phase,tints,b.colour);
+      deposit(height,ids,finish,b.mat,x,y,r,depth,angle,aspect,shape,b.mat===VELVET?angle:b.phase,tints,b.colour,b);
     }
 
     for(const b of bodies){

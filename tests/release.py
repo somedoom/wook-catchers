@@ -897,8 +897,9 @@ def smoke(url):
         from flat_mirrors import check_flat_mirrors, check_mirror_freeze
         check_flat_mirrors(page)
         check_mirror_freeze(page)
-        from bubble_playback import check_bubble_playback, check_film_projections
+        from bubble_playback import check_bubble_playback, check_film_projections, check_named_pieces
         check_bubble_playback(page)
+        check_named_pieces(page)
         check_film_projections(page)
         from fluid_motion import check_fluid_motion
         check_fluid_motion(page)

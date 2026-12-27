@@ -134,6 +134,8 @@ export function makeLiquidOptics() {
   }
   return (layer, sim, environment,beat=0,properties=null) => {
     // Shade into the live material layer before honey and soap refract it.
+    if(properties)properties.pieces.trace(layer.getContext('2d'),sim.bodies.filter(body=>body.mat===JELLY),body=>4.6*body.r,
+      (ctx,body)=>drawJelly(ctx,body,beat),true);
     for(const body of sim.bodies)if(body.mat===JELLY)drawJelly(layer.getContext('2d'),body,beat);
     // Track visible bell and tentacle pixels before the optical layers overlap.
     if(properties && sim.bodies.some(body=>body.mat===JELLY)){

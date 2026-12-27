@@ -7,6 +7,7 @@ import {drawPolyp} from './anemones.js';
 import {drawPlasma} from './plasma.js';
 import {drawMoss} from './moss.js';
 import {materials} from './visuals.js';
+import {FOAM,isNamed,makePieceMap} from './named-pieces.js';
 const S=240,N=S*S,{min,max,sqrt,cos,sin,abs,floor,hypot,atan2,round}=Math;
 // Reference depth, environment reflection and specular strength by material ID.
 const optics=[
@@ -20,7 +21,7 @@ const wet=m=>m===0||m===5||m===10||m===11;
 const cap=x=>min(1,max(0,x));
 // Local coordinates make each deposit a sculpted footprint. The same field drives
 // edge softness, surface normals and refraction when a mode folds the pigment.
-function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint){
+function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,pieces){
  const rx=radius*aspect,ry=radius/aspect,reach=max(rx,ry)+(mat===4?1:0);
  const ca=cos(angle),sa=sin(angle);
  const fluid=mat===0||mat===10||mat===11;
@@ -67,6 +68,8 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
     // Saturating density gives adjacent lobes a shared surface and a level interior.
     height[index]=old+bump*(1-old/(depth*1.5));
    }else height[index]=max(old,bump);
+   // Rings of neighbouring foam cross. The one drawn brighter owns a pixel.
+   if(pieces&&bump>=old){if(body&&isNamed(mat))pieces.own(index,body);else pieces.release(index);}
    const previous=ids[index];
    const overlap=old>0&&wet(previous)&&fluid;
    if(overlap&&(previous!==mat||tint||tints[index])){
@@ -78,7 +81,8 @@ function deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surfa
  }
 }
 export function makePigment(){
- const drawBodies=makeBodyLayer();
+ const pieces=makePieceMap(),drawBodies=makeBodyLayer(pieces);
+ let naming=false;
  let lava;
  const workHeight=new Float32Array(N),workIds=new Uint8Array(N),finish=new Float32Array(N);
  const radiusMap=new Float32Array(N),angleMap=new Float32Array(N);
@@ -87,11 +91,12 @@ export function makePigment(){
  // A local map of the other materials supplies bent coloured reflections.
  const neighbours=new Uint32Array(N),metal=new Float32Array(N),metalTints=new Uint32Array(N);
  let hasMetal=false;
- function lay(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint){
+ function lay(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body){
+   if(naming&&body&&mat===FOAM)pieces.ring(body,x,y,radius,angle,aspect);
    if(mat===3){
      hasMetal=true;height=metal;tints=metalTints;
    }
-   deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint);
+   deposit(height,ids,finish,mat,x,y,radius,depth,angle,aspect,shape,surface,tints,tint,body,naming?pieces:null);
  }
  function environment(sim){
    neighbours.fill(0);
@@ -142,6 +147,7 @@ export function makePigment(){
  const ctx=c.getContext('2d'),image=ctx.createImageData(S,S),out=image.data;
  function shade(base,t,physics,fold,mode,recordCoverage=true){
   workHeight.fill(0);out.fill(0);tints.fill(0);
+  naming=recordCoverage;pieces.clear();
   if(hasMetal){metal.fill(0);metalTints.fill(0);hasMetal=false;}
   if(!physics.paint(workHeight,workIds,finish,lay,tints)){ctx.clearRect(0,0,S,S);return c;}
   const bg=base.data;
@@ -223,12 +229,12 @@ export function makePigment(){
   drawBodies(ctx,physics.bodies,workIds,out,recordCoverage);
   return c;
  }
- return {shade,ids:workIds,rgba:out};
+ return {shade,pieces,ids:workIds,rgba:out};
 }
 
 // Render before soap optics and mode projection. Keep the same coverage
 // mask for touchbacks, including where a filament passes over opaque ink.
-function makeBodyLayer(){
+function makeBodyLayer(pieces){
   const layer=document.createElement('canvas');
   layer.width=layer.height=S;
   const ctx=layer.getContext('2d',{willReadFrequently:true});
@@ -236,16 +242,18 @@ function makeBodyLayer(){
     for(const mat of [10,13,ANEMONE,KOI]){
       const group=bodies.filter(b=>b.mat===mat);
       if(!group.length)continue;
+      const place=(ctx,b)=>{
+        ctx.translate(b.x,b.y);ctx.scale(b.size,b.size);
+        if(mat===KOI)koi(ctx,b);
+        else drawPolyp(ctx,b);
+      };
+      if(recordCoverage&&isNamed(mat))pieces.trace(target,group,b=>34*b.size,place);
       ctx.clearRect(0,0,S,S);
       group.forEach((b,i)=>{
         ctx.save();
         if(mat===13)drawPlasma(ctx,b,i,group);
         else if(mat===10)drawMoss(ctx,b);
-        else{
-          ctx.translate(b.x,b.y);ctx.scale(b.size,b.size);
-          if(mat===KOI)koi(ctx,b);
-          else drawPolyp(ctx,b);
-        }
+        else place(ctx,b);
         ctx.restore();
       });
       target.drawImage(layer,0,0);

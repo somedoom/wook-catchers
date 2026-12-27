@@ -29,6 +29,17 @@ HTMLCanvasElement.prototype.getContext=function(name,...args){
 """
 
 
+# Model a browser which rejects the accelerated context but can still run
+# software WebGL. Keep the full simulation and colour shader for the test.
+SOFTWARE = """
+const original=HTMLCanvasElement.prototype.getContext
+HTMLCanvasElement.prototype.getContext=function(name,...args){
+ if(name==='webgl'&&args[0]?.failIfMajorPerformanceCaveat)return null
+ return original.call(this,name,...args)
+}
+"""
+
+
 def pointing(page, centre=False):
     box = page.locator('canvas').bounding_box()
     width = box['width']
@@ -175,6 +186,20 @@ def verified(browser, url):
         if width == 1180:
             stage(page, url)
         page.close()
+    page = browser.new_page()
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script(FREEZE+SOFTWARE)
+    orbit(page,url)
+    assert page.evaluate("""()=>{
+      const gl=cosmos.getContext('webgl')
+      if(!gl||!skyPaint||cv.width!==720||cv.height!==720)return false
+      const viewport=gl.getParameter(gl.VIEWPORT)
+      return gl.drawingBufferWidth===240&&gl.drawingBufferHeight===240&&
+             viewport[2]===240&&viewport[3]===240&&
+             c.getImageData(0,0,720,720).data.some((v,i)=>i%4!==3&&v>160)
+    }""")
+    page.close()
+    print('PASS software sky, 720 px output and live flight')
     page = browser.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script(FREEZE+NO_WEBGL)

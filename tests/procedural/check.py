@@ -933,6 +933,10 @@ def check_display_fade(page, executable, software):
     frames=[base64.b64decode(frame) for frame in result["frames"]]
     stride=len(frames[0])
     assert len(actual.stdout)==stride*len(frames)
+    # Classic authoring uses the native cue grid. Keep testing the browser's
+    # own drawImage tolerances separately for lit transitions.
+    authored=b"".join(base64.b64decode(frame) for frame in result["authored"])
+    assert authored==actual.stdout,"Authored display fade differs from LiveFadeRaster"
     frozen,base=inputs[:stride],inputs[stride:]
     for k,expected in enumerate(frames):
         output=actual.stdout[k*stride:(k+1)*stride]
@@ -951,7 +955,7 @@ def check_display_fade(page, executable, software):
             assert peak<=(2 if software else 1),(k,peak)
         else:
             assert peak<=(18 if software else 1) and sum(errors)/len(errors)<(2.8 if software else .02),(k,peak,sum(errors)/len(errors))
-    print("PASS Canvas opacity and subpixel sampling through reduced-motion and expanded display fades.")
+    print("PASS exact classic fades and Canvas sampling through reduced-motion and expanded display fades.")
 
 
 def check_fade_checkpoint(page, executable):

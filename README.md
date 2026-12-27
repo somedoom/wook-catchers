@@ -48,6 +48,8 @@ On phones, use the bottom menu to jump to a shelf below the mixer. Lavender butt
 
 **Auto size for pendant** starts on. It adapts the width and spacing of future strokes to the 240 × 240 canvas, the material and the effect. Try Koi in Free play at 120%, then switch to a two-by-two Mirror tiles grid and place a second fish at 150%. Move **Material size** for a fixed percentage across materials and effects. Check the box again to resume. Existing paint keeps its original size. Captures store the chosen sizes in the existing loop format.
 
+With **Light** off, Studio keeps the visible picture when you switch effects or change the Mirror tiles grid. Even if you switch again before the fade finishes, the saved cue and the display use the same sampling and colour rounding as the procedural player. **Light** on keeps the finished-frame export.
+
 For eligible takes recorded with **Light** off using any of the ten shelf materials in Free Play, Mirror Tiles, Kaleidoscope, Vortex, Prism Bloom, Lava Lamp, Crystal Cave, Solar Flare, Glass Eye, Feline Gaze or Particle Iris, **Download for firmware simulator** saves a separate [procedural loop](STRANGELIGHT-LOOPS.md#procedural-starting-state-version-11) that includes existing paint and live fades between supported effects. Choose **Open in firmware simulator** to preview the capture directly. To replay a file you already downloaded, open the simulator from [Pendant firmware](dist/firmware.html), select the file, and use the play and position controls. Tap, hold, or drag the round display to test touchback. For new Pixel Melt takes, use Pendant .bin for interactive playback or the looping PNG for the animation. The simulator still opens existing tile-based Pixel Melt files.
 
 In **Effects → Eyes**, try the same strokes with each eye. Tap **Particle iris** to scatter grains and hold to gather them. Drag **Glass eye** to tilt the lens and hold to magnify the paint. Hold **Feline gaze** to open the slit, then release and watch it narrow. All three blink and look around on their own.
@@ -72,6 +74,8 @@ The title buttons open separate windows so you can leave a painting on the desk.
 The browser games use the Orbit and Serpent prototypes. The smaller native games share their main gestures. The native Orbit preset has five planets and a sun. The browser adds multi-star systems and galaxy travel.
 
 In the browser, draw a circle around a spiral to send bodies through a black hole. Triple-tap the spiral to follow them. Each spiral can take up to 10 suns, including four heavy suns, and either 16 planets from a single-star system or eight from a multi-star system. Excess bodies stay with you. If the destination fails its 36-second orbit simulation, retry the same spiral to keep your transfers. Choosing another destination leaves them behind.
+
+Orbit keeps the visible 720 px canvas and 240-unit touch coordinates on all graphics paths. Accelerated WebGL draws nine sky samples per world pixel. Software WebGL uses one, retaining the planet materials, rings, trails and portal shader. Fine stars can look softer on a CPU. If WebGL is unavailable the Canvas version still supports play and travel.
 
 **Download firmware** opens a separate tab so the Studio loop stays open. Select the exact board and, for 1.43-B, the matching panel controller. Choose any combination of Chumbii, Orbit Explorer and Ouroboros. With none selected, the kit plays saved loops only. Download the ZIP and read its Start Here guide. Unsupported boards have no download. The chooser loads only the selected ZIP.
 

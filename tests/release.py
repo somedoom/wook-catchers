@@ -764,6 +764,7 @@ def check_preset_pages(page):
         with page.expect_popup() as popup:
             page.locator(".launchers ." + launch).click()
         tab = popup.value
+        print(f"Checking {target} popup", flush=True)
         tab.set_default_timeout(8000)
         tab.bring_to_front()
         tab.wait_for_url("**/" + target)
@@ -796,6 +797,12 @@ def check_preset_pages(page):
             tab.locator("#status").wait_for()
             assert "MILKY WAY" in tab.locator("#status").inner_text()
             tab.evaluate("""()=>{
+              if(cv.width!==720||cv.height!==720)throw Error('Visible display resized');
+              if(skyPaint){
+                const gl=cosmos.getContext('webgl'), ext=gl.getExtension('WEBGL_debug_renderer_info');
+                const cpu=ext&&/SwiftShader|llvmpipe|softpipe|lavapipe|Microsoft Basic Render/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+                if(cpu&&gl.drawingBufferWidth!==240)throw Error('Software sky oversampled');
+              }
               const gate=islands[0], initialSeed=seed;
               const grains=gate.scatter(true);
               if(grains.length!==3400 || seed!==initialSeed)

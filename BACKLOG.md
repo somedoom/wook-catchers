@@ -1,4 +1,4 @@
-# Wook Studio request backlog
+# Doom Studio request backlog
 
 ## Shared release checks
 

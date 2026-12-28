@@ -1,6 +1,6 @@
-# Wook Studio loops on Strangelight
+# Doom Studio loops on Strangelight
 
-Wook Studio downloads `wook_loop.bin` from **Export → Commands (.bin)**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
+Doom Studio downloads `wook_loop.bin` from **Export → Commands (.bin)**. It contains the starting settings and the actions taken during capture. Captures retain active clips and their settling tails. They start with an empty paint layer on the device. Coordinates and pressure are quantized, and the renderer determines the final pixels.
 
 ## Lighting and transport
 

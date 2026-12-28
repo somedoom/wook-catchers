@@ -1,4 +1,4 @@
-# Wook Studio simulation review
+# Doom Studio simulation review
 
 The pendant preview has a 240 × 240 pixel canvas. A material retains its own state when the artist switches modes. The table records which reference informed each design decision and where the studio uses an approximation.
 

@@ -57,7 +57,7 @@ function describe(piece){
  $('open').href=piece.link;
  $('open').textContent=piece.material===undefined?'Open':'Paint';
  $('open').title=piece.material===undefined?'Open the full scene':'Open this starting brushstroke in the paint desk';
- document.title=piece.title+' · Wook Studio';
+ document.title=piece.title+' · Doom Studio';
  const group=shelves.find(s=>s.items.includes(piece));
  if(group!==shelf)browse(group);
  else for(const tile of tiles.children)tile.setAttribute('aria-pressed',String(tile.dataset.key===piece.key));

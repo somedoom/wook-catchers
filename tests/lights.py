@@ -57,7 +57,7 @@ def check_lights(browser, url):
         page.goto(url + "lights.html")
         page.wait_for_function("naviProbe.frames>=2")
         page.get_by_role("heading", name="Navi").wait_for()
-        assert page.title() == "Navi · Wook Studio"
+        assert page.title() == "Navi · Doom Studio"
         assert page.locator(".tools a").count() == 0
         values = page.evaluate("""async samples=>{
           const bytes=await (await fetch('lights.wasm')).arrayBuffer();

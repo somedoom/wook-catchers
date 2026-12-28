@@ -96,7 +96,7 @@ function open(file,name){
  const load=++token;
  clear();
  if(file.size>limit){
-  fail('Choose a WOOK loop 256 KiB or smaller.');
+  fail('Choose a Doom Studio loop 256 KiB or smaller.');
   return;
  }
  filename=name;
@@ -130,7 +130,7 @@ worker.onmessage=({data})=>{
    return;
   }
   if(data.result||!data.frames){
-   fail('Could not open this WOOK loop. The file may be invalid or too long.');
+   fail('Could not open this Doom Studio loop. The file may be invalid or too long.');
    return;
   }
   count=data.frames;frame=0;position.max=count-1;

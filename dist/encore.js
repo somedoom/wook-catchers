@@ -11,7 +11,7 @@ const piece=encore.find(item=>item.key===candidate)||encore[0];
 const flight=piece.key==='nightshift';
 const canvas=$('face'),ctx=canvas.getContext('2d',{alpha:false});
 const pause=$('pause'),tilt=$('tilt'),lcd=$('lcd'),focus=$('focus');
-document.title=piece.title+' · Wook Studio';
+document.title=piece.title+' · Doom Studio';
 document.body.style.setProperty('--accent',piece.accent);
 document.body.style.setProperty('--shade',piece.shade);
 if(stage)document.body.classList.add('stage','full');

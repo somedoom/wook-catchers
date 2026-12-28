@@ -1,6 +1,6 @@
-# Wook Studio handoff
+# Doom Studio handoff
 
-Wook Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 12 selectable modes and 10 shelf materials. You can capture and replay loops.
+Doom Studio is the browser playground for designing interactive loops for the Strangelight pendant. It simulates a 240 × 240 round display with 12 selectable modes and 10 shelf materials. You can capture and replay loops.
 
 Read [the release rules](AGENTS.md) before editing or publishing.
 
@@ -12,7 +12,7 @@ Clone or download the repository and open a terminal in its root. Run the follow
 python3 -m http.server 8000 --directory dist
 ```
 
-Open [Wook Studio](http://localhost:8000/) or the [Touchback guide](http://localhost:8000/touchback.html). `dist/` contains the editable HTML, CSS, JavaScript modules, and assets. It runs directly from a static HTTP server without a build step.
+Open [Doom Studio](http://localhost:8000/) or the [Touchback guide](http://localhost:8000/touchback.html). `dist/` contains the editable HTML, CSS, JavaScript modules, and assets. It runs directly from a static HTTP server without a build step.
 
 ## Try the current build
 
